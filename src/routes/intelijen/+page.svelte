@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, type Indicator, type IndicatorInput, type Variable,
            type Dataset, type HasilIndikator } from '#lib/api';
+  import { label } from '#lib/labels';
 
   let tab = $state<'indikator' | 'hasil'>('indikator');
 
@@ -306,7 +307,7 @@
                   {:else if h.value_status === 'terisi'}
                     <span class="text-xs text-green-600">✓</span>
                   {:else}
-                    <span class="text-xs" style="color:var(--muted)">{h.value_status}</span>
+                    <span class="text-xs" style="color:var(--muted)">{label('status_nilai', h.value_status)}</span>
                   {/if}
                 </td>
               </tr>
