@@ -30,6 +30,7 @@ use crate::database::{
     mapping_service::{self, Mapping, MappingInput},
     sdi_service::{self, SelLembar, TandaiSelInput, SubmissionInput, Submission, RingkasanLembar},
     export_service,
+    wilayah_seed,
 };
 
 // ============================================================
@@ -51,17 +52,14 @@ impl DbState {
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| "tabularium-sidecar".to_string());
         let sidecar = Sidecar::spawn(&sidecar_exe).ok();
-        // Seed wilayah Karangasem — hanya jika belum ada (INSERT OR IGNORE)
-        if let Ok(n) = conn.query_row(
-            "SELECT COUNT(*) FROM ref_unit WHERE code='5108'", [], |r| r.get::<_,i64>(0)
-) {
-if n == 0 {
-let _ = conn.execute_batch(
-include_str!("../migrations/0007_seed_wilayah_karangasem.sql")
-);
-}
-}
-Ok(Self { conn: Mutex::new(conn), db_path, backup_dir, sidecar })
+        // Data wilayah Karangasem (kode Kemendagri 51.07): tambah yang belum ada dan
+        // perbaiki data bawaan lama berkode 5108. Gagal tidak menghalangi aplikasi dibuka.
+        match wilayah_seed::pastikan_wilayah_karangasem(&mut conn) {
+            Ok(l) if l != wilayah_seed::LaporanWilayah::default() => eprintln!("Wilayah Karangasem: {l:?}"),
+            Ok(_) => {}
+            Err(e) => eprintln!("Data wilayah Karangasem tidak dapat disiapkan: {e}"),
+        }
+        Ok(Self { conn: Mutex::new(conn), db_path, backup_dir, sidecar })
     }
 }
 

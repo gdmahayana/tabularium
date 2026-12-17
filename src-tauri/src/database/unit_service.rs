@@ -14,19 +14,20 @@ fn baris_ke_unit(r: &rusqlite::Row) -> rusqlite::Result<RefUnit> {
         name:      r.get(2)?,
         level:     r.get(3)?,
         parent_id: r.get(4)?,
+        village_type: r.get(5)?,
     })
 }
 
 pub fn ambil_unit(conn: &Connection, id: i64) -> Result<RefUnit, String> {
     conn.query_row(
-        "SELECT id,code,name,level,parent_id FROM ref_unit WHERE id=?1",
+        "SELECT id,code,name,level,parent_id,village_type FROM ref_unit WHERE id=?1",
         [id], baris_ke_unit,
     ).map_err(|e| format!("Wilayah {id} tidak ditemukan: {e}"))
 }
 
 pub fn daftar_unit(conn: &Connection, level: &str) -> Result<Vec<RefUnit>, String> {
     let mut stmt = conn.prepare(
-        "SELECT id,code,name,level,parent_id FROM ref_unit WHERE level=?1 ORDER BY name",
+        "SELECT id,code,name,level,parent_id,village_type FROM ref_unit WHERE level=?1 ORDER BY name",
     ).map_err(|e| format!("Gagal menyiapkan kueri wilayah: {e}"))?;
     let rows = stmt.query_map([level], baris_ke_unit)
         .map_err(|e| format!("Gagal membaca daftar wilayah: {e}"))?;
@@ -36,7 +37,7 @@ pub fn daftar_unit(conn: &Connection, level: &str) -> Result<Vec<RefUnit>, Strin
 
 pub fn daftar_anak(conn: &Connection, parent_id: i64) -> Result<Vec<RefUnit>, String> {
     let mut stmt = conn.prepare(
-        "SELECT id,code,name,level,parent_id FROM ref_unit WHERE parent_id=?1 ORDER BY name",
+        "SELECT id,code,name,level,parent_id,village_type FROM ref_unit WHERE parent_id=?1 ORDER BY name",
     ).map_err(|e| format!("Gagal menyiapkan kueri anak wilayah: {e}"))?;
     let rows = stmt.query_map([parent_id], baris_ke_unit)
         .map_err(|e| format!("Gagal membaca anak wilayah: {e}"))?;

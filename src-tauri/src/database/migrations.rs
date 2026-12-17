@@ -56,6 +56,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0006_sdi_workbench",
         sql: include_str!("../../migrations/0006_sdi_workbench.sql"),
     },
+    Migration {
+        version: 7,
+        name: "0007_ref_unit_village_type",
+        sql: include_str!("../../migrations/0007_ref_unit_village_type.sql"),
+    },
 ];
 
 /// SHA-256 dari isi SQL. Akhir baris dinormalisasi agar hasilnya sama di Windows dan Linux.

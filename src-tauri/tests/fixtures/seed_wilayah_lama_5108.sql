@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
--- 0007: Seed wilayah Karangasem — Provinsi Bali, 8 kecamatan
--- Sumber: data wilayah administrasi Kabupaten Karangasem
+-- FIXTURE TES — DATA SALAH, JANGAN DIPAKAI SEBAGAI SEED.
+-- Salinan seed wilayah lama (kode 5108 = Buleleng, 68 desa, sebagian nama keliru)
+-- yang dipasang versi sebelumnya. Dipakai tes wilayah_seed untuk memastikan
+-- database lama diperbaiki dengan benar.
 -- INSERT OR IGNORE berdasarkan kode unik, bukan ID
 
 INSERT OR IGNORE INTO ref_unit (code, name, level, parent_id) VALUES
