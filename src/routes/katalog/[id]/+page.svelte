@@ -3,6 +3,8 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { api, type Dataset, type Variable, type BuatVariableInput, type EntriAuditLog } from '#lib/api';
+  import { label, adalahStatusNilaiKosong } from '#lib/labels';
+  import { formatAngka, formatWaktu } from '#lib/format';
 
   const id = Number(page.params.id);
   let dataset   = $state<Dataset | null>(null);
@@ -74,7 +76,7 @@
   }
 
   function format_tanggal(iso: string) {
-    return new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+    return formatWaktu(iso);
   }
 
   onMount(muat);
@@ -103,10 +105,10 @@
       <!-- Metadata ringkas -->
       <div class="mt-3 flex flex-wrap gap-4 text-sm" style="color:var(--muted)">
         {#if dataset.domain}<span>Domain: <strong>{dataset.domain}</strong></span>{/if}
-        <span>Periode: <strong>{dataset.period_type}</strong></span>
+        <span>Periode: <strong>{label('tipe_periode', dataset.period_type)}</strong></span>
         {#if dataset.grain_desc}<span>Grain: <strong>{dataset.grain_desc}</strong></span>{/if}
         {#if dataset.owner}<span>PJ: <strong>{dataset.owner}</strong></span>{/if}
-        <span>Status: <strong>{dataset.status}</strong></span>
+        <span>Status: <strong>{label('status_dataset', dataset.status)}</strong></span>
       </div>
     </div>
 
@@ -219,7 +221,7 @@
                   <td class="px-4 py-2.5" style="color:var(--muted)">{v.sort_order}</td>
                   <td class="px-4 py-2.5 font-medium">{v.name}</td>
                   <td class="px-4 py-2.5 font-mono text-xs" style="color:var(--muted)">{v.code}</td>
-                  <td class="px-4 py-2.5" style="color:var(--muted)">{v.data_type}</td>
+                  <td class="px-4 py-2.5" style="color:var(--muted)">{label('tipe_data', v.data_type)}</td>
                   <td class="px-4 py-2.5" style="color:var(--muted)">{v.unit ?? '—'}</td>
                   <td class="px-4 py-2.5">{v.is_required ? '✓' : ''}</td>
                   <td class="px-4 py-2.5 text-right">
@@ -288,13 +290,15 @@
                   <td class="px-4 py-2 sticky left-0 {baris.unit_level === 'kabupaten' ? 'bg-blue-50' : baris.unit_level === 'kecamatan' ? 'bg-gray-50' : 'bg-white'}">
                     {baris.unit_name}
                   </td>
-                  <td class="px-4 py-2 text-xs" style="color:var(--muted)">{baris.unit_level}</td>
+                  <td class="px-4 py-2 text-xs" style="color:var(--muted)">{label('tingkat_wilayah', String(baris.unit_level))}</td>
                   {#each obs.variabel as v}
                     <td class="px-4 py-2 text-right font-mono text-xs">
                       {#if baris[v.code] === null || baris[v.code] === undefined}
-                        <span style="color:var(--muted)">—</span>
+                        <span style="color:var(--muted)" title="Belum ada nilai">—</span>
+                      {:else if adalahStatusNilaiKosong(baris[v.code])}
+                        <span class="italic font-sans" style="color:var(--muted)">{label('status_nilai', baris[v.code] as string)}</span>
                       {:else}
-                        {baris[v.code]}
+                        {formatAngka(baris[v.code])}
                       {/if}
                     </td>
                   {/each}
@@ -303,6 +307,9 @@
             </tbody>
           </table>
         </div>
+        <p class="mt-2 text-xs" style="color:var(--muted)">
+          — berarti belum ada nilai untuk wilayah itu. <em>Kosong</em>, <em>Tidak berlaku</em>, dan <em>Tidak diketahui</em> adalah keterangan yang diisi; 0 adalah nilai nol sebenarnya.
+        </p>
       {/if}
 
     <!-- Tab: Riwayat Perubahan -->
@@ -332,10 +339,10 @@
                        a.action === 'delete'  ? 'bg-red-100 text-red-700' :
                        a.action === 'archive' ? 'bg-orange-100 text-orange-700' :
                        'bg-blue-100 text-blue-700'}">
-                      {a.action}
+                      {label('aksi_audit', a.action)}
                     </span>
                   </td>
-                  <td class="px-4 py-2.5 font-mono text-xs" style="color:var(--muted)">{a.field ?? '—'}</td>
+                  <td class="px-4 py-2.5 text-xs" style="color:var(--muted)" title={a.field ?? ''}>{label('kolom_audit', a.field)}</td>
                   <td class="px-4 py-2.5 max-w-32 truncate" style="color:var(--muted)" title={a.old_value ?? ''}>{a.old_value ?? '—'}</td>
                   <td class="px-4 py-2.5 max-w-32 truncate" title={a.new_value ?? ''}>{a.new_value ?? '—'}</td>
                   <td class="px-4 py-2.5" style="color:var(--muted)">{a.changed_by}</td>

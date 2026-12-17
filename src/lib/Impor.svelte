@@ -86,7 +86,7 @@
       // Pencocokan wilayah
       const namaWilayah = [...new Set(rows.map(r => String(r[kolomWilayah] ?? "")))];
       const unitDesa = await invoke("cmd_daftar_unit", { level: "desa" });
-      const matches = await invoke("cmd_match_units", { names: namaWilayah, units: unitDesa });
+      const matches = await invoke<unknown[]>("cmd_match_units", { names: namaWilayah, units: unitDesa });
       await api.impor.simpanUnitMatch(sessionId, matches);
       // Validasi
       const colMap: [string,number,string][] = Object.entries(pemetaan)

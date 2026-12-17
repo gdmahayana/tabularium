@@ -2,7 +2,11 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"strict": true,
-		"types": ["$app/types", "node"]
+		"types": ["$app/types", "node"],
+		"paths": {
+			"#lib": ["./src/lib/index.ts"],
+			"#lib/*": ["./src/lib/*", "./src/lib/*.ts"]
+		}
 	},
 	"include": ["src", "vite.config.ts", "eslint.config.js", "prettier.config.js"]
 }

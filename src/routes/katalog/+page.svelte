@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, type Dataset, type BuatDatasetInput } from '#lib/api';
+  import { label } from '#lib/labels';
 
   let datasets = $state<Dataset[]>([]);
   let loading  = $state(true);
@@ -166,10 +167,10 @@
                 onclick={() => goto(`/katalog/${d.id}`)}>
               <td class="px-4 py-2.5 font-medium">{d.name}</td>
               <td class="px-4 py-2.5" style="color:var(--muted)">{d.domain ?? '—'}</td>
-              <td class="px-4 py-2.5" style="color:var(--muted)">{d.period_type}</td>
+              <td class="px-4 py-2.5" style="color:var(--muted)">{label('tipe_periode', d.period_type)}</td>
               <td class="px-4 py-2.5">
                 <span class="px-2 py-0.5 rounded-full text-xs {STATUS_WARNA[d.status] ?? ''}">
-                  {d.status}
+                  {label('status_dataset', d.status)}
                 </span>
               </td>
             </tr>
