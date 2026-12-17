@@ -3,6 +3,8 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { api, type Dataset, type Variable, type BuatVariableInput, type EntriAuditLog } from '#lib/api';
+  import Tabs from '#lib/ui/Tabs.svelte';
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import { label, adalahStatusNilaiKosong } from '#lib/labels';
   import { formatAngka, formatWaktu } from '#lib/format';
 
@@ -67,12 +69,28 @@
     finally { form_var_loading = false; }
   }
 
-  async function arsipkan(var_id: number, nama: string) {
-    if (!confirm(`Arsipkan variabel "${nama}"? Variabel tidak akan dihapus tetapi disembunyikan.`)) return;
-    try {
-      await api.variable.arsipkan(var_id);
-      variabel = await api.variable.daftar(id);
-    } catch (e) { alert(String(e)); }
+  let arsip_target = $state<{ id: number; nama: string } | null>(null);
+  let dlg_arsip = $state(false);
+
+  function arsipkan(var_id: number, nama: string) {
+    arsip_target = { id: var_id, nama };
+    dlg_arsip = true;
+  }
+
+  async function konfirmasi_arsip() {
+    if (!arsip_target) return;
+    await api.variable.arsipkan(arsip_target.id);
+    variabel = await api.variable.daftar(id);
+    arsip_target = null;
+  }
+
+  async function ganti_tab(val: string) {
+    if (val === 'data' && !obs) {
+      obs_loading = true;
+      try { obs = await api.observasi.daftar(id); }
+      catch (err) { error = String(err); }
+      finally { obs_loading = false; }
+    }
   }
 
   function format_tanggal(iso: string) {
@@ -113,23 +131,15 @@
     </div>
 
     <!-- Tab -->
-    <div class="flex gap-1 border-b mb-4" style="border-color:var(--border)">
-      {#each [['variabel','Variabel'], ['data','Data'], ['riwayat','Riwayat Perubahan']] as [val, label]}
-        <button
-          onclick={async () => {
-            tab = val as typeof tab;
-            if (val === 'data' && !obs) {
-              obs_loading = true;
-              try { obs = await api.observasi.daftar(id); }
-              catch (err) { error = String(err); }
-              finally { obs_loading = false; }
-            }
-          }}
-          class="px-4 py-2 text-sm border-b-2 transition-colors -mb-px
-                 {tab === val ? 'border-blue-600 text-blue-700 font-medium' : 'border-transparent text-gray-500 hover:text-gray-700'}"
-        >{label}</button>
-      {/each}
-    </div>
+    <Tabs
+      tabs={[
+        { nilai: 'variabel', label: 'Variabel' },
+        { nilai: 'data', label: 'Data' },
+        { nilai: 'riwayat', label: 'Riwayat Perubahan' },
+      ]}
+      bind:aktif={tab}
+      onganti={ganti_tab}
+    />
 
     <!-- Tab: Variabel -->
     {#if tab === 'variabel'}
@@ -355,3 +365,11 @@
     {/if}
   </div>
 {/if}
+
+<ConfirmDialog
+  bind:terbuka={dlg_arsip}
+  judul="Arsipkan variabel?"
+  pesan={`Variabel "${arsip_target?.nama ?? ''}" tidak dihapus. Variabel disembunyikan dari daftar dan formulir; nilai yang sudah ada tetap tersimpan dan tercatat di riwayat.`}
+  labelKonfirmasi="Arsipkan"
+  onkonfirmasi={konfirmasi_arsip}
+/>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '#lib/api';
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 
   let backups = $state<string[]>([]);
   let loading  = $state(false);
@@ -16,25 +17,31 @@
     loading = true; pesan = ''; error = '';
     try {
       const path = await api.backup.buat();
-      pesan = `✓ Backup berhasil: ${path.split('/').pop()}`;
+      pesan = `Cadangan berhasil dibuat: ${path.split('/').pop()}`;
       await muat();
     } catch (e) { error = String(e); }
     finally { loading = false; }
   }
 
-  async function restore(path: string) {
-    if (!confirm(`Pulihkan dari backup ini?\n${path.split('/').pop()}\n\nSeluruh data saat ini akan digantikan.`)) return;
-    loading = true; error = '';
-    try { await api.backup.restore(path); pesan = '✓ Pemulihan berhasil. Restart aplikasi jika diperlukan.'; }
-    catch (e) { error = String(e); }
-    finally { loading = false; }
+  let restore_path = $state('');
+  let dlg_restore = $state(false);
+
+  function restore(path: string) {
+    restore_path = path;
+    dlg_restore = true;
+  }
+
+  async function konfirmasi_restore() {
+    error = '';
+    await api.backup.restore(restore_path);
+    pesan = 'Pemulihan berhasil. Tutup lalu buka kembali aplikasi agar semua halaman memuat data hasil pemulihan.';
   }
 
   onMount(muat);
 </script>
 
 <div class="p-6">
-  <h1 class="text-xl font-semibold mb-1">Pengaturan</h1>
+  <h1 class="text-xl font-semibold mb-1">Cadangan dan Pengaturan</h1>
   <p class="text-sm mb-6" style="color:var(--muted)">Kelola backup dan pemulihan data.</p>
 
   {#if pesan}<div class="mb-4 p-3 rounded-lg text-sm bg-green-50 text-green-700">{pesan}</div>{/if}
@@ -65,3 +72,12 @@
     {/if}
   </div>
 </div>
+
+<ConfirmDialog
+  bind:terbuka={dlg_restore}
+  judul="Pulihkan dari cadangan ini?"
+  pesan={`Cadangan: ${restore_path.split('/').pop()}\n\nSeluruh data saat ini akan diganti dengan isi cadangan. Buat cadangan baru dulu bila data sekarang masih diperlukan.`}
+  labelKonfirmasi="Pulihkan"
+  bahaya
+  onkonfirmasi={konfirmasi_restore}
+/>

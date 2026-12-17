@@ -37,3 +37,8 @@ test('waktu ISO dibaca, string rusak dikembalikan', () => {
 	assert.equal(formatWaktu('bukan tanggal'), 'bukan tanggal');
 	assert.equal(formatWaktu(null), '—');
 });
+
+test('status siklus baru punya label', () => {
+	assert.equal(label('status_dataset', 'disetujui'), 'Disetujui');
+	assert.equal(label('status_dataset', 'dikembalikan'), 'Dikembalikan');
+});
