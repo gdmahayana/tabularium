@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
   import { api } from "#lib/api";
+  import { periksaPeriode, contohPeriode } from "#lib/periode";
 
   // --- State wizard ---
   type Langkah = "pilih_file" | "petakan" | "validasi" | "konfirmasi" | "selesai";
@@ -10,6 +11,7 @@
   let filePath = $state("");
   let sheetList = $state<string[]>([]);
   let sheetPilih = $state("");
+  let infoFile = $state<Record<string, { columns: string[]; preview: Record<string,unknown>[] }>>({});
   let preview = $state<Record<string,unknown>[]>([]);
   let kolomFile = $state<string[]>([]);
 
@@ -26,6 +28,9 @@
   let hasilKomit = $state<{batch_id:number;inserted:number;skipped:number}|null>(null);
   let loading = $state(false);
   let error = $state("");
+  let konfirmasiUndo = $state(false);
+
+  const datasetPilih = $derived(datasets.find(d => d.id === datasetId));
 
   // --- Langkah 1: pilih file ---
   async function pilihFile() {
@@ -34,20 +39,28 @@
     filePath = path;
     loading = true; error = "";
     try {
-      const info = await api.impor.inspeksiFile(filePath);
-      sheetList = Object.keys(info);
-      sheetPilih = sheetList[0] ?? "";
-      if (sheetPilih) {
-        kolomFile = info[sheetPilih].columns;
-        preview = info[sheetPilih].preview;
-      }
+      infoFile = await api.impor.inspeksiFile(filePath);
+      sheetList = Object.keys(infoFile);
+      gantiSheet(sheetList[0] ?? "");
       datasets = await invoke("cmd_daftar_dataset");
     } catch(e) { error = String(e); }
     loading = false;
   }
 
+  // Kolom, pratinjau, dan pemetaan mengikuti sheet yang dipilih.
+  function gantiSheet(sheet: string) {
+    sheetPilih = sheet;
+    kolomFile = infoFile[sheet]?.columns ?? [];
+    preview = infoFile[sheet]?.preview ?? [];
+    pemetaan = {};
+    kolomWilayah = "";
+  }
+
   async function lanjutKePetakan() {
     if (!filePath || !sheetPilih || !datasetId) { error = "Pilih file, sheet, dan dataset."; return; }
+    const galatPeriode = periksaPeriode(datasetPilih?.period_type ?? "", periodValue);
+    if (galatPeriode) { error = galatPeriode; return; }
+    error = "";
     variables = await invoke("cmd_daftar_variable", { datasetId });
     langkah = "petakan";
   }
@@ -103,9 +116,17 @@
 
   async function undoBatch() {
     if (!hasilKomit) return;
-    await api.impor.undoBatch(hasilKomit.batch_id);
-    langkah = "pilih_file";
-    hasilKomit = null;
+    loading = true; error = "";
+    try {
+      await api.impor.undoBatch(hasilKomit.batch_id);
+      langkah = "pilih_file";
+      hasilKomit = null;
+    } catch (e) {
+      error = `Impor belum dibatalkan. ${String(e)} Coba lagi, atau periksa riwayat perubahan dataset.`;
+    } finally {
+      loading = false;
+      konfirmasiUndo = false;
+    }
   }
   let tmpl_dataset_id = $state(0);
   let tmpl_period = $state('');
@@ -179,7 +200,9 @@
         <div class="flex gap-3 items-end">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Sheet</label>
-            <select bind:value={sheetPilih} class="border rounded px-2 py-1 text-sm">
+            <select value={sheetPilih}
+              onchange={(e) => gantiSheet((e.target as HTMLSelectElement).value)}
+              class="border rounded px-2 py-1 text-sm">
               {#each sheetList as s}<option>{s}</option>{/each}
             </select>
           </div>
@@ -192,7 +215,7 @@
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Periode</label>
-            <input bind:value={periodValue} placeholder="2024" class="border rounded px-2 py-1 text-sm w-24"/>
+            <input bind:value={periodValue} placeholder={contohPeriode(datasetPilih?.period_type ?? "tahunan")} class="border rounded px-2 py-1 text-sm w-28"/>
           </div>
         </div>
         {#if preview.length}
@@ -309,10 +332,24 @@
       </div>
       <div class="flex gap-2">
         <a href="/katalog" class="px-4 py-2 bg-blue-600 text-white rounded text-sm">Ke Katalog</a>
-        <button onclick={undoBatch} class="px-4 py-2 border border-red-300 text-red-600 rounded text-sm">
-          Batalkan Impor Ini
-        </button>
+        {#if !konfirmasiUndo}
+          <button onclick={() => konfirmasiUndo = true} class="px-4 py-2 border border-red-300 text-red-600 rounded text-sm">
+            Batalkan Impor Ini
+          </button>
+        {/if}
       </div>
+      {#if konfirmasiUndo}
+        <div class="p-3 border border-red-200 bg-red-50 rounded text-sm space-y-2">
+          <p>Semua {hasilKomit.inserted} nilai dari impor ini akan dihapus dari dataset. Pembatalan tercatat di riwayat perubahan.</p>
+          <div class="flex gap-2">
+            <button onclick={undoBatch} disabled={loading}
+              class="px-3 py-1.5 bg-red-600 text-white rounded text-sm disabled:opacity-50">
+              {loading ? "Membatalkan..." : "Ya, batalkan impor"}
+            </button>
+            <button onclick={() => konfirmasiUndo = false} class="px-3 py-1.5 border rounded text-sm">Tidak jadi</button>
+          </div>
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
