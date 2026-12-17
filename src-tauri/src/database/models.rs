@@ -87,6 +87,8 @@ pub struct RefUnit {
     pub name:      String,
     pub level:     String,
     pub parent_id: Option<i64>,
+    /// Hanya untuk level 'desa': 'desa' atau 'kelurahan'.
+    pub village_type: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

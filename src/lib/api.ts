@@ -93,6 +93,8 @@ export interface RefUnit {
   name: string;
   level: string;
   parent_id: number | null;
+  /** Hanya untuk level 'desa': 'desa' atau 'kelurahan'. */
+  village_type: 'desa' | 'kelurahan' | null;
 }
 
 
