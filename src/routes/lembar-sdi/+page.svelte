@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { api, type SelLembar, type RefUnit, type RingkasanLembar,
            type Mapping, type MappingInput, type Indicator, type Variable, type Dataset } from '#lib/api';
+  import Tabs from '#lib/ui/Tabs.svelte';
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 
   let tab = $state<'lembar' | 'pemetaan'>('lembar');
   const PROFILE_ID = 'karangasem-sdi-sektoral';
@@ -146,10 +148,19 @@
     finally { form_loading = false; }
   }
 
-  async function hapus_pemetaan(id: number) {
-    if (!confirm('Hapus pemetaan ini?')) return;
-    try { await api.mapping.hapus(id); mappings = await api.mapping.daftar(PROFILE_ID); }
-    catch (e) { error = String(e); }
+  let hapus_id = $state<number | null>(null);
+  let dlg_hapus = $state(false);
+
+  function hapus_pemetaan(id: number) {
+    hapus_id = id;
+    dlg_hapus = true;
+  }
+
+  async function konfirmasi_hapus() {
+    if (hapus_id === null) return;
+    await api.mapping.hapus(hapus_id);
+    mappings = await api.mapping.daftar(PROFILE_ID);
+    hapus_id = null;
   }
 
   async function isi_dari_profil() {
@@ -196,19 +207,10 @@
   {#if error}
     <p class="text-sm text-red-600 mb-3">{error}</p>
   {/if}
-
-  <div class="flex gap-1 border-b mb-5" style="border-color:var(--border)">
-    {#each [['lembar','📋 Lembar Input'], ['pemetaan','🔗 Pemetaan Portal']] as [val, label]}
-      <button
-        onclick={() => tab = val as typeof tab}
-        class="px-4 py-2 text-sm border-b-2 transition-colors -mb-px
-               {tab === val
-                 ? 'border-blue-600 text-blue-700 font-medium'
-                 : 'border-transparent text-gray-500 hover:text-gray-700'}">
-        {label}
-      </button>
-    {/each}
-  </div>
+  <Tabs
+    tabs={[{ nilai: 'lembar', label: 'Lembar Input' }, { nilai: 'pemetaan', label: 'Pemetaan Portal' }]}
+    bind:aktif={tab}
+  />
 
   <!-- Tab: Lembar Input -->
   {#if tab === 'lembar'}
@@ -484,3 +486,12 @@
     </div>
   </div>
 {/if}
+
+<ConfirmDialog
+  bind:terbuka={dlg_hapus}
+  judul="Hapus pemetaan?"
+  pesan="Kolom portal ini tidak akan lagi muncul di Lembar Input. Tanda sudah diinput pada kolom ini tetap tersimpan."
+  labelKonfirmasi="Hapus pemetaan"
+  bahaya
+  onkonfirmasi={konfirmasi_hapus}
+/>

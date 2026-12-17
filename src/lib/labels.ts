@@ -7,7 +7,12 @@ export const LABEL = {
 		draft: 'Draf',
 		diperiksa: 'Diperiksa',
 		terverifikasi: 'Terverifikasi',
-		dipublikasikan: 'Dipublikasikan'
+		dipublikasikan: 'Dipublikasikan',
+		draf: 'Draf',
+		disetujui: 'Disetujui',
+		diserahkan: 'Diserahkan',
+		diterima: 'Diterima',
+		dikembalikan: 'Dikembalikan'
 	},
 	tipe_periode: {
 		tahunan: 'Tahunan',

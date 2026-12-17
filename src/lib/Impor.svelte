@@ -145,8 +145,7 @@
   }
 </script>
 
-<div class="p-6 max-w-3xl mx-auto">
-  <h1 class="text-xl font-bold mb-4">Impor Data</h1>
+<div class="max-w-3xl">
 
   {#if error}
     <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">{error}</div>
@@ -158,7 +157,7 @@
       <!-- Unduh Template -->
       <div class="rounded-lg border p-4" style="background:var(--surface);border-color:var(--border)">
         <div class="flex items-center gap-2 mb-3">
-          <span class="text-sm font-medium">📋 Unduh Template Excel</span>
+          <span class="text-sm font-medium">Unduh Template Excel</span>
           <span class="text-xs" style="color:var(--muted)">— isi data sesuai format ini lalu impor kembali</span>
         </div>
         <div class="flex gap-2 items-end flex-wrap">
@@ -179,7 +178,7 @@
           <button onclick={unduh_template} disabled={tmpl_loading || !tmpl_dataset_id}
             class="px-3 py-1.5 text-sm border rounded-md disabled:opacity-50"
             style="border-color:var(--border)">
-            {tmpl_loading ? 'Membuat...' : '⬇ Unduh Template'}
+            {tmpl_loading ? 'Membuat...' : 'Unduh Template'}
           </button>
         </div>
         {#if tmpl_pesan}
@@ -188,7 +187,7 @@
       </div>
 
       <div class="border-t pt-4" style="border-color:var(--border)">
-        <p class="text-sm font-medium mb-3">📂 Atau pilih file Excel yang sudah diisi:</p>
+        <p class="text-sm font-medium mb-3">Atau pilih file Excel yang sudah diisi:</p>
       </div>
 
       <button onclick={pilihFile}

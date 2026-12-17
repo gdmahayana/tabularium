@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, type Indicator, type IndicatorInput, type Variable,
            type Dataset, type HasilIndikator } from '#lib/api';
+  import Tabs from '#lib/ui/Tabs.svelte';
   import { label } from '#lib/labels';
 
   let tab = $state<'indikator' | 'hasil'>('indikator');
@@ -138,7 +139,7 @@
 <div class="p-6">
   <div class="flex items-start justify-between mb-5">
     <div>
-      <h1 class="text-xl font-semibold">Intelijen Statistik</h1>
+      <h1 class="text-xl font-semibold">Indikator</h1>
       <p class="text-sm mt-0.5" style="color:var(--muted)">
         Kelola indikator dan lihat hasil perhitungan per wilayah.
       </p>
@@ -154,19 +155,10 @@
   {#if hitung_pesan}
     <div class="mb-4 p-3 rounded-lg text-sm bg-blue-50 text-blue-700">{hitung_pesan}</div>
   {/if}
-
-  <div class="flex gap-1 border-b mb-5" style="border-color:var(--border)">
-    {#each [['indikator','📐 Daftar Indikator'], ['hasil','📊 Hasil Perhitungan']] as [val, label]}
-      <button
-        onclick={() => tab = val as typeof tab}
-        class="px-4 py-2 text-sm border-b-2 transition-colors -mb-px
-               {tab === val
-                 ? 'border-blue-600 text-blue-700 font-medium'
-                 : 'border-transparent text-gray-500 hover:text-gray-700'}">
-        {label}
-      </button>
-    {/each}
-  </div>
+  <Tabs
+    tabs={[{ nilai: 'indikator', label: 'Daftar Indikator' }, { nilai: 'hasil', label: 'Hasil Perhitungan' }]}
+    bind:aktif={tab}
+  />
 
   <!-- Tab: Daftar Indikator -->
   {#if tab === 'indikator'}

@@ -11,6 +11,8 @@
   --danger:   #dc2626;
   --success:  #16a34a;
   --warning:  #d97706;
+  --radius:   0.375rem;
+  --radius-lg: 0.5rem;
 }
 
 body {

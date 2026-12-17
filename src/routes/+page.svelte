@@ -34,7 +34,7 @@
 </script>
 
 <div class="p-6">
-  <h1 class="text-xl font-semibold mb-6">Ringkasan</h1>
+  <h1 class="text-xl font-semibold mb-6">Beranda</h1>
   {#if loading}
     <p class="text-sm" style="color:var(--muted)">Memuat...</p>
   {:else}

@@ -1,26 +1,18 @@
 <script lang="ts">
   import ImporWizard from '#lib/Impor.svelte';
+  import Tabs from '#lib/ui/Tabs.svelte';
   let tab = $state<'impor' | 'manual'>('impor');
 </script>
 
 <div class="p-6">
-  <h1 class="text-xl font-semibold mb-1">Pengumpulan Data</h1>
+  <h1 class="text-xl font-semibold mb-1">Template dan Impor</h1>
   <p class="text-sm mb-5" style="color:var(--muted)">
     Masukkan data ke dataset — lewat impor file atau input manual baris per baris.
   </p>
-
-  <div class="flex gap-1 border-b mb-6" style="border-color:var(--border)">
-    {#each [['impor','📥 Impor File'], ['manual','✏️ Input Manual']] as [val, label]}
-      <button
-        onclick={() => tab = val as typeof tab}
-        class="px-4 py-2 text-sm border-b-2 transition-colors -mb-px
-               {tab === val
-                 ? 'border-blue-600 text-blue-700 font-medium'
-                 : 'border-transparent text-gray-500 hover:text-gray-700'}">
-        {label}
-      </button>
-    {/each}
-  </div>
+  <Tabs
+    tabs={[{ nilai: 'impor', label: 'Impor File' }, { nilai: 'manual', label: 'Input Manual' }]}
+    bind:aktif={tab}
+  />
 
   {#if tab === 'impor'}
     <ImporWizard />
