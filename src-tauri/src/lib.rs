@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pub mod commands;
+pub mod data_lama;
 pub mod database;
 pub mod expression;
 pub mod sidecar;
@@ -82,6 +83,16 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()
                 .expect("Tidak dapat menentukan folder data aplikasi.");
+            // Identifier lama `com.tauri.dev` dipakai bersama proyek Tauri lain.
+            // Salin data lama sekali ke folder identifier baru (berkas lama tidak dihapus).
+            if let Some(induk) = data_dir.parent() {
+                let dir_lama = induk.join(data_lama::IDENTIFIER_LAMA);
+                if dir_lama != data_dir {
+                    if let Err(e) = data_lama::salin_bila_perlu(&dir_lama, &data_dir) {
+                        eprintln!("Peringatan: data lama di {} belum tersalin: {e}", dir_lama.display());
+                    }
+                }
+            }
             std::fs::create_dir_all(&data_dir)
                 .expect("Gagal membuat folder data aplikasi.");
             let db_path     = data_dir.join("tabularium.sqlite");
