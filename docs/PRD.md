@@ -186,5 +186,5 @@ Lihat `docs/spec/navigasi-dan-tampilan.md`.
 
 1. Aplikasi dan format metadata BPS Kabupaten Karangasem untuk MS-Keg, MS-Ind, MS-Var.
 2. Satu MS-Keg untuk seluruh kompilasi DPMD per tahun, atau satu per bidang?
-3. Isi pasal UU 28/2026 tentang kewajiban Produsen Data (peraturan pelaksana paling lambat 3 November 2027).
+3. Format metadata nasional dari PP pelaksana UU 28/2026 (paling lambat 3 November 2027), bila berbeda dari MS-Keg/Ind/Var BPS. Kewajiban Produsen Data menurut UU 28/2026 sudah dikaji 17 Desember 2026; usulan penyesuaian PRD menunggu keputusan pengguna.
 4. Nomor UU Statistik yang baru setelah diundangkan.
