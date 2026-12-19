@@ -46,12 +46,33 @@
 `periksa_status(dataset, periode, wilayah)` melaporkan desa yang status tercatatnya tidak sesuai ambang
 Pasal 26, statusnya kosong padahal skor terisi, atau sebaliknya.
 
+## Indikator bawaan (migrasi 0009)
+
+Didaftarkan saat aplikasi dibuka bila kodenya belum ada; indikator yang sudah ada (termasuk yang diubah
+pengguna) tidak disentuh. Semua dihitung per tahun untuk setiap wilayah dan disajikan untuk kabupaten
+dan kecamatan. Masing-masing punya MS-Ind (tabel `indicator_metadata`).
+
+| Kode                                    | Nama                                                                     | Rumus                                |
+| --------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
+| `indeks_desa_jumlah_<status>` (5)       | Jumlah Desa Mandiri / Maju / Berkembang / Tertinggal / Sangat Tertinggal | banyaknya desa berstatus itu         |
+| `indeks_desa_persen_<status>` (5)       | Persentase Desa Mandiri / ... (Mandiri = indikator RPJMD)                | jumlah status ÷ desa berstatus × 100 |
+| `indeks_desa_rata_rata_nilai`           | Rata-rata Nilai Indeks Desa                                              | Σ nilai ÷ desa bernilai              |
+| `indeks_desa_rata_rata_dimensi_<d>` (6) | Rata-rata Skor Dimensi ... Indeks Desa                                   | Σ skor ÷ desa berskor                |
+| `indeks_desa_selisih_rata_rata_nilai`   | Selisih Rata-rata Nilai Indeks Desa terhadap Tahun Sebelumnya            | rata-rata t − rata-rata t−1          |
+
+Mesin indikator diperluas: setiap variabel pembangun punya cara hitung (`sum`, `count`, `count_text`
+dengan teks yang dihitung) dan pergeseran periode (0 atau tahun sebelumnya). Wilayah tanpa data sama
+sekali tetap kosong; wilayah berdata tanpa desa berstatus tertentu bernilai nol sebenarnya. Perubahan data
+tahun t−1 menandai hasil selisih tahun t usang.
+
 ## Tauri Commands
 
 `cmd_daftar_status_desa`, `cmd_siapkan_dataset_indeks_desa`, `cmd_ringkasan_status_desa`,
-`cmd_periksa_status_desa` (wrapper di `src/lib/api.ts`, grup `indeksDesa`).
+`cmd_periksa_status_desa` (wrapper di `src/lib/api.ts`, grup `indeksDesa`), dan
+`cmd_ambil_metadata_indicator` (MS-Ind, grup `indicator`).
 
 ## Belum dikerjakan
 
 - Halaman antarmuka (ringkasan per kecamatan, daftar pemeriksaan).
-- Validasi silang isian lain terhadap Kepmen dan metadata MS-Ind (lihat `validasi-silang.md` dan `metadata.md`).
+- Validasi silang isian lain terhadap Kepmen (lihat `validasi-silang.md`).
+- Mengubah MS-Ind lewat antarmuka (saat ini hanya ditampilkan).
