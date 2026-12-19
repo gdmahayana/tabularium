@@ -30,6 +30,7 @@ use crate::database::{
     mapping_service::{self, Mapping, MappingInput},
     sdi_service::{self, SelLembar, TandaiSelInput, SubmissionInput, Submission, RingkasanLembar},
     export_service,
+    indeks_desa::{self, RingkasanStatus, StatusDesa, StatusTidakSesuai},
     wilayah_seed,
 };
 
@@ -58,6 +59,10 @@ impl DbState {
             Ok(l) if l != wilayah_seed::LaporanWilayah::default() => eprintln!("Wilayah Karangasem: {l:?}"),
             Ok(_) => {}
             Err(e) => eprintln!("Data wilayah Karangasem tidak dapat disiapkan: {e}"),
+        }
+        // Dataset bawaan Indeks Desa (definisi saja; nilainya diimpor pengguna).
+        if let Err(e) = indeks_desa::pastikan_dataset(&mut conn, "sistem") {
+            eprintln!("Dataset Indeks Desa tidak dapat disiapkan: {e}");
         }
         Ok(Self { conn: Mutex::new(conn), db_path, backup_dir, sidecar })
     }
@@ -675,6 +680,48 @@ pub fn cmd_jumlah_usang(state: State<DbState>) -> Result<i64, String> {
 pub fn cmd_hitung_ulang_usang(state: State<DbState>) -> Result<usize, String> {
     let conn = kunci!(state);
     indicator_service::hitung_ulang_usang(&conn)
+}
+
+// ============================================================
+// INDEKS DESA (status kemajuan dan kemandirian desa)
+// ============================================================
+
+/// Ambang status desa menurut Permendesa PDTT 9/2024 Pasal 26.
+#[tauri::command]
+pub fn cmd_daftar_status_desa(state: State<DbState>) -> Result<Vec<StatusDesa>, String> {
+    let conn = kunci!(state);
+    indeks_desa::daftar_status(&conn)
+}
+
+/// Id dataset bawaan Indeks Desa; dibuat bila belum ada.
+#[tauri::command]
+pub fn cmd_siapkan_dataset_indeks_desa(state: State<DbState>) -> Result<i64, String> {
+    let mut conn = kunci!(state);
+    indeks_desa::pastikan_dataset(&mut conn, PENGGUNA)
+}
+
+/// Jumlah dan persen desa per status (termasuk Persentase Desa Mandiri).
+#[tauri::command]
+pub fn cmd_ringkasan_status_desa(
+    state: State<DbState>,
+    dataset_id: i64,
+    period: String,
+    region_id: i64,
+) -> Result<RingkasanStatus, String> {
+    let conn = kunci!(state);
+    indeks_desa::ringkasan_status(&conn, dataset_id, &period, region_id)
+}
+
+/// Desa yang status tercatatnya tidak sesuai skor dan ambang Pasal 26.
+#[tauri::command]
+pub fn cmd_periksa_status_desa(
+    state: State<DbState>,
+    dataset_id: i64,
+    period: String,
+    region_id: i64,
+) -> Result<Vec<StatusTidakSesuai>, String> {
+    let conn = kunci!(state);
+    indeks_desa::periksa_status(&conn, dataset_id, &period, region_id)
 }
 
 // ============================================================

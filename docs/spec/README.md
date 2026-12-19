@@ -7,6 +7,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 - `metadata.md`: MS-Keg, MS-Var, MS-Ind, kaidah nama, rujukan Daftar Data (KF-11 sampai KF-14)
 - `paket-serah-data.md`: isi paket, reprodusibilitas, profil isian portal DPMD (KF-05, KF-15, KF-16)
 - `navigasi-dan-tampilan.md`: susunan menu per siklus SDD dan fondasi komponen
+- `indeks-desa.md`: dataset bawaan Indeks Desa, ambang status desa, Persentase Desa Mandiri
 
 Rencana awal yang belum ditulis:
 

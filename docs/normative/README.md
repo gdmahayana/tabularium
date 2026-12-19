@@ -15,5 +15,8 @@ Format: judul · nomor/tahun · versi · tautan · tanggal diakses · catatan re
 | Standar data statistik                      | Peraturan BPS 10/2023                               | 2026-12-17                   | Konsep, definisi, klasifikasi, ukuran, satuan.                                                                                               |
 | Evaluasi Penyelenggaraan Statistik Sektoral | Peraturan BPS 3/2022                                | 2026-12-17                   | Bukti proses (audit, pemeriksaan, metadata).                                                                                                 |
 | Kode dan data wilayah administrasi          | Kepmendagri 300.2.2-2138/2025 jo. 300.2.2-2430/2025 | 2026-12-17                   | Kode wilayah 51.07: 75 desa, 3 kelurahan.                                                                                                    |
+| Indeks Desa                                 | Permendesa PDTT 9/2024                              | 2026-12-19 (JDIH BPK)        | Ambang status desa Pasal 26 dan Lampiran bagian 3; tabel `ref_village_status` (migrasi 0008). |
+| Status Kemajuan dan Kemandirian Desa 2025   | Kepmendesa PDT 343/2025 (ditetapkan 27 Agu 2025)    | 2026-12-19 (salinan pengguna) | Rujukan utama status desa 2025. Karangasem: 75 desa, Mandiri 24 (32%), Maju 51. |
+| Status Kemajuan dan Kemandirian Desa 2026   | Kepmendesa PDT 728/2026 (ditetapkan 29 Okt 2026)    | 2026-12-19 (salinan pengguna) | Rujukan utama status desa 2026. Karangasem: 75 desa, Mandiri 56 (74,7%), Maju 19. |
 
 Peraturan daerah Karangasem dirujuk dari JDIH Kabupaten Karangasem sebagai acuan utama.

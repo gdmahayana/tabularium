@@ -1,0 +1,710 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Indeks Desa: dataset bawaan, klasifikasi status desa, dan ringkasan per status.
+//!
+//! * Ambang status dibaca dari `ref_village_status` (migrasi 0008, Permendesa PDTT
+//!   9/2024 Pasal 26), tidak ditanam di kode.
+//! * Dataset bawaan "Indeks Desa" hanya berisi definisi (variabel). Nilainya diimpor
+//!   pengguna dari lampiran Kepmendesa PDT tentang Status Kemajuan dan Kemandirian Desa
+//!   (aturan keras 7: tidak ada data nyata di repo).
+//! * "Persentase Desa Mandiri" (indikator RPJMD) = desa berstatus Mandiri dibagi desa
+//!   yang punya status pada periode itu. Kelurahan tidak diukur Indeks Desa.
+//!
+//! AREA BERISIKO: membuat dataset dan variabel di database pengguna. Butuh tinjauan manusia.
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+
+use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
+
+/// Kunci `app_config` yang menyimpan id dataset bawaan Indeks Desa.
+pub const KUNCI_DATASET: &str = "dataset_bawaan.indeks_desa";
+pub const NAMA_DATASET: &str = "Indeks Desa";
+pub const KODE_SKOR: &str = "skor_indeks_desa";
+pub const KODE_STATUS: &str = "status_indeks_desa";
+
+/// (kode, nama, tipe data, satuan, definisi). Urutan sama dengan kolom lampiran Kepmen.
+pub const VARIABEL: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "dimensi_layanan_dasar",
+        "Dimensi Layanan Dasar",
+        "decimal",
+        "skor",
+        "Skor dimensi layanan dasar Indeks Desa.",
+    ),
+    (
+        "dimensi_sosial",
+        "Dimensi Sosial",
+        "decimal",
+        "skor",
+        "Skor dimensi sosial Indeks Desa.",
+    ),
+    (
+        "dimensi_ekonomi",
+        "Dimensi Ekonomi",
+        "decimal",
+        "skor",
+        "Skor dimensi ekonomi Indeks Desa.",
+    ),
+    (
+        "dimensi_lingkungan",
+        "Dimensi Lingkungan",
+        "decimal",
+        "skor",
+        "Skor dimensi lingkungan Indeks Desa.",
+    ),
+    (
+        "dimensi_aksesibilitas",
+        "Dimensi Aksesibilitas",
+        "decimal",
+        "skor",
+        "Skor dimensi aksesibilitas Indeks Desa.",
+    ),
+    (
+        "dimensi_tata_kelola",
+        "Dimensi Tata Kelola Pemerintahan Desa",
+        "decimal",
+        "skor",
+        "Skor dimensi tata kelola pemerintahan desa Indeks Desa.",
+    ),
+    (
+        KODE_SKOR,
+        "Nilai Indeks Desa",
+        "decimal",
+        "persen",
+        "Nilai Indeks Desa 0-100 (dua desimal) sesuai lampiran Kepmendesa PDT.",
+    ),
+    (
+        KODE_STATUS,
+        "Status Kemajuan dan Kemandirian Desa",
+        "category",
+        "",
+        "Sangat Tertinggal, Tertinggal, Berkembang, Maju, atau Mandiri, sesuai lampiran \
+      Kepmendesa PDT. Ambang: Permendesa PDTT 9/2024 Pasal 26.",
+    ),
+];
+
+const SUMBER: &str = "Lampiran Keputusan Menteri Desa dan Pembangunan Daerah Tertinggal tentang \
+    Status Kemajuan dan Kemandirian Desa (2025: Nomor 343 Tahun 2025; 2026: Nomor 728 Tahun 2026)";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StatusDesa {
+    pub code: String,
+    pub name: String,
+    pub min_score: f64,
+    pub max_score: f64,
+    pub sort_order: i64,
+    pub legal_basis: String,
+}
+
+fn err(e: rusqlite::Error) -> String {
+    format!("Gagal membaca data Indeks Desa: {e}")
+}
+
+pub fn daftar_status(conn: &Connection) -> Result<Vec<StatusDesa>, String> {
+    let mut st = conn
+        .prepare(
+            "SELECT code, name, min_score, max_score, sort_order, legal_basis
+             FROM ref_village_status ORDER BY sort_order",
+        )
+        .map_err(err)?;
+    let rows = st
+        .query_map([], |r| {
+            Ok(StatusDesa {
+                code: r.get(0)?,
+                name: r.get(1)?,
+                min_score: r.get(2)?,
+                max_score: r.get(3)?,
+                sort_order: r.get(4)?,
+                legal_basis: r.get(5)?,
+            })
+        })
+        .map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+
+/// Seperseratus, agar perbandingan dua desimal tidak terganggu pembulatan biner.
+fn ratusan(x: f64) -> i64 {
+    (x * 100.0).round() as i64
+}
+
+/// Status menurut skor. Skor dibulatkan ke dua desimal (seperti di lampiran Kepmen).
+/// `None` bila skor bukan angka atau di luar 0-100.
+pub fn klasifikasi(daftar: &[StatusDesa], skor: f64) -> Option<&StatusDesa> {
+    if !skor.is_finite() {
+        return None;
+    }
+    let s = ratusan(skor);
+    daftar
+        .iter()
+        .find(|d| ratusan(d.min_score) <= s && s <= ratusan(d.max_score))
+}
+
+/// Cocokkan teks status hasil impor ("MANDIRI", "Sangat Tertinggal", "mandiri") ke kode.
+pub fn kenali_status<'a>(daftar: &'a [StatusDesa], teks: &str) -> Option<&'a StatusDesa> {
+    let t = teks.trim().trim_matches('"').trim().to_lowercase();
+    let t = t.strip_prefix("desa ").unwrap_or(&t);
+    let sebagai_kode = t.split_whitespace().collect::<Vec<_>>().join("_");
+    daftar
+        .iter()
+        .find(|d| d.code == sebagai_kode || d.name.to_lowercase() == t)
+}
+
+/// Siapkan dataset bawaan Indeks Desa beserta variabelnya. Aman dijalankan berulang:
+/// variabel yang belum ada ditambahkan, yang sudah ada tidak diubah.
+/// Bila pengguna sudah punya dataset lain bernama "Indeks Desa", dataset itu tidak disentuh.
+pub fn pastikan_dataset(conn: &mut Connection, oleh: &str) -> Result<i64, String> {
+    let tx = conn
+        .transaction()
+        .map_err(|e| format!("Gagal memulai transaksi Indeks Desa: {e}"))?;
+    let tercatat: Option<i64> = tx
+        .query_row(
+            "SELECT CAST(c.value AS INTEGER) FROM app_config c
+             JOIN dataset d ON d.id = CAST(c.value AS INTEGER)
+             WHERE c.key = ?1",
+            [KUNCI_DATASET],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    let mut batch: Option<i64> = None;
+    let mut ambil_batch = |tx: &rusqlite::Transaction| -> Result<i64, String> {
+        if let Some(b) = batch {
+            return Ok(b);
+        }
+        let b = buat_batch(
+            tx,
+            "sistem",
+            Some("Siapkan dataset bawaan Indeks Desa"),
+            oleh,
+        )?;
+        batch = Some(b);
+        Ok(b)
+    };
+
+    let dataset_id = match tercatat {
+        Some(id) => id,
+        None => {
+            let bentrok: bool = tx
+                .query_row(
+                    "SELECT 1 FROM dataset WHERE name = ?1",
+                    [NAMA_DATASET],
+                    |_| Ok(()),
+                )
+                .optional()
+                .map_err(err)?
+                .is_some();
+            if bentrok {
+                return Err(format!(
+                    "Sudah ada dataset bernama \"{NAMA_DATASET}\" buatan pengguna. Ganti nama \
+                     dataset itu agar dataset bawaan Indeks Desa bisa disiapkan."
+                ));
+            }
+            let b = ambil_batch(&tx)?;
+            tx.execute(
+                "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source)
+                 VALUES (?1, ?2, ?3, ?4, 'tahunan', ?5, ?6)",
+                params![
+                    NAMA_DATASET,
+                    "Skor enam dimensi, nilai, dan status kemajuan dan kemandirian desa \
+                     hasil pengukuran Indeks Desa.",
+                    "Pemerintahan Desa",
+                    "1 desa per tahun",
+                    "Kementerian Desa dan Pembangunan Daerah Tertinggal",
+                    SUMBER,
+                ],
+            )
+            .map_err(|e| format!("Gagal membuat dataset Indeks Desa: {e}"))?;
+            let id = tx.last_insert_rowid();
+            catat_audit(
+                &tx,
+                &EntriAudit {
+                    entity_type: "dataset",
+                    entity_id: id,
+                    dataset_id: Some(id),
+                    action: "create",
+                    field: None,
+                    old_value: None,
+                    new_value: Some(NAMA_DATASET),
+                    reason: Some("Dataset bawaan"),
+                    batch_id: Some(b),
+                    changed_by: oleh,
+                },
+            )?;
+            tx.execute(
+                "INSERT INTO app_config (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value,
+                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+                params![KUNCI_DATASET, id.to_string()],
+            )
+            .map_err(|e| format!("Gagal mencatat dataset Indeks Desa: {e}"))?;
+            id
+        }
+    };
+
+    for (urutan, (kode, nama, tipe, satuan, definisi)) in VARIABEL.iter().enumerate() {
+        let ada = tx
+            .query_row(
+                "SELECT 1 FROM variable WHERE dataset_id = ?1 AND code = ?2",
+                params![dataset_id, kode],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(err)?
+            .is_some();
+        if ada {
+            continue;
+        }
+        let b = ambil_batch(&tx)?;
+        let satuan = (!satuan.is_empty()).then_some(*satuan);
+        tx.execute(
+            "INSERT INTO variable (dataset_id, name, code, definition, data_type, unit, is_required, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7)",
+            params![dataset_id, nama, kode, definisi, tipe, satuan, urutan as i64 + 1],
+        )
+        .map_err(|e| format!("Gagal membuat variabel {kode}: {e}"))?;
+        let id = tx.last_insert_rowid();
+        catat_audit(
+            &tx,
+            &EntriAudit {
+                entity_type: "variable",
+                entity_id: id,
+                dataset_id: Some(dataset_id),
+                action: "create",
+                field: None,
+                old_value: None,
+                new_value: Some(nama),
+                reason: Some("Dataset bawaan"),
+                batch_id: Some(b),
+                changed_by: oleh,
+            },
+        )?;
+    }
+    tx.commit()
+        .map_err(|e| format!("Gagal menyelesaikan transaksi Indeks Desa: {e}"))?;
+    Ok(dataset_id)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct JumlahStatus {
+    pub code: String,
+    pub name: String,
+    pub jumlah: i64,
+    /// Persen dari desa yang berstatus; `None` bila belum ada desa berstatus.
+    pub persen: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RingkasanStatus {
+    pub period: String,
+    pub region_id: i64,
+    /// Desa (bukan kelurahan) di wilayah ini menurut master wilayah.
+    pub jumlah_desa: i64,
+    /// Desa yang punya status yang dikenali pada periode ini (penyebut persen).
+    pub jumlah_berstatus: i64,
+    /// Desa tanpa status pada periode ini.
+    pub tanpa_status: i64,
+    /// Desa dengan teks status yang tidak dikenali.
+    pub status_tidak_dikenal: i64,
+    pub per_status: Vec<JumlahStatus>,
+}
+
+struct BarisDesa {
+    unit_id: i64,
+    nama: String,
+    skor: Option<f64>,
+    status: Option<String>,
+}
+
+/// Desa aktif (bukan kelurahan) di bawah `region_id`, dengan skor dan status periode itu.
+fn desa_di_wilayah(
+    conn: &Connection,
+    dataset_id: i64,
+    period: &str,
+    region_id: i64,
+) -> Result<Vec<BarisDesa>, String> {
+    let mut st = conn
+        .prepare(
+            "WITH RECURSIVE sub(id) AS (
+                 SELECT ?1
+                 UNION ALL
+                 SELECT u.id FROM ref_unit u JOIN sub s ON u.parent_id = s.id
+             )
+             SELECT u.id, u.name,
+                    (SELECT o.value_num FROM observation o
+                       JOIN variable v ON v.id = o.variable_id
+                      WHERE o.dataset_id = ?2 AND o.unit_id = u.id AND o.period_value = ?3
+                        AND o.dimension_value_id = 0 AND o.value_status = 'terisi'
+                        AND v.code = ?4),
+                    (SELECT o.value_text FROM observation o
+                       JOIN variable v ON v.id = o.variable_id
+                      WHERE o.dataset_id = ?2 AND o.unit_id = u.id AND o.period_value = ?3
+                        AND o.dimension_value_id = 0 AND o.value_status = 'terisi'
+                        AND v.code = ?5)
+             FROM ref_unit u
+             WHERE u.id IN (SELECT id FROM sub)
+               AND u.level = 'desa'
+               AND COALESCE(u.village_type, 'desa') = 'desa'
+               AND u.valid_to IS NULL
+             ORDER BY u.code, u.id",
+        )
+        .map_err(err)?;
+    let rows = st
+        .query_map(
+            params![region_id, dataset_id, period, KODE_SKOR, KODE_STATUS],
+            |r| {
+                Ok(BarisDesa {
+                    unit_id: r.get(0)?,
+                    nama: r.get(1)?,
+                    skor: r.get(2)?,
+                    status: r.get(3)?,
+                })
+            },
+        )
+        .map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+
+/// Jumlah dan persen desa per status di satu wilayah dan periode.
+/// Persentase Desa Mandiri = `per_status` berkode `mandiri`.
+pub fn ringkasan_status(
+    conn: &Connection,
+    dataset_id: i64,
+    period: &str,
+    region_id: i64,
+) -> Result<RingkasanStatus, String> {
+    let daftar = daftar_status(conn)?;
+    let desa = desa_di_wilayah(conn, dataset_id, period, region_id)?;
+    let mut jumlah = vec![0i64; daftar.len()];
+    let (mut tanpa, mut tak_dikenal) = (0i64, 0i64);
+    for d in &desa {
+        match d.status.as_deref() {
+            None => tanpa += 1,
+            Some(t) => match kenali_status(&daftar, t) {
+                Some(s) => {
+                    let i = daftar.iter().position(|x| x.code == s.code).unwrap_or(0);
+                    jumlah[i] += 1;
+                }
+                None => tak_dikenal += 1,
+            },
+        }
+    }
+    let berstatus: i64 = jumlah.iter().sum();
+    let per_status = daftar
+        .iter()
+        .zip(jumlah)
+        .map(|(s, n)| JumlahStatus {
+            code: s.code.clone(),
+            name: s.name.clone(),
+            jumlah: n,
+            persen: (berstatus > 0).then(|| n as f64 * 100.0 / berstatus as f64),
+        })
+        .collect();
+    Ok(RingkasanStatus {
+        period: period.to_string(),
+        region_id,
+        jumlah_desa: desa.len() as i64,
+        jumlah_berstatus: berstatus,
+        tanpa_status: tanpa,
+        status_tidak_dikenal: tak_dikenal,
+        per_status,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StatusTidakSesuai {
+    pub unit_id: i64,
+    pub nama_desa: String,
+    pub skor: Option<f64>,
+    pub status_tercatat: Option<String>,
+    /// Kode status menurut ambang Pasal 26; `None` bila skor kosong atau di luar 0-100.
+    pub status_menurut_skor: Option<String>,
+    pub keterangan: String,
+}
+
+/// Periksa status tercatat terhadap skor dan ambang Permendesa PDTT 9/2024.
+/// Desa yang skor dan statusnya sama-sama kosong tidak dilaporkan.
+pub fn periksa_status(
+    conn: &Connection,
+    dataset_id: i64,
+    period: &str,
+    region_id: i64,
+) -> Result<Vec<StatusTidakSesuai>, String> {
+    let daftar = daftar_status(conn)?;
+    let mut hasil = Vec::new();
+    for d in desa_di_wilayah(conn, dataset_id, period, region_id)? {
+        let menurut_skor = d.skor.and_then(|s| klasifikasi(&daftar, s));
+        let tercatat = d.status.as_deref().map(|t| kenali_status(&daftar, t));
+        let keterangan = match (d.skor, tercatat, menurut_skor) {
+            (None, None, _) => continue,
+            (None, Some(_), _) => "Skor kosong, status terisi.".to_string(),
+            (Some(_), _, None) => "Skor di luar rentang 0-100.".to_string(),
+            (Some(_), None, Some(_)) => "Status kosong, skor terisi.".to_string(),
+            (Some(_), Some(None), Some(_)) => "Teks status tidak dikenali.".to_string(),
+            (Some(_), Some(Some(a)), Some(b)) if a.code == b.code => continue,
+            (Some(s), Some(Some(_)), Some(b)) => {
+                format!("Skor {s:.2} masuk rentang {} ({}).", b.name, b.legal_basis)
+            }
+        };
+        hasil.push(StatusTidakSesuai {
+            unit_id: d.unit_id,
+            nama_desa: d.nama,
+            skor: d.skor,
+            status_tercatat: d.status,
+            status_menurut_skor: menurut_skor.map(|s| s.code.clone()),
+            keterangan,
+        });
+    }
+    Ok(hasil)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::migrations;
+
+    // Data sintetis: nama desa dan skor fiktif.
+    fn db() -> Connection {
+        let mut c = Connection::open_in_memory().unwrap();
+        migrations::configure(&c).unwrap();
+        migrations::run_migrations(&mut c).unwrap();
+        c.execute_batch(
+            "INSERT INTO ref_unit (id, code, name, level, parent_id, village_type) VALUES
+                 (1, '99',         'Provinsi Uji',  'provinsi',  NULL, NULL),
+                 (2, '9901',       'Kabupaten Uji', 'kabupaten', 1,    NULL),
+                 (3, '990101',     'Kecamatan A',   'kecamatan', 2,    NULL),
+                 (4, '990102',     'Kecamatan B',   'kecamatan', 2,    NULL),
+                 (10, '9901012001', 'Desa Satu',    'desa', 3, 'desa'),
+                 (11, '9901012002', 'Desa Dua',     'desa', 3, 'desa'),
+                 (12, '9901011003', 'Kelurahan Uji','desa', 3, 'kelurahan'),
+                 (13, '9901022001', 'Desa Tiga',    'desa', 4, 'desa'),
+                 (14, '9901022002', 'Desa Empat',   'desa', 4, 'desa');",
+        )
+        .unwrap();
+        c
+    }
+
+    fn var(c: &Connection, ds: i64, kode: &str) -> i64 {
+        c.query_row(
+            "SELECT id FROM variable WHERE dataset_id = ?1 AND code = ?2",
+            params![ds, kode],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    fn isi(
+        c: &Connection,
+        ds: i64,
+        unit: i64,
+        period: &str,
+        skor: Option<f64>,
+        status: Option<&str>,
+    ) {
+        if let Some(s) = skor {
+            c.execute(
+                "INSERT INTO observation (dataset_id, variable_id, unit_id, period_value, value_num)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![ds, var(c, ds, KODE_SKOR), unit, period, s],
+            )
+            .unwrap();
+        }
+        if let Some(t) = status {
+            c.execute(
+                "INSERT INTO observation (dataset_id, variable_id, unit_id, period_value, value_text)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![ds, var(c, ds, KODE_STATUS), unit, period, t],
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn ambang_sesuai_pasal_26() {
+        let c = db();
+        let d = daftar_status(&c).unwrap();
+        let kode = |s: f64| klasifikasi(&d, s).map(|x| x.code.as_str());
+        assert_eq!(d.len(), 5);
+        assert_eq!(kode(0.0), Some("sangat_tertinggal"));
+        assert_eq!(kode(49.48), Some("sangat_tertinggal"));
+        assert_eq!(kode(49.49), Some("tertinggal"));
+        assert_eq!(kode(57.38), Some("tertinggal"));
+        assert_eq!(kode(57.39), Some("berkembang"));
+        assert_eq!(kode(69.34), Some("berkembang"));
+        assert_eq!(kode(69.35), Some("maju"));
+        assert_eq!(kode(79.62), Some("maju"));
+        assert_eq!(kode(79.63), Some("mandiri"));
+        assert_eq!(kode(100.0), Some("mandiri"));
+        // Pembulatan dua desimal: 79.625 menjadi 79.63.
+        assert_eq!(kode(79.625), Some("mandiri"));
+        assert_eq!(kode(79.6249), Some("maju"));
+        assert_eq!(kode(-0.01), None);
+        assert_eq!(kode(100.01), None);
+        assert_eq!(kode(f64::NAN), None);
+    }
+
+    #[test]
+    fn setiap_skor_dua_desimal_punya_tepat_satu_status() {
+        let c = db();
+        let d = daftar_status(&c).unwrap();
+        let mut sebelumnya = 0;
+        for h in 0..=10_000 {
+            let s = h as f64 / 100.0;
+            let cocok = d
+                .iter()
+                .filter(|x| ratusan(x.min_score) <= h && h <= ratusan(x.max_score))
+                .count();
+            assert_eq!(cocok, 1, "skor {s}");
+            let urutan = klasifikasi(&d, s).unwrap().sort_order;
+            assert!(urutan >= sebelumnya, "status turun pada skor {s}");
+            sebelumnya = urutan;
+        }
+    }
+
+    #[test]
+    fn ambang_tidak_bisa_diubah_di_luar_migrasi() {
+        let c = db();
+        assert!(c
+            .execute(
+                "UPDATE ref_village_status SET min_score = 70 WHERE code = 'mandiri'",
+                []
+            )
+            .is_err());
+        assert!(c.execute("DELETE FROM ref_village_status", []).is_err());
+    }
+
+    #[test]
+    fn kenali_teks_status() {
+        let c = db();
+        let d = daftar_status(&c).unwrap();
+        let kode = |t: &str| kenali_status(&d, t).map(|x| x.code.as_str());
+        assert_eq!(kode("MANDIRI"), Some("mandiri"));
+        assert_eq!(kode("Sangat Tertinggal"), Some("sangat_tertinggal"));
+        assert_eq!(kode("  sangat   tertinggal "), Some("sangat_tertinggal"));
+        assert_eq!(kode("Desa Maju"), Some("maju"));
+        assert_eq!(kode("\"Berkembang\""), Some("berkembang"));
+        assert_eq!(kode("maju"), Some("maju"));
+        assert_eq!(kode("Swadaya"), None);
+    }
+
+    #[test]
+    fn dataset_bawaan_dibuat_sekali_dengan_audit() {
+        let mut c = db();
+        let id = pastikan_dataset(&mut c, "uji").unwrap();
+        assert_eq!(pastikan_dataset(&mut c, "uji").unwrap(), id);
+        let n_var: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM variable WHERE dataset_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n_var, VARIABEL.len() as i64);
+        let n_audit: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM audit_log WHERE dataset_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n_audit, 1 + VARIABEL.len() as i64);
+        let n_batch: i64 = c
+            .query_row("SELECT COUNT(DISTINCT batch_id) FROM audit_log", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(
+            n_batch, 1,
+            "pemanggilan kedua tidak boleh membuat batch baru"
+        );
+        let tipe: String = c
+            .query_row(
+                "SELECT data_type FROM variable WHERE dataset_id = ?1 AND code = ?2",
+                params![id, KODE_STATUS],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(tipe, "category");
+    }
+
+    #[test]
+    fn variabel_yang_hilang_ditambahkan_ulang() {
+        let mut c = db();
+        let id = pastikan_dataset(&mut c, "uji").unwrap();
+        c.execute(
+            "DELETE FROM variable WHERE dataset_id = ?1 AND code = 'dimensi_sosial'",
+            [id],
+        )
+        .unwrap();
+        pastikan_dataset(&mut c, "uji").unwrap();
+        let n_var: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM variable WHERE dataset_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n_var, VARIABEL.len() as i64);
+    }
+
+    #[test]
+    fn dataset_pengguna_bernama_sama_tidak_disentuh() {
+        let mut c = db();
+        c.execute(
+            "INSERT INTO dataset (name, period_type) VALUES ('Indeks Desa', 'tahunan')",
+            [],
+        )
+        .unwrap();
+        let e = pastikan_dataset(&mut c, "uji").unwrap_err();
+        assert!(e.contains("Ganti nama"), "{e}");
+        let n_var: i64 = c
+            .query_row("SELECT COUNT(*) FROM variable", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n_var, 0);
+    }
+
+    #[test]
+    fn persentase_desa_mandiri_per_wilayah() {
+        let mut c = db();
+        let ds = pastikan_dataset(&mut c, "uji").unwrap();
+        isi(&c, ds, 10, "2026", Some(81.0), Some("MANDIRI"));
+        isi(&c, ds, 11, "2026", Some(75.0), Some("Maju"));
+        isi(&c, ds, 13, "2026", Some(80.0), Some("Mandiri"));
+        // Desa Empat (14) belum ada data; kelurahan tidak dihitung.
+        let r = ringkasan_status(&c, ds, "2026", 2).unwrap();
+        assert_eq!(r.jumlah_desa, 4);
+        assert_eq!(r.jumlah_berstatus, 3);
+        assert_eq!(r.tanpa_status, 1);
+        assert_eq!(r.status_tidak_dikenal, 0);
+        let mandiri = r.per_status.iter().find(|s| s.code == "mandiri").unwrap();
+        assert_eq!(mandiri.jumlah, 2);
+        assert!((mandiri.persen.unwrap() - 200.0 / 3.0).abs() < 1e-9);
+
+        let a = ringkasan_status(&c, ds, "2026", 3).unwrap();
+        assert_eq!((a.jumlah_desa, a.jumlah_berstatus), (2, 2));
+        let mandiri = a.per_status.iter().find(|s| s.code == "mandiri").unwrap();
+        assert_eq!(mandiri.persen, Some(50.0));
+
+        // Periode tanpa data: persen kosong, bukan nol.
+        let kosong = ringkasan_status(&c, ds, "2025", 2).unwrap();
+        assert_eq!(kosong.jumlah_berstatus, 0);
+        assert!(kosong.per_status.iter().all(|s| s.persen.is_none()));
+    }
+
+    #[test]
+    fn periksa_status_terhadap_skor() {
+        let mut c = db();
+        let ds = pastikan_dataset(&mut c, "uji").unwrap();
+        isi(&c, ds, 10, "2026", Some(79.63), Some("Mandiri")); // sesuai
+        isi(&c, ds, 11, "2026", Some(79.62), Some("Mandiri")); // seharusnya Maju
+        isi(&c, ds, 13, "2026", Some(60.0), None); // status kosong
+        isi(&c, ds, 14, "2026", None, Some("Swadaya")); // skor kosong
+        let h = periksa_status(&c, ds, "2026", 2).unwrap();
+        assert_eq!(h.len(), 3);
+        assert_eq!(h[0].unit_id, 11);
+        assert_eq!(h[0].status_menurut_skor.as_deref(), Some("maju"));
+        assert_eq!(h[1].unit_id, 13);
+        assert_eq!(h[1].keterangan, "Status kosong, skor terisi.");
+        assert_eq!(h[2].unit_id, 14);
+        assert_eq!(h[2].keterangan, "Skor kosong, status terisi.");
+    }
+}
