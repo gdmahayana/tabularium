@@ -397,6 +397,7 @@ mod tests {
         conn.execute_batch(include_str!("../../migrations/0004_indicator.sql")).unwrap();
         conn.execute_batch(include_str!("../../migrations/0005_portal_mapping.sql")).unwrap();
         conn.execute_batch(include_str!("../../migrations/0006_sdi_workbench.sql")).unwrap();
+        conn.execute_batch(include_str!("../../migrations/0009_indicator_aggregate_metadata.sql")).unwrap();
         conn.execute_batch(
             "INSERT INTO dataset (id, name, period_type)
              VALUES (1, 'Data PKK', 'tahunan');
@@ -458,8 +459,8 @@ mod tests {
             formula: "ratio(binaan, kelompok) * 100".into(),
             aggregation_rule: None,
             variables: vec![
-                IndicatorVariabel { variable_id: 2, alias: "binaan".into() },
-                IndicatorVariabel { variable_id: 1, alias: "kelompok".into() },
+                IndicatorVariabel::jumlah(2, "binaan"),
+                IndicatorVariabel::jumlah(1, "kelompok"),
             ],
         }).unwrap()
     }
