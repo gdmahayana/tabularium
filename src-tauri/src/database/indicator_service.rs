@@ -11,6 +11,47 @@ const FUNGSI_DIKENAL: [&str; 5] = ["sum", "avg", "count", "ratio", "if"];
 pub struct IndicatorVariabel {
     pub variable_id: i64,
     pub alias: String,
+    /// `sum` (bawaan), `count`, atau `count_text`. Lihat migrasi 0009.
+    #[serde(default = "agregat_bawaan")]
+    pub aggregate: String,
+    /// Teks yang dihitung untuk `count_text` (tanpa beda huruf besar, awalan "Desa" diabaikan).
+    #[serde(default)]
+    pub filter_text: Option<String>,
+    /// 0 = periode yang dihitung, -1 = tahun sebelumnya (hanya periode tahunan).
+    #[serde(default)]
+    pub period_offset: i64,
+}
+
+impl IndicatorVariabel {
+    /// Variabel pembangun dengan cara hitung `sum` pada periode yang sama.
+    pub fn jumlah(variable_id: i64, alias: &str) -> Self {
+        Self {
+            variable_id,
+            alias: alias.to_string(),
+            aggregate: agregat_bawaan(),
+            filter_text: None,
+            period_offset: 0,
+        }
+    }
+}
+
+fn agregat_bawaan() -> String {
+    "sum".to_string()
+}
+
+const AGREGAT_DIKENAL: [&str; 3] = ["sum", "count", "count_text"];
+
+/// Periode data untuk variabel bergeser: tahun `period` + `offset`.
+fn geser_periode(period: &str, offset: i64) -> Result<String, String> {
+    if offset == 0 {
+        return Ok(period.to_string());
+    }
+    match period.parse::<i64>() {
+        Ok(t) if period.len() == 4 => Ok((t + offset).to_string()),
+        _ => Err(format!(
+            "Periode '{period}' bukan tahun. Variabel tahun sebelumnya hanya untuk indikator tahunan."
+        )),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,6 +109,90 @@ fn err_kode(e: rusqlite::Error) -> String {
     }
 }
 
+/// Metadata Statistik Indikator (MS-Ind) di luar kolom tabel `indicator`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct IndicatorMetadata {
+    pub concept: Option<String>,
+    pub method_text: Option<String>,
+    pub measure: Option<String>,
+    pub presentation_classification: Option<String>,
+    pub is_composite: bool,
+    pub builder_indicators: Option<String>,
+    pub producing_activity: Option<String>,
+    pub estimation_level: Option<String>,
+    pub is_public: bool,
+    pub legal_basis: Option<String>,
+}
+
+pub fn simpan_metadata(
+    conn: &Connection,
+    indicator_id: i64,
+    m: &IndicatorMetadata,
+) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO indicator_metadata
+             (indicator_id, concept, method_text, measure, presentation_classification,
+              is_composite, builder_indicators, producing_activity, estimation_level,
+              is_public, legal_basis, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+                 strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+         ON CONFLICT(indicator_id) DO UPDATE SET
+             concept = excluded.concept, method_text = excluded.method_text,
+             measure = excluded.measure,
+             presentation_classification = excluded.presentation_classification,
+             is_composite = excluded.is_composite,
+             builder_indicators = excluded.builder_indicators,
+             producing_activity = excluded.producing_activity,
+             estimation_level = excluded.estimation_level,
+             is_public = excluded.is_public, legal_basis = excluded.legal_basis,
+             updated_at = excluded.updated_at",
+        params![
+            indicator_id,
+            m.concept,
+            m.method_text,
+            m.measure,
+            m.presentation_classification,
+            m.is_composite as i64,
+            m.builder_indicators,
+            m.producing_activity,
+            m.estimation_level,
+            m.is_public as i64,
+            m.legal_basis,
+        ],
+    )
+    .map_err(|e| format!("Gagal menyimpan metadata indikator: {e}"))?;
+    Ok(())
+}
+
+pub fn ambil_metadata(
+    conn: &Connection,
+    indicator_id: i64,
+) -> Result<Option<IndicatorMetadata>, String> {
+    use rusqlite::OptionalExtension;
+    conn.query_row(
+        "SELECT concept, method_text, measure, presentation_classification, is_composite,
+                builder_indicators, producing_activity, estimation_level, is_public, legal_basis
+         FROM indicator_metadata WHERE indicator_id = ?1",
+        params![indicator_id],
+        |r| {
+            Ok(IndicatorMetadata {
+                concept: r.get(0)?,
+                method_text: r.get(1)?,
+                measure: r.get(2)?,
+                presentation_classification: r.get(3)?,
+                is_composite: r.get::<_, i64>(4)? != 0,
+                builder_indicators: r.get(5)?,
+                producing_activity: r.get(6)?,
+                estimation_level: r.get(7)?,
+                is_public: r.get::<_, i64>(8)? != 0,
+                legal_basis: r.get(9)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(err)
+}
+
 fn kumpulkan(e: &Expr, vars: &mut HashSet<String>, fns: &mut HashSet<String>) {
     match e {
         Expr::Num(_) => {}
@@ -107,6 +232,22 @@ fn validasi(conn: &Connection, input: &IndicatorInput) -> Result<(), String> {
     for v in &input.variables {
         if !aliases.insert(v.alias.clone()) {
             return Err(format!("Alias '{}' dipakai lebih dari sekali.", v.alias));
+        }
+        if !AGREGAT_DIKENAL.contains(&v.aggregate.as_str()) {
+            return Err(format!(
+                "Cara hitung '{}' untuk alias '{}' tidak dikenal. Pilih: sum, count, atau count_text.",
+                v.aggregate, v.alias
+            ));
+        }
+        let ada_filter = v.filter_text.as_deref().is_some_and(|t| !t.trim().is_empty());
+        if v.aggregate == "count_text" && !ada_filter {
+            return Err(format!("Alias '{}' menghitung teks: isi teks yang dihitung.", v.alias));
+        }
+        if !(-10..=0).contains(&v.period_offset) {
+            return Err(format!(
+                "Pergeseran periode alias '{}' harus antara -10 dan 0 tahun.",
+                v.alias
+            ));
         }
         let ada: i64 = conn
             .query_row(
@@ -151,10 +292,16 @@ fn simpan_variabel(
     vs: &[IndicatorVariabel],
 ) -> Result<(), String> {
     for v in vs {
+        let filter = v
+            .filter_text
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty() && v.aggregate == "count_text");
         conn.execute(
-            "INSERT INTO indicator_variable (indicator_id, variable_id, alias)
-             VALUES (?1, ?2, ?3)",
-            params![id, v.variable_id, v.alias],
+            "INSERT INTO indicator_variable
+                 (indicator_id, variable_id, alias, aggregate, filter_text, period_offset)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![id, v.variable_id, v.alias, v.aggregate, filter, v.period_offset],
         )
         .map_err(err)?;
     }
@@ -187,10 +334,19 @@ pub fn buat(conn: &Connection, input: &IndicatorInput) -> Result<i64, String> {
     Ok(id)
 }
 
-fn kunci_variabel(vs: &[IndicatorVariabel]) -> Vec<(String, i64)> {
-    let mut k: Vec<(String, i64)> = vs
+type KunciVariabel = (String, i64, String, Option<String>, i64);
+
+fn kunci_variabel(vs: &[IndicatorVariabel]) -> Vec<KunciVariabel> {
+    let mut k: Vec<KunciVariabel> = vs
         .iter()
-        .map(|v| (v.alias.clone(), v.variable_id))
+        .map(|v| {
+            let filter = v
+                .filter_text
+                .as_deref()
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty() && v.aggregate == "count_text");
+            (v.alias.clone(), v.variable_id, v.aggregate.clone(), filter, v.period_offset)
+        })
         .collect();
     k.sort();
     k
@@ -293,8 +449,8 @@ pub fn ambil(conn: &Connection, id: i64) -> Result<Indicator, String> {
         })?;
     let mut st = conn
         .prepare(
-            "SELECT variable_id, alias FROM indicator_variable
-             WHERE indicator_id = ?1 ORDER BY alias",
+            "SELECT variable_id, alias, aggregate, filter_text, period_offset
+             FROM indicator_variable WHERE indicator_id = ?1 ORDER BY alias",
         )
         .map_err(err)?;
     let rows = st
@@ -302,6 +458,9 @@ pub fn ambil(conn: &Connection, id: i64) -> Result<Indicator, String> {
             Ok(IndicatorVariabel {
                 variable_id: r.get(0)?,
                 alias: r.get(1)?,
+                aggregate: r.get(2)?,
+                filter_text: r.get(3)?,
+                period_offset: r.get(4)?,
             })
         })
         .map_err(err)?;
@@ -333,25 +492,40 @@ fn hitung_wilayah(
 ) -> Result<(Option<f64>, &'static str), String> {
     let mut ctx = Context::new();
     for v in &ind.variables {
-        let total: Option<f64> = conn
+        let periode_data = geser_periode(period, v.period_offset)?;
+        let (jumlah, banyak, cocok): (Option<f64>, i64, i64) = conn
             .query_row(
                 "WITH RECURSIVE sub(id) AS (
                      SELECT ?1
                      UNION ALL
                      SELECT u.id FROM ref_unit u JOIN sub s ON u.parent_id = s.id
                  )
-                 SELECT SUM(value_num) FROM observation
+                 SELECT SUM(value_num),
+                        COUNT(*),
+                        COUNT(CASE WHEN lower(trim(value_text)) IN (?4, 'desa ' || ?4) THEN 1 END)
+                 FROM observation
                  WHERE variable_id = ?2
                    AND period_value = ?3
                    AND dimension_value_id = 0
                    AND value_status = 'terisi'
-                   AND value_num IS NOT NULL
                    AND unit_id IN (SELECT id FROM sub)",
-                params![region, v.variable_id, period],
-                |r| r.get(0),
+                params![
+                    region,
+                    v.variable_id,
+                    periode_data,
+                    v.filter_text.as_deref().unwrap_or("").trim().to_lowercase(),
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .map_err(err)?;
-        match total {
+        // Nilai kosong bukan nol: wilayah tanpa data sama sekali tetap kosong.
+        let nilai = match v.aggregate.as_str() {
+            "count" if banyak > 0 => Some(banyak as f64),
+            "count_text" if banyak > 0 => Some(cocok as f64),
+            "sum" => jumlah,
+            _ => None,
+        };
+        match nilai {
             Some(t) => {
                 ctx.insert(v.alias.clone(), t);
             }
@@ -495,6 +669,9 @@ mod tests {
             include_str!("../../migrations/0004_indicator.sql")
         ).unwrap();
         conn.execute_batch(
+            include_str!("../../migrations/0009_indicator_aggregate_metadata.sql")
+        ).unwrap();
+        conn.execute_batch(
             "INSERT INTO dataset (id, name, period_type) VALUES (1, 'Data PKK', 'tahunan');
              INSERT INTO ref_unit (id, name, level, parent_id) VALUES
                  (1, 'Karangasem', 'kabupaten', NULL),
@@ -536,14 +713,8 @@ mod tests {
             formula: "ratio(binaan, kelompok) * 100".into(),
             aggregation_rule: None,
             variables: vec![
-                IndicatorVariabel {
-                    variable_id: 2,
-                    alias: "binaan".into(),
-                },
-                IndicatorVariabel {
-                    variable_id: 1,
-                    alias: "kelompok".into(),
-                },
+                IndicatorVariabel::jumlah(2, "binaan"),
+                IndicatorVariabel::jumlah(1, "kelompok"),
             ],
         }
     }
@@ -556,6 +727,26 @@ mod tests {
         let h = hasil(conn, ind, "2026").unwrap();
         let r = h.iter().find(|x| x.region_name == wilayah).unwrap();
         (r.value_num, r.value_status.clone())
+    }
+
+    #[test]
+    fn cara_hitung_dan_pergeseran_divalidasi() {
+        let conn = db();
+        let mut ind = pkk();
+        ind.variables[0].aggregate = "median".into();
+        assert!(buat(&conn, &ind).unwrap_err().contains("tidak dikenal"));
+        ind.variables[0].aggregate = "count_text".into();
+        assert!(buat(&conn, &ind).unwrap_err().contains("isi teks"));
+        ind.variables[0].filter_text = Some("Mandiri".into());
+        ind.variables[0].period_offset = 1;
+        assert!(buat(&conn, &ind).unwrap_err().contains("antara -10 dan 0"));
+        ind.variables[0].period_offset = -1;
+        let id = buat(&conn, &ind).unwrap();
+        let v = ambil(&conn, id).unwrap().variables;
+        let v = v.iter().find(|v| v.aggregate == "count_text").unwrap();
+        assert_eq!((v.filter_text.as_deref(), v.period_offset), (Some("Mandiri"), -1));
+        // Periode bukan tahun tidak bisa digeser.
+        assert!(hitung(&conn, id, "2026-S1").unwrap_err().contains("bukan tahun"));
     }
 
     #[test]

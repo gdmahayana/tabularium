@@ -55,6 +55,7 @@ pub fn run() {
             commands::cmd_hitung_ulang_usang,
             commands::cmd_daftar_status_desa,
             commands::cmd_siapkan_dataset_indeks_desa,
+            commands::cmd_ambil_metadata_indicator,
             commands::cmd_ringkasan_status_desa,
             commands::cmd_periksa_status_desa,
             commands::cmd_daftar_semua_label,

@@ -66,6 +66,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0008_ref_village_status",
         sql: include_str!("../../migrations/0008_ref_village_status.sql"),
     },
+    Migration {
+        version: 9,
+        name: "0009_indicator_aggregate_metadata",
+        sql: include_str!("../../migrations/0009_indicator_aggregate_metadata.sql"),
+    },
 ];
 
 /// SHA-256 dari isi SQL. Akhir baris dinormalisasi agar hasilnya sama di Windows dan Linux.

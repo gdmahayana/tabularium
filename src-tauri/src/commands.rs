@@ -25,7 +25,7 @@ use crate::database::{
     },
     unit_service,
     variable_service,
-    indicator_service::{self, Indicator, IndicatorInput, HasilIndikator},
+    indicator_service::{self, Indicator, IndicatorInput, IndicatorMetadata, HasilIndikator},
     label_service::{self, Label as LabelItem, EntitasSektoral},
     mapping_service::{self, Mapping, MappingInput},
     sdi_service::{self, SelLembar, TandaiSelInput, SubmissionInput, Submission, RingkasanLembar},
@@ -61,8 +61,12 @@ impl DbState {
             Err(e) => eprintln!("Data wilayah Karangasem tidak dapat disiapkan: {e}"),
         }
         // Dataset bawaan Indeks Desa (definisi saja; nilainya diimpor pengguna).
-        if let Err(e) = indeks_desa::pastikan_dataset(&mut conn, "sistem") {
-            eprintln!("Dataset Indeks Desa tidak dapat disiapkan: {e}");
+        match indeks_desa::pastikan_dataset(&mut conn, "sistem")
+            .and_then(|id| indeks_desa::pastikan_indikator(&conn, id))
+        {
+            Ok(0) => {}
+            Ok(n) => eprintln!("Indikator Indeks Desa didaftarkan: {n}"),
+            Err(e) => eprintln!("Dataset atau indikator Indeks Desa tidak dapat disiapkan: {e}"),
         }
         Ok(Self { conn: Mutex::new(conn), db_path, backup_dir, sidecar })
     }
@@ -693,11 +697,23 @@ pub fn cmd_daftar_status_desa(state: State<DbState>) -> Result<Vec<StatusDesa>, 
     indeks_desa::daftar_status(&conn)
 }
 
-/// Id dataset bawaan Indeks Desa; dibuat bila belum ada.
+/// Id dataset bawaan Indeks Desa; dataset dan indikator bawaannya dibuat bila belum ada.
 #[tauri::command]
 pub fn cmd_siapkan_dataset_indeks_desa(state: State<DbState>) -> Result<i64, String> {
     let mut conn = kunci!(state);
-    indeks_desa::pastikan_dataset(&mut conn, PENGGUNA)
+    let id = indeks_desa::pastikan_dataset(&mut conn, PENGGUNA)?;
+    indeks_desa::pastikan_indikator(&conn, id)?;
+    Ok(id)
+}
+
+/// MS-Ind (Peraturan BPS 5/2020) satu indikator; `null` bila belum diisi.
+#[tauri::command]
+pub fn cmd_ambil_metadata_indicator(
+    state: State<DbState>,
+    indicator_id: i64,
+) -> Result<Option<IndicatorMetadata>, String> {
+    let conn = kunci!(state);
+    indicator_service::ambil_metadata(&conn, indicator_id)
 }
 
 /// Jumlah dan persen desa per status (termasuk Persentase Desa Mandiri).

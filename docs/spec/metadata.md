@@ -19,7 +19,8 @@
 alias, referensi pemilihan, referensi waktu, klasifikasi isian, aturan validasi tertulis (diturunkan dari
 `validation_rule`), kalimat pertanyaan, dapat diakses umum (ya/tidak).
 
-**MS-Ind** (tabel pendamping `indicator_metadata`):
+**MS-Ind** (tabel pendamping `indicator_metadata`, dibuat di migrasi 0009; diisi untuk indikator bawaan
+Indeks Desa, ditampilkan di menu Indikator, belum bisa diubah lewat antarmuka; ukuran ditambah `selisih`):
 konsep, ukuran (`jumlah`, `persentase`, `rasio`, `indeks`, `rata_rata`), klasifikasi penyajian,
 komposit (ya/tidak), indikator pembangun, level estimasi (`kabupaten`, `kecamatan`, `desa`), kumulatif
 (ya/tidak), kegiatan penghasil (FK ke `statistical_activity`).

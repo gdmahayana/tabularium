@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, type Indicator, type IndicatorInput, type Variable,
+  import { api, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
            type Dataset, type HasilIndikator } from '#lib/api';
   import Tabs from '#lib/ui/Tabs.svelte';
   import { label } from '#lib/labels';
@@ -68,8 +68,28 @@
   }
 
   function tambah_var() {
-    form.variables = [...form.variables, { variable_id: 0, alias: '' }];
+    form.variables = [
+      ...form.variables,
+      { variable_id: 0, alias: '', aggregate: 'sum', filter_text: null, period_offset: 0 }
+    ];
   }
+
+  // ── MS-Ind ──────────────────────────────────────────────────
+  let ms_ind_buka = $state<number | null>(null);
+  let ms_ind = $state<IndicatorMetadata | null>(null);
+
+  async function lihat_ms_ind(ind: Indicator) {
+    if (ms_ind_buka === ind.id) { ms_ind_buka = null; return; }
+    ms_ind = null;
+    ms_ind_buka = ind.id;
+    try { ms_ind = await api.indicator.metadata(ind.id); }
+    catch (e) { error = String(e); }
+  }
+
+  const UKURAN: Record<string, string> = {
+    jumlah: 'Jumlah', persentase: 'Persentase', rasio: 'Rasio', indeks: 'Indeks',
+    rata_rata: 'Rata-rata', selisih: 'Selisih'
+  };
 
   function hapus_var(i: number) {
     form.variables = form.variables.filter((_, idx) => idx !== i);
@@ -213,6 +233,8 @@
                 <td class="px-4 py-2.5 text-xs" style="color:var(--muted)">v{ind.method_version}</td>
                 <td class="px-4 py-2.5">
                   <div class="flex gap-2 justify-end items-center">
+                    <button onclick={() => lihat_ms_ind(ind)}
+                      class="text-xs text-gray-600 hover:underline">MS-Ind</button>
                     <button onclick={() => lihat_hasil(ind)}
                       class="text-xs text-blue-600 hover:underline">Lihat hasil</button>
                     <button onclick={() => hitung(ind)} disabled={hasil_loading}
@@ -225,6 +247,35 @@
                   </div>
                 </td>
               </tr>
+              {#if ms_ind_buka === ind.id}
+                <tr class="border-t" style="border-color:var(--border)">
+                  <td colspan="5" class="px-4 py-3 text-xs" style="background:var(--surface)">
+                    {#if !ms_ind}
+                      <p style="color:var(--muted)">MS-Ind belum diisi untuk indikator ini.</p>
+                    {:else}
+                      <dl class="grid grid-cols-[12rem_1fr] gap-x-4 gap-y-1.5">
+                        <dt class="font-medium">Konsep</dt><dd>{ms_ind.concept ?? '—'}</dd>
+                        <dt class="font-medium">Definisi</dt><dd>{ind.definition ?? '—'}</dd>
+                        <dt class="font-medium">Interpretasi</dt><dd>{ind.interpretation ?? '—'}</dd>
+                        <dt class="font-medium">Metode/rumus penghitungan</dt><dd>{ms_ind.method_text ?? '—'}</dd>
+                        <dt class="font-medium">Ukuran</dt><dd>{ms_ind.measure ? (UKURAN[ms_ind.measure] ?? ms_ind.measure) : '—'}</dd>
+                        <dt class="font-medium">Satuan</dt><dd>{ind.unit ?? '—'}</dd>
+                        <dt class="font-medium">Klasifikasi penyajian</dt><dd>{ms_ind.presentation_classification ?? '—'}</dd>
+                        <dt class="font-medium">Indikator komposit</dt><dd>{ms_ind.is_composite ? 'Ya' : 'Tidak'}</dd>
+                        {#if ms_ind.is_composite}
+                          <dt class="font-medium">Indikator pembangun</dt><dd>{ms_ind.builder_indicators ?? '—'}</dd>
+                        {/if}
+                        <dt class="font-medium">Variabel pembangun</dt>
+                        <dd>{[...new Set(ind.variables.map(v => Object.values(variables).flat().find(x => x.id === v.variable_id)?.name ?? `#${v.variable_id}`))].join(', ')}</dd>
+                        <dt class="font-medium">Kegiatan penghasil</dt><dd>{ms_ind.producing_activity ?? '—'}</dd>
+                        <dt class="font-medium">Level estimasi</dt><dd>{ms_ind.estimation_level ?? '—'}</dd>
+                        <dt class="font-medium">Dapat diakses umum</dt><dd>{ms_ind.is_public ? 'Ya' : 'Tidak'}</dd>
+                        <dt class="font-medium">Dasar hukum</dt><dd>{ms_ind.legal_basis ?? '—'}</dd>
+                      </dl>
+                    {/if}
+                  </td>
+                </tr>
+              {/if}
             {/each}
           </tbody>
         </table>
@@ -372,6 +423,23 @@
               <input bind:value={v.alias} placeholder="alias"
                 class="w-28 border rounded px-2 py-1 text-xs font-mono" style="border-color:var(--border)" />
               <button onclick={() => hapus_var(i)} class="text-red-400 text-xs">✕</button>
+            </div>
+            <div class="flex gap-2 mb-2 ml-1 items-center text-xs">
+              <select bind:value={v.aggregate} aria-label="Cara hitung"
+                class="border rounded px-2 py-1 text-xs" style="border-color:var(--border)">
+                <option value="sum">Jumlahkan nilai</option>
+                <option value="count">Hitung wilayah yang berisi</option>
+                <option value="count_text">Hitung wilayah dengan teks…</option>
+              </select>
+              {#if v.aggregate === 'count_text'}
+                <input bind:value={v.filter_text} placeholder="mis. Mandiri" aria-label="Teks yang dihitung"
+                  class="w-28 border rounded px-2 py-1 text-xs" style="border-color:var(--border)" />
+              {/if}
+              <select bind:value={v.period_offset} aria-label="Periode data"
+                class="border rounded px-2 py-1 text-xs" style="border-color:var(--border)">
+                <option value={0}>periode ini</option>
+                <option value={-1}>tahun sebelumnya</option>
+              </select>
             </div>
           {/each}
           <button onclick={tambah_var} class="text-xs text-blue-600 hover:underline mt-1">+ Tambah variabel</button>
