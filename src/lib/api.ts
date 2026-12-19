@@ -365,7 +365,7 @@ export const api = {
   },
   observasi: {
     daftar: (datasetId: number, periodValue?: string, limit?: number) =>
-      invoke<{periods: string[]; period: string; variabel: {id:number;name:string;code:string}[]; baris: Record<string,unknown>[]; total: number}>(
+      invoke<{periods: string[]; period: string; variabel: {id:number;name:string;code:string}[]; baris: Record<string,unknown>[]; total: number; ditampilkan: number}>(
         'cmd_daftar_observasi', { datasetId, periodValue, limit }
       ),
   },

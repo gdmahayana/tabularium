@@ -130,6 +130,109 @@ pub fn hapus_dataset(conn: &mut Connection, id: i64, oleh: &str) -> Result<(), S
     Ok(())
 }
 
+/// Bawaan jumlah baris (wilayah) yang ditampilkan di tab Data.
+pub const BATAS_BARIS_OBSERVASI: i64 = 1000;
+
+/// Data satu periode dalam bentuk lebar: satu baris per wilayah, satu kolom per variabel.
+/// Batas `limit` dihitung per baris wilayah, bukan per nilai, agar baris tidak terpotong
+/// di tengah. `total` = semua wilayah berdata; `ditampilkan` = baris yang dikirim.
+pub fn daftar_observasi(
+    conn: &Connection,
+    dataset_id: i64,
+    period_value: Option<String>,
+    limit: Option<i64>,
+) -> Result<serde_json::Value, String> {
+    use serde_json::{json, Value};
+    let lim = limit.unwrap_or(BATAS_BARIS_OBSERVASI).max(1);
+    let err = |e: rusqlite::Error| format!("Kesalahan database: {e}");
+
+    let periods: Vec<String> = conn
+        .prepare("SELECT DISTINCT period_value FROM observation WHERE dataset_id=?1 ORDER BY period_value DESC")
+        .map_err(err)?
+        .query_map(params![dataset_id], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    let period = period_value.unwrap_or_else(|| periods.first().cloned().unwrap_or_default());
+
+    let variabel: Vec<(i64, String, String)> = conn
+        .prepare("SELECT id, name, code FROM variable WHERE dataset_id=?1 AND archived_at IS NULL ORDER BY sort_order")
+        .map_err(err)?
+        .query_map(params![dataset_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+
+    let total: i64 = conn
+        .query_row(
+            "SELECT COUNT(DISTINCT unit_id) FROM observation
+             WHERE dataset_id=?1 AND period_value=?2 AND dimension_value_id=0",
+            params![dataset_id, period],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+
+    // Pilih wilayah dulu (urut tingkat, kode resmi, nama), baru ambil semua nilainya.
+    let units: Vec<(i64, String, String)> = conn
+        .prepare(
+            "SELECT u.id, u.name, u.level FROM ref_unit u
+             WHERE u.id IN (SELECT unit_id FROM observation
+                            WHERE dataset_id=?1 AND period_value=?2 AND dimension_value_id=0)
+             ORDER BY CASE u.level WHEN 'provinsi' THEN 0 WHEN 'kabupaten' THEN 1
+                                   WHEN 'kecamatan' THEN 2 ELSE 3 END,
+                      COALESCE(u.code, ''), u.name, u.id
+             LIMIT ?3",
+        )
+        .map_err(err)?
+        .query_map(params![dataset_id, period, lim], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+
+    let mut st = conn
+        .prepare(
+            "SELECT variable_id, value_num, value_text, value_status FROM observation
+             WHERE dataset_id=?1 AND period_value=?2 AND dimension_value_id=0 AND unit_id=?3",
+        )
+        .map_err(err)?;
+    let mut baris: Vec<Value> = Vec::with_capacity(units.len());
+    for (uid, uname, ulevel) in &units {
+        let nilai: Vec<(i64, Option<f64>, Option<String>, String)> = st
+            .query_map(params![dataset_id, period, uid], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .map_err(err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err)?;
+        let mut obj = json!({ "unit_id": uid, "unit_name": uname, "unit_level": ulevel });
+        for v in &variabel {
+            obj[&v.2] = Value::Null;
+        }
+        for (var_id, num, text, status) in nilai {
+            let Some(v) = variabel.iter().find(|v| v.0 == var_id) else { continue };
+            obj[&v.2] = if status == "terisi" {
+                match (num, text) {
+                    (Some(n), _) => json!(n),
+                    (None, Some(t)) => json!(t),
+                    _ => Value::Null,
+                }
+            } else {
+                json!(status)
+            };
+        }
+        baris.push(obj);
+    }
+
+    Ok(json!({
+        "periods": periods,
+        "period": period,
+        "variabel": variabel.iter().map(|v| json!({ "id": v.0, "name": v.1, "code": v.2 })).collect::<Vec<_>>(),
+        "ditampilkan": baris.len(),
+        "baris": baris,
+        "total": total,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +255,63 @@ mod tests {
             owner: Some("DPMD".into()),
             source: None,
         }
+    }
+
+    /// 75 desa sintetis x 8 variabel = 600 nilai. Dulu batas 500 dihitung per nilai,
+    /// sehingga hanya 63 baris tampil dan baris ke-63 terpotong di tengah.
+    fn isi_75_desa(c: &mut Connection) -> i64 {
+        let d = buat_dataset(c, input_pkk(), "uji").unwrap();
+        c.execute("INSERT INTO ref_unit (id, code, name, level) VALUES (1, '99', 'Kab Uji', 'kabupaten')", []).unwrap();
+        for v in 1..=8 {
+            c.execute(
+                "INSERT INTO variable (id, dataset_id, name, code, data_type, sort_order) VALUES (?1, ?2, ?3, ?4, 'decimal', ?1)",
+                params![v, d.id, format!("Variabel {v}"), format!("v{v}")],
+            ).unwrap();
+        }
+        for u in 1..=75 {
+            let id = 100 + u;
+            c.execute(
+                "INSERT INTO ref_unit (id, code, name, level, parent_id) VALUES (?1, ?2, ?3, 'desa', 1)",
+                params![id, format!("99{u:04}"), format!("Desa {u:02}")],
+            ).unwrap();
+            for v in 1..=8 {
+                c.execute(
+                    "INSERT INTO observation (dataset_id, variable_id, unit_id, period_value, value_num) VALUES (?1, ?2, ?3, '2026', ?4)",
+                    params![d.id, v, id, (u * 10 + v) as f64],
+                ).unwrap();
+            }
+        }
+        d.id
+    }
+
+    #[test]
+    fn data_lebar_tidak_memotong_baris() {
+        let mut c = baru();
+        let ds = isi_75_desa(&mut c);
+        let h = daftar_observasi(&c, ds, None, None).unwrap();
+        assert_eq!(h["total"], 75);
+        assert_eq!(h["ditampilkan"], 75);
+        let baris = h["baris"].as_array().unwrap();
+        assert_eq!(baris.len(), 75);
+        for b in baris {
+            for v in 1..=8 {
+                assert!(b[format!("v{v}")].is_number(), "{} v{v} kosong", b["unit_name"]);
+            }
+        }
+        // Urut kode resmi.
+        assert_eq!(baris[0]["unit_name"], "Desa 01");
+        assert_eq!(baris[74]["unit_name"], "Desa 75");
+    }
+
+    #[test]
+    fn batas_dihitung_per_baris() {
+        let mut c = baru();
+        let ds = isi_75_desa(&mut c);
+        let h = daftar_observasi(&c, ds, Some("2026".into()), Some(10)).unwrap();
+        assert_eq!(h["total"], 75);
+        assert_eq!(h["ditampilkan"], 10);
+        let baris = h["baris"].as_array().unwrap();
+        assert!(baris.iter().all(|b| (1..=8).all(|v| b[format!("v{v}")].is_number())));
     }
 
     #[test]

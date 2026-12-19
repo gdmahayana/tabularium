@@ -14,7 +14,7 @@
   let audit     = $state<EntriAuditLog[]>([]);
   let tab       = $state<'variabel' | 'data' | 'riwayat'>('variabel');
   let obs_period = $state('');
-  let obs = $state<{periods:string[];period:string;variabel:{id:number;name:string;code:string}[];baris:Record<string,unknown>[];total:number}|null>(null);
+  let obs = $state<{periods:string[];period:string;variabel:{id:number;name:string;code:string}[];baris:Record<string,unknown>[];total:number;ditampilkan:number}|null>(null);
   let obs_loading = $state(false);
   let loading   = $state(true);
   let error     = $state('');
@@ -269,7 +269,11 @@
           {/if}
         </select>
         <span class="text-xs" style="color:var(--muted)">
-          {obs ? obs.total + ' baris' : ''}
+          {obs
+            ? obs.ditampilkan < obs.total
+              ? `menampilkan ${obs.ditampilkan} dari ${obs.total} baris`
+              : obs.total + ' baris'
+            : ''}
         </span>
       </div>
 
