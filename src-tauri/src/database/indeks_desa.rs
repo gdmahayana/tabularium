@@ -15,6 +15,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
+use crate::database::indicator_service::{
+    self, IndicatorInput, IndicatorMetadata, IndicatorVariabel,
+};
+use std::collections::HashMap;
 
 /// Kunci `app_config` yang menyimpan id dataset bawaan Indeks Desa.
 pub const KUNCI_DATASET: &str = "dataset_bawaan.indeks_desa";
@@ -457,6 +461,285 @@ pub fn periksa_status(
     Ok(hasil)
 }
 
+// ============================================================
+// INDIKATOR BAWAAN
+// ============================================================
+
+const DASAR_HUKUM: &str = "Permendesa PDTT 9/2024 tentang Indeks Desa (Pasal 26); \
+    Kepmendesa PDT 343/2025 dan 728/2026 tentang Status Kemajuan dan Kemandirian Desa";
+const KEGIATAN: &str = "Kompilasi produk administrasi: Status Kemajuan dan Kemandirian Desa \
+    (lampiran Kepmendesa PDT, tahunan)";
+const PENYAJIAN: &str = "Kabupaten, kecamatan; tahunan";
+const LEVEL: &str = "Kabupaten/kota, kecamatan";
+const KONSEP_STATUS: &str = "Status kemajuan dan kemandirian desa adalah klasifikasi desa menjadi \
+    Sangat Tertinggal, Tertinggal, Berkembang, Maju, dan Mandiri berdasarkan Nilai Indeks Desa \
+    (Permendesa PDTT 9/2024 Pasal 26), yang ditetapkan tiap tahun dengan Keputusan Menteri Desa \
+    dan Pembangunan Daerah Tertinggal.";
+const KONSEP_INDEKS: &str = "Indeks Desa adalah ukuran komposit kemajuan dan kemandirian desa \
+    yang disusun dari enam dimensi: layanan dasar, sosial, ekonomi, lingkungan, aksesibilitas, dan \
+    tata kelola pemerintahan desa (Permendesa PDTT 9/2024). Nilainya 0 sampai 100.";
+
+/// Satu indikator bawaan: input registry dan MS-Ind-nya.
+pub struct IndikatorBawaan {
+    pub input: IndicatorInput,
+    pub metadata: IndicatorMetadata,
+}
+
+fn var_hitung(
+    vars: &HashMap<String, i64>,
+    kode: &str,
+    alias: &str,
+    aggregate: &str,
+    filter: Option<&str>,
+    offset: i64,
+) -> Result<IndicatorVariabel, String> {
+    let id = *vars
+        .get(kode)
+        .ok_or_else(|| format!("Variabel {kode} tidak ada di dataset Indeks Desa."))?;
+    Ok(IndicatorVariabel {
+        variable_id: id,
+        alias: alias.to_string(),
+        aggregate: aggregate.to_string(),
+        filter_text: filter.map(str::to_string),
+        period_offset: offset,
+    })
+}
+
+fn meta(konsep: &str, metode: String, ukuran: &str) -> IndicatorMetadata {
+    IndicatorMetadata {
+        concept: Some(konsep.to_string()),
+        method_text: Some(metode),
+        measure: Some(ukuran.to_string()),
+        presentation_classification: Some(PENYAJIAN.to_string()),
+        is_composite: false,
+        builder_indicators: None,
+        producing_activity: Some(KEGIATAN.to_string()),
+        estimation_level: Some(LEVEL.to_string()),
+        is_public: true,
+        legal_basis: Some(DASAR_HUKUM.to_string()),
+    }
+}
+
+/// Indikator resmi dari dataset Indeks Desa. Semua dihitung per tahun untuk setiap wilayah;
+/// yang bermakna disajikan untuk kabupaten dan kecamatan.
+pub fn daftar_indikator_bawaan(
+    conn: &Connection,
+    dataset_id: i64,
+) -> Result<Vec<IndikatorBawaan>, String> {
+    let mut st = conn
+        .prepare("SELECT code, id FROM variable WHERE dataset_id = ?1 AND archived_at IS NULL")
+        .map_err(err)?;
+    let vars: HashMap<String, i64> = st
+        .query_map([dataset_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    let mut hasil = Vec::new();
+
+    for s in daftar_status(conn)? {
+        let rentang = format!("{:.2} sampai {:.2}", s.min_score, s.max_score).replace('.', ",");
+        hasil.push(IndikatorBawaan {
+            input: IndicatorInput {
+                code: format!("indeks_desa_jumlah_{}", s.code),
+                name: format!("Jumlah Desa {}", s.name),
+                definition: Some(format!(
+                    "Banyaknya desa berstatus {} menurut Keputusan Menteri Desa dan Pembangunan \
+                     Daerah Tertinggal tentang Status Kemajuan dan Kemandirian Desa pada tahun \
+                     tersebut. Status {} berlaku untuk Nilai Indeks Desa {}.",
+                    s.name, s.name, rentang
+                )),
+                interpretation: Some(format!(
+                    "Makin banyak desa {}, makin besar bagian wilayah yang berada pada tingkat \
+                     kemajuan tersebut. Kelurahan tidak diukur Indeks Desa.",
+                    s.name
+                )),
+                unit: Some("desa".into()),
+                formula: "n".into(),
+                aggregation_rule: None,
+                variables: vec![var_hitung(
+                    &vars,
+                    KODE_STATUS,
+                    "n",
+                    "count_text",
+                    Some(&s.name),
+                    0,
+                )?],
+            },
+            metadata: meta(
+                KONSEP_STATUS,
+                format!(
+                    "Banyaknya desa di wilayah dengan status {} pada tahun t.",
+                    s.name
+                ),
+                "jumlah",
+            ),
+        });
+        let mut m = meta(
+            KONSEP_STATUS,
+            format!(
+                "(Jumlah desa berstatus {} ÷ jumlah desa yang memiliki status) × 100, \
+                 pada tahun t.",
+                s.name
+            ),
+            "persentase",
+        );
+        if s.code == "mandiri" {
+            m.legal_basis = Some(format!(
+                "{DASAR_HUKUM}; indikator RPJMD Kabupaten Karangasem"
+            ));
+        }
+        hasil.push(IndikatorBawaan {
+            input: IndicatorInput {
+                code: format!("indeks_desa_persen_{}", s.code),
+                name: format!("Persentase Desa {}", s.name),
+                definition: Some(format!(
+                    "Perbandingan antara banyaknya desa berstatus {} dan banyaknya desa yang \
+                     memiliki status kemajuan dan kemandirian desa pada tahun tersebut, \
+                     dinyatakan dalam persen.",
+                    s.name
+                )),
+                interpretation: Some(format!(
+                    "Makin tinggi nilainya, makin besar proporsi desa berstatus {}. Desa tanpa \
+                     status tidak dihitung sebagai penyebut.",
+                    s.name
+                )),
+                unit: Some("persen".into()),
+                formula: "n / total * 100".into(),
+                aggregation_rule: None,
+                variables: vec![
+                    var_hitung(&vars, KODE_STATUS, "n", "count_text", Some(&s.name), 0)?,
+                    var_hitung(&vars, KODE_STATUS, "total", "count", None, 0)?,
+                ],
+            },
+            metadata: m,
+        });
+    }
+
+    hasil.push(IndikatorBawaan {
+        input: IndicatorInput {
+            code: "indeks_desa_rata_rata_nilai".into(),
+            name: "Rata-rata Nilai Indeks Desa".into(),
+            definition: Some(
+                "Jumlah Nilai Indeks Desa seluruh desa di wilayah dibagi banyaknya desa yang \
+                 memiliki nilai, pada tahun tersebut."
+                    .into(),
+            ),
+            interpretation: Some(
+                "Makin tinggi nilainya (0 sampai 100), makin maju dan mandiri desa-desa di \
+                 wilayah secara rata-rata. Rata-rata 79,63 atau lebih setara rentang Mandiri."
+                    .into(),
+            ),
+            unit: Some("nilai indeks (0-100)".into()),
+            formula: "s / n".into(),
+            aggregation_rule: None,
+            variables: vec![
+                var_hitung(&vars, KODE_SKOR, "s", "sum", None, 0)?,
+                var_hitung(&vars, KODE_SKOR, "n", "count", None, 0)?,
+            ],
+        },
+        metadata: meta(
+            KONSEP_INDEKS,
+            "Σ Nilai Indeks Desa ÷ banyaknya desa yang memiliki nilai, pada tahun t.".into(),
+            "rata_rata",
+        ),
+    });
+
+    for (kode, nama, _, _, _) in VARIABEL.iter().filter(|v| v.0.starts_with("dimensi_")) {
+        let dimensi = nama.trim_start_matches("Dimensi ");
+        hasil.push(IndikatorBawaan {
+            input: IndicatorInput {
+                code: format!("indeks_desa_rata_rata_{kode}"),
+                name: format!("Rata-rata Skor Dimensi {dimensi} Indeks Desa"),
+                definition: Some(format!(
+                    "Jumlah skor dimensi {} Indeks Desa seluruh desa di wilayah dibagi \
+                     banyaknya desa yang memiliki skor, pada tahun tersebut.",
+                    dimensi.to_lowercase()
+                )),
+                interpretation: Some(
+                    "Makin tinggi nilainya, makin baik kondisi desa pada dimensi ini secara \
+                     rata-rata. Bandingkan antardimensi untuk melihat titik lemah wilayah."
+                        .into(),
+                ),
+                unit: Some("skor".into()),
+                formula: "s / n".into(),
+                aggregation_rule: None,
+                variables: vec![
+                    var_hitung(&vars, kode, "s", "sum", None, 0)?,
+                    var_hitung(&vars, kode, "n", "count", None, 0)?,
+                ],
+            },
+            metadata: meta(
+                KONSEP_INDEKS,
+                format!(
+                    "Σ skor dimensi {} ÷ banyaknya desa yang memiliki skor, pada tahun t.",
+                    dimensi.to_lowercase()
+                ),
+                "rata_rata",
+            ),
+        });
+    }
+
+    let mut m = meta(
+        KONSEP_INDEKS,
+        "Rata-rata Nilai Indeks Desa tahun t dikurangi Rata-rata Nilai Indeks Desa tahun t-1."
+            .into(),
+        "selisih",
+    );
+    m.is_composite = true;
+    m.builder_indicators = Some("Rata-rata Nilai Indeks Desa".into());
+    hasil.push(IndikatorBawaan {
+        input: IndicatorInput {
+            code: "indeks_desa_selisih_rata_rata_nilai".into(),
+            name: "Selisih Rata-rata Nilai Indeks Desa terhadap Tahun Sebelumnya".into(),
+            definition: Some(
+                "Rata-rata Nilai Indeks Desa pada tahun tersebut dikurangi rata-rata pada tahun \
+                 sebelumnya."
+                    .into(),
+            ),
+            interpretation: Some(
+                "Nilai positif berarti desa-desa di wilayah rata-rata membaik; negatif berarti \
+                 menurun. Kosong bila data tahun sebelumnya belum ada."
+                    .into(),
+            ),
+            unit: Some("poin".into()),
+            formula: "s / n - s0 / n0".into(),
+            aggregation_rule: None,
+            variables: vec![
+                var_hitung(&vars, KODE_SKOR, "s", "sum", None, 0)?,
+                var_hitung(&vars, KODE_SKOR, "n", "count", None, 0)?,
+                var_hitung(&vars, KODE_SKOR, "s0", "sum", None, -1)?,
+                var_hitung(&vars, KODE_SKOR, "n0", "count", None, -1)?,
+            ],
+        },
+        metadata: m,
+    });
+    Ok(hasil)
+}
+
+/// Daftarkan indikator bawaan yang belum ada (menurut kode). Indikator yang sudah ada,
+/// termasuk yang diubah pengguna, tidak disentuh. Mengembalikan banyaknya yang dibuat.
+pub fn pastikan_indikator(conn: &Connection, dataset_id: i64) -> Result<usize, String> {
+    let mut dibuat = 0;
+    for b in daftar_indikator_bawaan(conn, dataset_id)? {
+        let ada = conn
+            .query_row(
+                "SELECT 1 FROM indicator WHERE code = ?1",
+                [&b.input.code],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(err)?
+            .is_some();
+        if ada {
+            continue;
+        }
+        let id = indicator_service::buat(conn, &b.input)?;
+        indicator_service::simpan_metadata(conn, id, &b.metadata)?;
+        dibuat += 1;
+    }
+    Ok(dibuat)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,6 +799,156 @@ mod tests {
             )
             .unwrap();
         }
+    }
+
+    fn hasil(c: &Connection, kode: &str, region: i64, period: &str) -> (Option<f64>, String, bool) {
+        let id: i64 = c
+            .query_row("SELECT id FROM indicator WHERE code = ?1", [kode], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        indicator_service::hitung(c, id, period).unwrap();
+        c.query_row(
+            "SELECT value_num, value_status, is_stale FROM indicator_result
+             WHERE indicator_id = ?1 AND region_id = ?2 AND period_value = ?3",
+            params![id, region, period],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)),
+        )
+        .unwrap()
+    }
+
+    fn dekat(a: Option<f64>, b: f64) -> bool {
+        a.is_some_and(|x| (x - b).abs() < 1e-9)
+    }
+
+    #[test]
+    fn indikator_bawaan_terdaftar_sekali_dengan_ms_ind() {
+        let mut c = db();
+        let ds = pastikan_dataset(&mut c, "uji").unwrap();
+        assert_eq!(pastikan_indikator(&c, ds).unwrap(), 18);
+        assert_eq!(pastikan_indikator(&c, ds).unwrap(), 0);
+        let semua = indicator_service::daftar(&c).unwrap();
+        assert_eq!(semua.len(), 18);
+        for ind in &semua {
+            let m = indicator_service::ambil_metadata(&c, ind.id)
+                .unwrap()
+                .expect("MS-Ind ada");
+            assert!(m.concept.is_some() && m.method_text.is_some() && m.measure.is_some());
+            assert!(ind.definition.is_some() && ind.interpretation.is_some() && ind.unit.is_some());
+            // Kaidah nama: diawali ukuran.
+            let awal = ["Jumlah ", "Persentase ", "Rata-rata ", "Selisih "];
+            assert!(awal.iter().any(|a| ind.name.starts_with(a)), "{}", ind.name);
+        }
+        let mandiri = semua
+            .iter()
+            .find(|i| i.code == "indeks_desa_persen_mandiri")
+            .unwrap();
+        assert_eq!(mandiri.name, "Persentase Desa Mandiri");
+        let m = indicator_service::ambil_metadata(&c, mandiri.id)
+            .unwrap()
+            .unwrap();
+        assert!(m.legal_basis.unwrap().contains("RPJMD"));
+    }
+
+    #[test]
+    fn indikator_dihitung_per_kecamatan_dan_kabupaten() {
+        let mut c = db();
+        let ds = pastikan_dataset(&mut c, "uji").unwrap();
+        pastikan_indikator(&c, ds).unwrap();
+        // 2025: hanya Kecamatan A berdata. 2026: semua desa.
+        isi(&c, ds, 10, "2025", Some(78.0), Some("Maju"));
+        isi(&c, ds, 11, "2025", Some(70.0), Some("Maju"));
+        isi(&c, ds, 10, "2026", Some(81.0), Some("MANDIRI"));
+        isi(&c, ds, 11, "2026", Some(75.0), Some("Maju"));
+        isi(&c, ds, 13, "2026", Some(80.0), Some("Desa Mandiri"));
+        isi(&c, ds, 14, "2026", Some(56.0), Some("Tertinggal"));
+
+        // Kabupaten (id 2) dan kecamatan (3 = A, 4 = B).
+        assert!(dekat(
+            hasil(&c, "indeks_desa_persen_mandiri", 2, "2026").0,
+            50.0
+        ));
+        assert!(dekat(
+            hasil(&c, "indeks_desa_persen_mandiri", 3, "2026").0,
+            50.0
+        ));
+        assert!(dekat(
+            hasil(&c, "indeks_desa_persen_mandiri", 4, "2026").0,
+            50.0
+        ));
+        assert!(dekat(
+            hasil(&c, "indeks_desa_jumlah_mandiri", 2, "2026").0,
+            2.0
+        ));
+        assert!(dekat(
+            hasil(&c, "indeks_desa_jumlah_tertinggal", 2, "2026").0,
+            1.0
+        ));
+        assert!(dekat(
+            hasil(&c, "indeks_desa_persen_maju", 2, "2026").0,
+            25.0
+        ));
+        // Nol sebenarnya: ada data tetapi tidak ada desa berstatus itu.
+        assert!(dekat(
+            hasil(&c, "indeks_desa_jumlah_sangat_tertinggal", 2, "2026").0,
+            0.0
+        ));
+        assert!(dekat(
+            hasil(&c, "indeks_desa_rata_rata_nilai", 2, "2026").0,
+            73.0
+        ));
+        assert!(dekat(
+            hasil(&c, "indeks_desa_rata_rata_nilai", 3, "2026").0,
+            78.0
+        ));
+
+        // Selisih terhadap tahun sebelumnya: Kec. A 78 - 74 = 4; Kec. B belum ada 2025.
+        assert!(dekat(
+            hasil(&c, "indeks_desa_selisih_rata_rata_nilai", 3, "2026").0,
+            4.0
+        ));
+        let (v, st, _) = hasil(&c, "indeks_desa_selisih_rata_rata_nilai", 4, "2026");
+        assert_eq!((v, st.as_str()), (None, "kosong"));
+
+        // Wilayah tanpa data sama sekali: kosong, bukan nol.
+        let (v, st, _) = hasil(&c, "indeks_desa_jumlah_mandiri", 4, "2025");
+        assert_eq!((v, st.as_str()), (None, "kosong"));
+    }
+
+    #[test]
+    fn data_tahun_lalu_berubah_menandai_selisih_usang() {
+        let mut c = db();
+        let ds = pastikan_dataset(&mut c, "uji").unwrap();
+        pastikan_indikator(&c, ds).unwrap();
+        isi(&c, ds, 10, "2025", Some(70.0), None);
+        isi(&c, ds, 10, "2026", Some(80.0), None);
+        let (v, _, usang) = hasil(&c, "indeks_desa_selisih_rata_rata_nilai", 3, "2026");
+        assert!(dekat(v, 10.0) && !usang);
+        c.execute(
+            "UPDATE observation SET value_num = 72 WHERE period_value = '2025' AND unit_id = 10",
+            [],
+        )
+        .unwrap();
+        let id: i64 = c
+            .query_row(
+                "SELECT id FROM indicator WHERE code = 'indeks_desa_selisih_rata_rata_nilai'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let usang: i64 = c
+            .query_row(
+                "SELECT is_stale FROM indicator_result
+                 WHERE indicator_id = ?1 AND region_id = 3 AND period_value = '2026'",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(usang, 1);
+        assert!(dekat(
+            hasil(&c, "indeks_desa_selisih_rata_rata_nilai", 3, "2026").0,
+            8.0
+        ));
     }
 
     #[test]

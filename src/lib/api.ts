@@ -124,6 +124,26 @@ export interface HasilKomit {
 export interface IndicatorVariabel {
   variable_id: number;
   alias: string;
+  /** 'sum' (bawaan), 'count', atau 'count_text'. */
+  aggregate?: string;
+  /** Teks yang dihitung untuk 'count_text', mis. 'Mandiri'. */
+  filter_text?: string | null;
+  /** 0 = periode yang dihitung, -1 = tahun sebelumnya. */
+  period_offset?: number;
+}
+
+/** Metadata Statistik Indikator (MS-Ind), Peraturan BPS 5/2020. */
+export interface IndicatorMetadata {
+  concept: string | null;
+  method_text: string | null;
+  measure: string | null;
+  presentation_classification: string | null;
+  is_composite: boolean;
+  builder_indicators: string | null;
+  producing_activity: string | null;
+  estimation_level: string | null;
+  is_public: boolean;
+  legal_basis: string | null;
 }
 
 export interface IndicatorInput {
@@ -341,6 +361,7 @@ export const api = {
     hitung:        (indicatorId: number, period: string) => invoke<number>('cmd_hitung_indicator', { indicatorId, period }),
     hasil:         (indicatorId: number, period: string) => invoke<HasilIndikator[]>('cmd_hasil_indicator', { indicatorId, period }),
     jumlahUsang:   ()                                => invoke<number>('cmd_jumlah_usang'),
+    metadata:      (indicatorId: number)             => invoke<IndicatorMetadata | null>('cmd_ambil_metadata_indicator', { indicatorId }),
     hitungUlang:   ()                                => invoke<number>('cmd_hitung_ulang_usang'),
   },
   labelItem: {
