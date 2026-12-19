@@ -260,6 +260,43 @@ export interface EntitasSektoral {
   variable_ids: number[];
   indicator_ids: number[];
 }
+// ---- Indeks Desa (cermin dari database/indeks_desa.rs) ----
+
+export interface StatusDesa {
+  code: string;
+  name: string;
+  min_score: number;
+  max_score: number;
+  sort_order: number;
+  legal_basis: string;
+}
+
+export interface JumlahStatus {
+  code: string;
+  name: string;
+  jumlah: number;
+  persen: number | null;
+}
+
+export interface RingkasanStatus {
+  period: string;
+  region_id: number;
+  jumlah_desa: number;
+  jumlah_berstatus: number;
+  tanpa_status: number;
+  status_tidak_dikenal: number;
+  per_status: JumlahStatus[];
+}
+
+export interface StatusTidakSesuai {
+  unit_id: number;
+  nama_desa: string;
+  skor: number | null;
+  status_tercatat: string | null;
+  status_menurut_skor: string | null;
+  keterangan: string;
+}
+
 export const api = {
   dataset: {
     buat:   (input: BuatDatasetInput)              => invoke<Dataset>('cmd_buat_dataset', { input }),
@@ -365,5 +402,13 @@ export const api = {
       invoke<HasilKomit>('cmd_komit_impor', { sessionId, datasetId, periodValue, rows, colVariableMap, colUnitWilayah }),
     undoBatch:      (batchId: number) =>
       invoke<number>('cmd_undo_batch', { batchId }),
+  },
+  indeksDesa: {
+    daftarStatus:   () => invoke<StatusDesa[]>('cmd_daftar_status_desa'),
+    siapkanDataset: () => invoke<number>('cmd_siapkan_dataset_indeks_desa'),
+    ringkasan:      (datasetId: number, period: string, regionId: number) =>
+      invoke<RingkasanStatus>('cmd_ringkasan_status_desa', { datasetId, period, regionId }),
+    periksa:        (datasetId: number, period: string, regionId: number) =>
+      invoke<StatusTidakSesuai[]>('cmd_periksa_status_desa', { datasetId, period, regionId }),
   },
 };

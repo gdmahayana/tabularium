@@ -15,3 +15,4 @@ pub mod mapping_service;
 pub mod sdi_service;
 pub mod export_service;
 pub mod wilayah_seed;
+pub mod indeks_desa;
