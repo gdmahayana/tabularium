@@ -95,6 +95,8 @@ pub fn komit_impor(
             if val.is_null() { continue; }
             let (value_status, value_num, value_text): (&str, Option<f64>, Option<String>) =
                 if let Some(n) = val.as_f64() { ("terisi", Some(n), None) }
+                // Teks disimpan apa adanya, tanpa tanda kutip JSON ("Mandiri", bukan "\"Mandiri\"").
+                else if let Some(t) = val.as_str() { ("terisi", None, Some(t.to_string())) }
                 else { ("terisi", None, Some(val.to_string())) };
             let existing: Option<i64> = tx.query_row(
                 "SELECT id FROM observation WHERE dataset_id=?1 AND variable_id=?2 AND unit_id=?3 AND period_value=?4 AND dimension_value_id=0",
@@ -320,6 +322,31 @@ let na: i64 = c.query_row(
             [hasil.batch_id], |r| r.get(0),
         ).unwrap();
         assert!(undone.is_some(), "batch.undone_at harus terisi setelah undo");
+    }
+
+    #[test]
+    fn teks_disimpan_tanpa_tanda_kutip_json() {
+        let mut c = db();
+        seed_master(&c);
+        let (ds_id, _, _) = seed_dataset(&mut c);
+        c.execute("INSERT INTO variable(dataset_id,name,code,data_type,sort_order) VALUES(?1,'Status','status','category',3)", [ds_id]).unwrap();
+        let var_status = c.last_insert_rowid();
+        let rows = vec![json!({"unit_wilayah": "Rendang", "status": "Maju"})];
+        let session_id = buat_sesi_impor(&c, ds_id, "status.csv", None, "2026", "uji").unwrap();
+        simpan_staging_rows(&c, session_id, &rows).unwrap();
+        simpan_unit_match(&c, session_id, &[json!({"source_name": "Rendang", "unit_id": 100, "match_kind": "persis"})]).unwrap();
+        komit_impor(&mut c, KomitImporInput {
+            session_id,
+            dataset_id: ds_id,
+            period_value: "2026".to_string(),
+            rows,
+            col_variable_map: vec![("status".to_string(), var_status, 0)],
+            col_unit_wilayah: "unit_wilayah".to_string(),
+        }, "uji").unwrap();
+        let teks: String = c.query_row(
+            "SELECT value_text FROM observation WHERE variable_id=?1", [var_status], |r| r.get(0),
+        ).unwrap();
+        assert_eq!(teks, "Maju");
     }
 
     #[test]
