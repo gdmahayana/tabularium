@@ -2,7 +2,13 @@
 // Fungsi murni untuk dasbor Beranda dan publikasi website: format nilai, judul widget,
 // serta isi CSV dan HTML. Tidak memanggil backend, sehingga bisa dites dengan node:test.
 
-import type { DataWidget, IndikatorWidget, KesiapanDataset, LembarXlsx } from './api.ts';
+import type {
+	DataWidget,
+	IndikatorWidget,
+	KesiapanDataset,
+	LembarXlsx,
+	WidgetInput
+} from './api.ts';
 
 const desimal = (n: number) =>
 	new Intl.NumberFormat('id-ID', { minimumFractionDigits: n, maximumFractionDigits: n });
@@ -223,4 +229,42 @@ export function kelompokWidget(
 		k.widgets.push(w);
 	}
 	return [...peta.values()];
+}
+
+/**
+ * Susunan widget standar, sama untuk setiap dataset: kartu untuk (maks.) 4 indikator, batang per
+ * kecamatan dan tren untuk indikator utama, lalu tabel ringkasan (maks. 8 indikator).
+ * Indikator utama = indikator bersatuan persen pertama, atau indikator pertama.
+ */
+export function widgetStandar(
+	inds: { id: number; unit: string | null; archived_at?: string | null }[]
+): WidgetInput[] {
+	const aktif = inds.filter((i) => !i.archived_at);
+	const persen = (u: string | null) => /persen|%/i.test(u ?? '');
+	const urut = [...aktif.filter((i) => persen(i.unit)), ...aktif.filter((i) => !persen(i.unit))];
+	const utama = urut[0];
+	if (!utama) return [];
+	const hasil: WidgetInput[] = urut.slice(0, 4).map((i) => ({
+		kind: 'kartu',
+		size: 'kecil',
+		title: null,
+		indicator_ids: [i.id]
+	}));
+	hasil.push(
+		{ kind: 'batang', size: 'sedang', title: null, indicator_ids: [utama.id] },
+		{ kind: 'tren', size: 'sedang', title: null, indicator_ids: [utama.id] }
+	);
+	if (urut.length > 1)
+		hasil.push({
+			kind: 'tabel',
+			size: 'lebar',
+			title: null,
+			indicator_ids: urut.slice(0, 8).map((i) => i.id)
+		});
+	return hasil;
+}
+
+/** Widget yang tampil untuk satu dataset: semua widget yang memakai dataset itu. */
+export function widgetDataset(widgets: DataWidget[], datasetId: number | null): DataWidget[] {
+	return datasetId === null ? [] : widgets.filter((w) => w.dataset_ids.includes(datasetId));
 }

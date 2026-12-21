@@ -10,6 +10,7 @@
 		indikator,
 		kelompok,
 		awal = null,
+		utama = null,
 		onsimpan
 	}: {
 		terbuka?: boolean;
@@ -17,6 +18,8 @@
 		/** Nama dataset per id indikator, untuk mengelompokkan pilihan. */
 		kelompok: Record<number, string>;
 		awal?: Widget | null;
+		/** Nama dataset yang sedang dibuka di Beranda; indikator dataset lain disembunyikan dulu. */
+		utama?: string | null;
 		onsimpan: (input: WidgetInput) => Promise<void>;
 	} = $props();
 
@@ -27,6 +30,7 @@
 	let pilihan = $state<number[]>([]);
 	let galat = $state('');
 	let proses = $state(false);
+	let lintas = $state(false);
 
 	const UKURAN_BAWAAN: Record<JenisWidget, UkuranWidget> = {
 		kartu: 'kecil',
@@ -43,6 +47,7 @@
 			title = awal?.title ?? '';
 			pilihan = awal ? [...awal.indicator_ids] : [];
 			galat = '';
+			lintas = pilihan.some((id) => utama !== null && kelompok[id] !== utama);
 			dialog.showModal();
 		} else if (!terbuka && dialog.open) dialog.close();
 	});
@@ -53,7 +58,8 @@
 			const k = kelompok[i.id] ?? 'Lainnya';
 			g.set(k, [...(g.get(k) ?? []), i]);
 		}
-		return [...g.entries()];
+		const semua = [...g.entries()].sort(([a], [b]) => (a === utama ? -1 : b === utama ? 1 : 0));
+		return utama === null || lintas ? semua : semua.filter(([n]) => n === utama);
 	});
 
 	function ganti(id: number, on: boolean) {
@@ -134,6 +140,12 @@
 						? '(boleh lebih dari satu, maks. 8; urutan kolom = urutan dipilih)'
 						: ''}</legend
 				>
+				{#if utama !== null}
+					<label class="flex items-center gap-2 text-xs mb-2" style="color:var(--muted)">
+						<input type="checkbox" bind:checked={lintas} />
+						Tampilkan juga indikator dataset lain (widget lintas dataset)
+					</label>
+				{/if}
 				<div class="border rounded max-h-64 overflow-y-auto" style="border-color:var(--border)">
 					{#each grup as [nama, daftar] (nama)}
 						<div

@@ -5,19 +5,24 @@
 
 ## Beranda
 
-- Satu dasbor, satu pilihan tahun untuk semua widget.
+- Beranda dibuka per dataset (masukan pengguna 21 Des 2026): judul halaman adalah pilihan dataset,
+  dan hanya widget yang memakai dataset itu yang tampil. Widget lintas dataset tampil di setiap
+  dataset yang dipakainya. Pilihan terakhir disimpan di perangkat. Satu pilihan tahun untuk semua
+  widget.
+- Widget standar: susunan yang sama untuk setiap dataset, dibuat sekali klik ("Buat widget
+  standar" bila dataset belum punya widget, atau "Kembalikan ke widget standar" di mode ubah):
+  kartu untuk maks. 4 indikator, batang per kecamatan dan tren untuk indikator utama (bersatuan
+  persen pertama), tabel ringkasan maks. 8 indikator.
+- Status, sumber, tanggal impor, dan temuan dataset aktif tampil sekali di bawah judul.
+- Ekspor hanya memuat widget dataset yang sedang dibuka.
 - Widget dipilih operator: `kartu` (satu angka + perubahan dari tahun lalu), `batang` (per kecamatan,
   garis rujukan kabupaten), `tren` (semua periode), `tabel` (1–8 indikator per kecamatan).
 - Ukuran `kecil`, `sedang`, `lebar`. Urutan diatur dengan geser-lepas atau tombol panah, tersimpan
   di tabel `dashboard_widget` (hanya tata letak, bukan data).
 - Widget bawaan disiapkan sekali (`app_config.dasbor_bawaan_disiapkan`) dari indikator Indeks Desa.
   Bila operator menghapusnya, tidak dibuat ulang.
-- Widget dikelompokkan per dataset (dataset indikator pertama). Judul kelompok = nama dataset dan
-  lencana status periode terpilih. Kartu widget hanya berisi judul, angka atau grafik, dan perubahan
-  dari tahun lalu, agar tetap rapi bila dataset bertambah (masukan pengguna 21 Des 2026).
-- Data Draf boleh tampil; statusnya terbaca di judul kelompok.
-- Status data: satu tabel lipat di bawah dasbor, satu baris per dataset (status, sumber, tanggal
-  impor terakhir, temuan pemeriksaan). Terbuka otomatis bila ada temuan.
+- Kartu widget hanya berisi judul, angka atau grafik, dan perubahan dari tahun lalu.
+- Data Draf boleh tampil; statusnya terbaca di samping judul dataset.
 - Indikator dihitung otomatis sesudah impor dan sesudah observasi disimpan; pemberitahuan dengan
   tombol "Hitung ulang" muncul bila ada hasil usang.
 - Tombol di kepala halaman hanya pilihan tahun, "Ubah dasbor" (tambah, ubah, hapus, urutkan widget),
