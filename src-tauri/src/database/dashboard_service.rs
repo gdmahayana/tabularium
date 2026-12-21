@@ -3,7 +3,7 @@
 //! Spesifikasi: `docs/spec/dasbor-dan-publikasi.md`. Hanya membaca hasil indikator; widget
 //! adalah pengaturan tampilan, bukan data statistik, jadi tidak lewat audit.
 use crate::database::dataset_period_service::{boleh_dipublikasikan, peringkat, URUTAN_STATUS};
-use crate::database::{indeks_desa, indicator_service};
+use crate::database::{indeks_desa, indicator_service, metadata_service};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -68,6 +68,8 @@ pub struct DataWidget {
     /// Status data gabungan (yang paling awal di antara dataset pembangun); `None` = belum ada data.
     pub status: Option<String>,
     pub boleh_publikasi: bool,
+    /// Klasifikasi datasetnya terbatas atau tertutup (UU 28/2026 Pasal 24).
+    pub dibatasi: bool,
     /// Dataset sumber widget; Beranda mengelompokkan widget menurut dataset pertama.
     pub dataset_ids: Vec<i64>,
     pub sumber: Vec<String>,
@@ -299,7 +301,7 @@ fn info_indikator(conn: &Connection, id: i64) -> Result<IndikatorWidget, String>
 }
 
 /// Dataset tempat variabel pembangun indikator berasal.
-fn dataset_indikator(conn: &Connection, id: i64) -> Result<Vec<i64>, String> {
+pub(crate) fn dataset_indikator(conn: &Connection, id: i64) -> Result<Vec<i64>, String> {
     let mut st = conn
         .prepare(
             "SELECT DISTINCT v.dataset_id FROM indicator_variable iv
@@ -312,7 +314,7 @@ fn dataset_indikator(conn: &Connection, id: i64) -> Result<Vec<i64>, String> {
 }
 
 /// Kabupaten utama: kabupaten pertama menurut kode (Karangasem, 5107).
-fn kabupaten(conn: &Connection) -> Result<Option<(i64, String)>, String> {
+pub(crate) fn kabupaten(conn: &Connection) -> Result<Option<(i64, String)>, String> {
     conn.query_row(
         "SELECT id, name FROM ref_unit
          WHERE level = 'kabupaten' AND valid_to IS NULL
@@ -355,7 +357,7 @@ fn nilai(conn: &Connection, ind: i64, region: i64, period: &str) -> Result<(Opti
     })
 }
 
-fn status_periode(conn: &Connection, datasets: &[i64], period: &str) -> Result<Option<String>, String> {
+pub(crate) fn status_periode(conn: &Connection, datasets: &[i64], period: &str) -> Result<Option<String>, String> {
     let mut terendah: Option<usize> = None;
     for ds in datasets {
         let s: Option<String> = conn
@@ -475,7 +477,8 @@ fn data_widget(
         Some(p) => terakhir_diimpor(conn, &ds, p)?,
         None => None,
     };
-    let boleh_publikasi = status.as_deref().is_some_and(boleh_dipublikasikan);
+    let dibatasi = metadata_service::dibatasi(conn, &ds)?;
+    let boleh_publikasi = !dibatasi && status.as_deref().is_some_and(boleh_dipublikasikan);
     Ok(DataWidget {
         widget: w,
         indikator,
@@ -486,6 +489,7 @@ fn data_widget(
         tren,
         status,
         boleh_publikasi,
+        dibatasi,
         dataset_ids: ds,
         sumber,
         diimpor_pada,
@@ -665,6 +669,7 @@ mod tests {
         let keys: Vec<String> =
             qs::periksa(&mut c, 1, "2026", "uji").unwrap().temuan.into_iter().map(|t| t.key).collect();
         qs::simpan_catatan(&mut c, 1, "2026", &keys, "uji", "uji").unwrap();
+        metadata_service::lengkapi_uji(&mut c, 1);
         for ke in ["diperiksa", "disetujui"] {
             dps::pindah(&mut c, &PindahStatusInput {
                 dataset_id: 1, period_value: "2026".into(), to_status: ke.into(), reason: "uji".into(),
@@ -674,6 +679,10 @@ mod tests {
         }
         let d = data(&c, Some("2026")).unwrap();
         assert!(d.widgets[0].boleh_publikasi);
+        c.execute("UPDATE dataset_metadata SET access_class = 'terbatas'", []).unwrap();
+        let w = &data(&c, Some("2026")).unwrap().widgets[0];
+        assert!(w.dibatasi && !w.boleh_publikasi, "data terbatas tidak boleh dipublikasikan");
+        c.execute("UPDATE dataset_metadata SET access_class = 'terbuka'", []).unwrap();
         let d25 = data(&c, Some("2025")).unwrap();
         assert!(!d25.widgets[0].boleh_publikasi);
         assert!(d25.widgets[0].sebelumnya.is_none());

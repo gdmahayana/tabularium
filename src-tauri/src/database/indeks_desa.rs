@@ -18,6 +18,7 @@ use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
 use crate::database::indicator_service::{
     self, IndicatorInput, IndicatorMetadata, IndicatorVariabel,
 };
+use crate::database::metadata_service::{self, simpan_kegiatan_tx, Kegiatan};
 use std::collections::HashMap;
 
 /// Kunci `app_config` yang menyimpan id dataset bawaan Indeks Desa.
@@ -462,11 +463,80 @@ pub fn periksa_status(
 }
 
 // ============================================================
+// METADATA BAWAAN
+// ============================================================
+
+/// Isi metadata dataset bawaan sekali saja, bila belum pernah diisi. Isian pengguna tidak ditimpa.
+/// Klaster dan jenis data adalah usulan sampai PP pelaksana UU 28/2026 terbit (Pasal 26).
+pub fn pastikan_metadata(conn: &mut Connection, dataset_id: i64, oleh: &str) -> Result<bool, String> {
+    let sudah: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM dataset_metadata WHERE dataset_id = ?1)",
+            [dataset_id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if sudah {
+        return Ok(false);
+    }
+    let s = |t: &str| Some(t.to_string());
+    let tx = conn.transaction().map_err(err)?;
+    let judul = "Kompilasi Status Kemajuan dan Kemandirian Desa";
+    let ada: Option<i64> = tx
+        .query_row("SELECT id FROM statistical_activity WHERE title = ?1", [judul], |r| r.get(0))
+        .optional()
+        .map_err(err)?;
+    let kegiatan = match ada {
+        Some(id) => id,
+        None => simpan_kegiatan_tx(
+            &tx,
+            &Kegiatan {
+                title: judul.into(),
+                collection_way: s("kompilasi"),
+                organizer: s(DPMD),
+                responsible_unit: s(DPMD),
+                objective: s("Menyediakan data status kemajuan dan kemandirian desa sebagai dasar \
+                    perencanaan dan evaluasi pembangunan desa."),
+                schedule: s("Setelah Keputusan Menteri tentang Status Kemajuan dan Kemandirian Desa \
+                    tahun berjalan ditetapkan"),
+                frequency: s("Tahunan"),
+                coverage_area: s("Kabupaten Karangasem, seluruh desa"),
+                collection_method: s("Pengumpulan data sekunder"),
+                collection_tool: s("Lampiran Keputusan Menteri, disalin ke template Excel"),
+                observation_unit: s("Desa"),
+                presentation_level: s("Kabupaten, kecamatan, desa"),
+                ..Default::default()
+            },
+            oleh,
+        )?,
+    };
+    let mut m = metadata_service::ambil_dataset(&tx, dataset_id)?;
+    m.activity_id = Some(kegiatan);
+    m.cluster = s("sosial");
+    m.access_class = s("terbuka");
+    m.data_kind = s("statistik");
+    m.primary_producer = s("Kementerian Desa dan Pembangunan Daerah Tertinggal, dari isian pemerintah desa");
+    m.compiler = s(DPMD);
+    m.collection_time = s("Setelah Keputusan Menteri tahun berjalan ditetapkan");
+    m.update_schedule = s("Tahunan");
+    metadata_service::simpan_dataset_tx(&tx, &m, oleh)?;
+    for mut v in metadata_service::daftar_variabel(&tx, dataset_id)? {
+        if v.concept.is_none() && VARIABEL.iter().any(|b| b.0 == v.code) {
+            v.concept = s(if v.code == KODE_STATUS { KONSEP_STATUS } else { KONSEP_INDEKS });
+            metadata_service::simpan_variabel_tx(&tx, &v, oleh)?;
+        }
+    }
+    tx.commit().map_err(err)?;
+    Ok(true)
+}
+
+// ============================================================
 // INDIKATOR BAWAAN
 // ============================================================
 
 const DASAR_HUKUM: &str = "Permendesa PDTT 9/2024 tentang Indeks Desa (Pasal 26); \
     Kepmendesa PDT 343/2025 dan 728/2026 tentang Status Kemajuan dan Kemandirian Desa";
+const DPMD: &str = "Dinas Pemberdayaan Masyarakat dan Desa Kabupaten Karangasem";
 const KEGIATAN: &str = "Kompilasi produk administrasi: Status Kemajuan dan Kemandirian Desa \
     (lampiran Kepmendesa PDT, tahunan)";
 const PENYAJIAN: &str = "Kabupaten, kecamatan; tahunan";
@@ -744,6 +814,20 @@ pub fn pastikan_indikator(conn: &Connection, dataset_id: i64) -> Result<usize, S
 mod tests {
     use super::*;
     use crate::database::migrations;
+
+    #[test]
+    fn metadata_bawaan_lengkap_dan_tidak_menimpa() {
+        let mut c = db();
+        let ds = pastikan_dataset(&mut c, "uji").unwrap();
+        pastikan_indikator(&c, ds).unwrap();
+        assert!(pastikan_metadata(&mut c, ds, "uji").unwrap());
+        let k = metadata_service::kelengkapan(&c, ds).unwrap();
+        assert!(k.lengkap, "{:?}", k.kekurangan);
+        assert!(k.saran.is_empty(), "{:?}", k.saran);
+        c.execute("UPDATE dataset_metadata SET cluster = 'ekonomi'", []).unwrap();
+        assert!(!pastikan_metadata(&mut c, ds, "uji").unwrap());
+        assert_eq!(metadata_service::ambil_dataset(&c, ds).unwrap().cluster.as_deref(), Some("ekonomi"));
+    }
 
     // Data sintetis: nama desa dan skor fiktif.
     fn db() -> Connection {

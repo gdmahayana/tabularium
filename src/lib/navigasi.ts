@@ -19,7 +19,7 @@ export const MENU_UTAMA: KelompokMenu[] = [
 		judul: 'Perencanaan',
 		item: [
 			{ label: 'Katalog dan metadata', href: '/katalog' },
-			{ label: 'Kegiatan (MS-Keg)', tahap: 'Tahap 4' },
+			{ label: 'Kegiatan statistik', href: '/kegiatan' },
 			{ label: 'Indikator', href: '/intelijen' }
 		]
 	},
@@ -37,7 +37,7 @@ export const MENU_UTAMA: KelompokMenu[] = [
 	{
 		judul: 'Penyebarluasan',
 		item: [
-			{ label: 'Paket serah data', tahap: 'Tahap 4' },
+			{ label: 'Paket serah data', href: '/paket' },
 			{ label: 'Lembar Input SDI', href: '/lembar-sdi' }
 		]
 	}

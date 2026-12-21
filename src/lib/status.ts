@@ -20,7 +20,7 @@ const LANGKAH: Record<string, Langkah[]> = {
 			ke: 'diperiksa',
 			label: 'Tandai diperiksa',
 			keterangan:
-				'Hanya bisa bila tidak ada galat dan setiap peringatan di Kualitas Data sudah diberi catatan.',
+				'Hanya bisa bila tidak ada galat, setiap peringatan sudah diberi catatan, dan metadatanya lengkap.',
 			isian: []
 		}
 	],
@@ -45,7 +45,7 @@ const LANGKAH: Record<string, Langkah[]> = {
 			ke: 'diserahkan',
 			label: 'Tandai diserahkan',
 			keterangan:
-				'Data sudah diinput ke portal Satu Data. Setelah ini periode terkunci dan tidak bisa diubah tanpa buka revisi.',
+				'Paket serah data sudah dibuat dan isinya sudah diinput ke portal Satu Data. Setelah ini periode terkunci dan tidak bisa diubah tanpa buka revisi.',
 			isian: ['bukti']
 		},
 		{

@@ -105,8 +105,13 @@
 					style="background:#fef2f2;color:#991b1b;border:1px solid #fca5a5"
 					role="note"
 				>
-					{terkunci.length} widget belum bisa diekspor karena datanya belum disetujui Walidata Pendukung.
-					Catat persetujuannya di Katalog, pada dataset dan tahun yang bersangkutan.
+					{terkunci.length} widget belum bisa diekspor.
+					{#if terkunci.some((w) => !w.dibatasi)}
+						Catat persetujuan Walidata Pendukung dulu di menu Persetujuan.
+					{/if}
+					{#if terkunci.some((w) => w.dibatasi)}
+						Data berklasifikasi terbatas atau tertutup tidak bisa dipublikasikan.
+					{/if}
 				</p>
 			{/if}
 		</div>

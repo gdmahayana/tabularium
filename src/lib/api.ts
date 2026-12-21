@@ -409,6 +409,8 @@ export interface DataWidget {
   tren: { period: string; nilai: number | null }[][];
   status: string | null;
   boleh_publikasi: boolean;
+  /** Klasifikasi datanya terbatas atau tertutup. */
+  dibatasi: boolean;
   dataset_ids: number[];
   sumber: string[];
   diimpor_pada: string | null;
@@ -498,8 +500,109 @@ export interface HasilPeriksa {
   galat: number;
   peringatan: number;
   tanpa_catatan: number;
+  /** Bagian metadata wajib yang belum lengkap. */
+  metadata_kurang: number;
   siap: boolean;
   temuan: Temuan[];
+}
+
+// ---- Metadata (metadata_service.rs) ----
+
+export type JenisPilihan =
+  | 'klaster' | 'klasifikasi' | 'jenis_data' | 'cara_pengumpulan' | 'ukuran' | 'singkatan';
+
+export interface PilihanMetadata {
+  kind: JenisPilihan;
+  code: string;
+  name: string;
+  description: string | null;
+  legal_basis: string | null;
+}
+
+export interface Kegiatan {
+  id: number | null;
+  title: string;
+  activity_year: string | null;
+  collection_way: string | null;
+  sector: string | null;
+  recommendation_no: string | null;
+  organizer: string | null;
+  organizer_address: string | null;
+  responsible_unit: string | null;
+  responsible_person: string | null;
+  background: string | null;
+  objective: string | null;
+  schedule: string | null;
+  frequency: string | null;
+  coverage_area: string | null;
+  collection_method: string | null;
+  collection_tool: string | null;
+  observation_unit: string | null;
+  quality_control: string | null;
+  presentation_level: string | null;
+  release_plan: string | null;
+  datasets: string[];
+  kurang: string[];
+}
+
+export interface MetadataDataset {
+  dataset_id: number;
+  activity_id: number | null;
+  cluster: string | null;
+  access_class: string | null;
+  data_kind: string | null;
+  primary_producer: string | null;
+  compiler: string | null;
+  collection_time: string | null;
+  update_schedule: string | null;
+  data_list_year: string | null;
+  data_list_ba_number: string | null;
+  data_list_ba_date: string | null;
+  source: string | null;
+}
+
+export interface MetadataVariabel {
+  variable_id: number;
+  name: string;
+  code: string;
+  data_type: string;
+  concept: string | null;
+  definition: string | null;
+  unit: string | null;
+  alias: string | null;
+  selection_ref: string | null;
+  time_ref: string | null;
+  value_domain: string | null;
+  question_text: string | null;
+  is_public: boolean;
+}
+
+export interface KekuranganMetadata {
+  bagian: 'dataset' | 'kegiatan' | 'variabel' | 'indikator';
+  id: number | null;
+  nama: string;
+  isian: string[];
+}
+
+export interface KelengkapanMetadata {
+  lengkap: boolean;
+  kekurangan: KekuranganMetadata[];
+  saran: string[];
+}
+
+// ---- Paket serah data (package_service.rs) ----
+
+export interface PeriodePaket {
+  dataset_name: string;
+  periode: DatasetPeriod;
+  metadata_kurang: number;
+  dibatasi: boolean;
+  paket: { folder: string; data_version: number; created_at: string } | null;
+}
+
+export interface HasilPaket {
+  folder: string;
+  berkas: { nama: string; sha256: string; ukuran: number }[];
 }
 
 // ---- Perbaikan data (correction_service.rs) ----
@@ -638,6 +741,22 @@ export const api = {
     aturAktif:     (id: number, active: boolean, reason: string) =>
       invoke<void>('cmd_atur_aturan_aktif', { id, active, reason }),
     hapusAturan:   (id: number, reason: string)     => invoke<void>('cmd_hapus_aturan', { id, reason }),
+  },
+  metadata: {
+    pilihan:        ()                              => invoke<PilihanMetadata[]>('cmd_pilihan_metadata'),
+    kegiatan:       ()                              => invoke<Kegiatan[]>('cmd_daftar_kegiatan'),
+    simpanKegiatan: (input: Kegiatan)               => invoke<number>('cmd_simpan_kegiatan', { input }),
+    arsipkanKegiatan: (id: number)                  => invoke<void>('cmd_arsipkan_kegiatan', { id }),
+    dataset:        (datasetId: number)             => invoke<MetadataDataset>('cmd_ambil_metadata_dataset', { datasetId }),
+    simpanDataset:  (input: MetadataDataset)        => invoke<void>('cmd_simpan_metadata_dataset', { input }),
+    variabel:       (datasetId: number)             => invoke<MetadataVariabel[]>('cmd_metadata_variabel', { datasetId }),
+    simpanVariabel: (input: MetadataVariabel)       => invoke<void>('cmd_simpan_metadata_variabel', { input }),
+    kelengkapan:    (datasetId: number)             => invoke<KelengkapanMetadata>('cmd_kelengkapan_metadata', { datasetId }),
+  },
+  paket: {
+    daftar: ()                                      => invoke<PeriodePaket[]>('cmd_daftar_paket'),
+    buat:   (datasetId: number, periodValue: string, folder: string) =>
+      invoke<HasilPaket>('cmd_buat_paket', { datasetId, periodValue, folder }),
   },
   perbaikan: {
     tabel:   (datasetId: number, periodValue: string) =>

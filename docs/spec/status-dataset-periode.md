@@ -2,7 +2,7 @@
 
 - **PRD:** KF-01 sampai KF-06
 - **ADR:** `docs/adr/0003-status-per-dataset-periode.md`
-- **Status:** Diterapkan sebagian (migrasi 0010; gerbang validasi migrasi 0012). Peninjau = Sekretaris DPMD (Walidata Pendukung); serah data = input ke portal (keputusan pengguna 17 Des 2026)
+- **Status:** Diterapkan sebagian (migrasi 0010; gerbang validasi migrasi 0012; gerbang metadata dan paket migrasi 0013). Peninjau = Sekretaris DPMD (Walidata Pendukung); serah data = input ke portal (keputusan pengguna 17 Des 2026)
 
 ## Masalah sekarang
 
@@ -13,16 +13,16 @@
 
 ## Status dan perpindahan
 
-| Dari        | Ke         | Pelaku dicatat                       | Syarat                                                                                                                               |
-| ----------- | ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| (belum ada) | draf       | operator                             | Observasi pertama periode itu tersimpan, atau dibuat manual                                                                          |
-| draf        | diperiksa  | operator                             | Validasi terakhir tanpa galat; setiap peringatan punya catatan                                                                       |
-| diperiksa   | draf       | operator                             | Alasan wajib (ditolak peninjau / perlu perbaikan)                                                                                    |
-| diperiksa   | disetujui  | Walidata Pendukung, dicatat operator | Nama, jabatan, tanggal, rujukan bukti                                                                                                |
-| disetujui   | diserahkan | operator                             | Paket serah data sudah dibuat untuk versi ini; data sudah diinput ke portal; bukti input (tangkapan layar atau nomor laporan portal) |
-| diserahkan  | diterima   | Walidata, dicatat operator           | Tanggal dan rujukan (tautan portal atau surat)                                                                                       |
-| diserahkan  | draf       | operator                             | Dikembalikan Walidata; alasan wajib; versi naik                                                                                      |
-| diterima    | draf       | operator                             | "Buka revisi"; alasan wajib; versi naik                                                                                              |
+| Dari        | Ke         | Pelaku dicatat                       | Syarat                                                                                                                                          |
+| ----------- | ---------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| (belum ada) | draf       | operator                             | Observasi pertama periode itu tersimpan, atau dibuat manual                                                                                     |
+| draf        | diperiksa  | operator                             | Validasi terakhir tanpa galat; setiap peringatan punya catatan; metadata lengkap                                                                |
+| diperiksa   | draf       | operator                             | Alasan wajib (ditolak peninjau / perlu perbaikan)                                                                                               |
+| diperiksa   | disetujui  | Walidata Pendukung, dicatat operator | Nama, jabatan, tanggal, rujukan bukti                                                                                                           |
+| disetujui   | diserahkan | operator                             | Paket serah data sudah dibuat untuk persetujuan terakhir; data sudah diinput ke portal; bukti input (tangkapan layar atau nomor laporan portal) |
+| diserahkan  | diterima   | Walidata, dicatat operator           | Tanggal dan rujukan (tautan portal atau surat)                                                                                                  |
+| diserahkan  | draf       | operator                             | Dikembalikan Walidata; alasan wajib; versi naik                                                                                                 |
+| diterima    | draf       | operator                             | "Buka revisi"; alasan wajib; versi naik                                                                                                         |
 
 Perpindahan lain ditolak dengan pesan berbahasa Indonesia yang menyebut langkah yang terlewat.
 

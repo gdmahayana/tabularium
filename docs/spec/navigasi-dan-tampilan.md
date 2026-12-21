@@ -11,12 +11,12 @@ Menu mengikuti empat tahap siklus Satu Data Daerah.
 | -------------- | ------------------------------------ | --------------------------------- |
 | (atas)         | Beranda                              | Ringkasan                         |
 | Perencanaan    | Katalog dan metadata                 | Katalog Data                      |
-| Perencanaan    | Kegiatan (MS-Keg)                    | baru, tahap 4                     |
+| Perencanaan    | Kegiatan statistik (MS-Keg)          | sudah ada                         |
 | Perencanaan    | Indikator                            | Intelijen Statistik               |
 | Pengumpulan    | Template, Impor Excel, Input manual  | Pengumpulan Data                  |
 | Pemeriksaan    | Kualitas Data                        | Kualitas Data (segera hadir)      |
 | Pemeriksaan    | Persetujuan, Revisi                  | baru, tahap 3                     |
-| Penyebarluasan | Paket serah data                     | baru, tahap 4                     |
+| Penyebarluasan | Paket serah data                     | sudah ada                         |
 | Penyebarluasan | Lembar Input SDI, Registri pengajuan | Lembar Input SDI                  |
 | (bawah)        | Audit                                | Verifikasi & Audit (segera hadir) |
 | (bawah)        | Wilayah dan referensi                | baru (baca saja)                  |

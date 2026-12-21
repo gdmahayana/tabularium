@@ -159,14 +159,19 @@
 				{:else if hasil.siap}
 					Data siap ditandai Diperiksa. <a class="underline" href="/persetujuan">Buka Persetujuan</a
 					>
+				{:else if !hasil.galat && !hasil.tanpa_catatan}
+					Data sudah baik.
+					<a class="underline" href="/katalog/{datasetId}?tab=metadata">Lengkapi metadatanya</a> sebelum
+					ditandai Diperiksa.
 				{:else}
 					Sebelum bisa ditandai Diperiksa:
 					{[
 						hasil.galat ? `perbaiki ${hasil.galat} galat` : '',
-						hasil.tanpa_catatan ? `beri catatan pada ${hasil.tanpa_catatan} peringatan` : ''
+						hasil.tanpa_catatan ? `beri catatan pada ${hasil.tanpa_catatan} peringatan` : '',
+						hasil.metadata_kurang ? 'lengkapi metadata' : ''
 					]
 						.filter(Boolean)
-						.join(' dan ')}.
+						.join(', ')}.
 				{/if}
 			</p>
 			<div>

@@ -34,6 +34,8 @@ use crate::database::{
     dataset_period_service::{self, DatasetPeriod, PindahStatusInput, Transisi},
     dashboard_service::{self, DataBeranda, Widget, WidgetInput},
     quality_service::{self, Aturan, AturanInput, HasilPeriksa},
+    metadata_service::{self, Kegiatan, Kelengkapan, MetadataDataset, MetadataVariabel, Pilihan},
+    package_service::{self, HasilPaket, PeriodePaket},
     correction_service::{self, HasilPerbaikan, Perbaikan, PerbaikanInput},
     wilayah_seed,
 };
@@ -71,6 +73,11 @@ impl DbState {
             Ok(0) => {}
             Ok(n) => eprintln!("Indikator Indeks Desa didaftarkan: {n}"),
             Err(e) => eprintln!("Dataset atau indikator Indeks Desa tidak dapat disiapkan: {e}"),
+        }
+        if let Err(e) = indeks_desa::pastikan_dataset(&mut conn, "sistem")
+            .and_then(|id| indeks_desa::pastikan_metadata(&mut conn, id, "sistem"))
+        {
+            eprintln!("Metadata Indeks Desa tidak dapat disiapkan: {e}");
         }
         // Isi awal dasbor Beranda (sekali saja).
         if let Err(e) = dashboard_service::pastikan_bawaan(&conn) {
@@ -1263,6 +1270,12 @@ pub fn cmd_tulis_publikasi(
         for id in &widget_ids {
             let w = data.widgets.iter().find(|w| w.widget.id == *id)
                 .ok_or_else(|| format!("Widget {id} tidak ditemukan."))?;
+            if w.dibatasi {
+                return Err(format!(
+                    "Widget \"{}\" memakai data berklasifikasi terbatas atau tertutup, jadi tidak boleh dipublikasikan.",
+                    w.indikator.first().map(|i| i.name.as_str()).unwrap_or("tanpa nama")
+                ));
+            }
             if !w.boleh_publikasi {
                 return Err(format!(
                     "Data widget \"{}\" tahun {period} belum disetujui Walidata Pendukung, jadi belum boleh dipublikasikan.",
@@ -1311,4 +1324,92 @@ pub fn cmd_tulis_publikasi(
         }))?;
     }
     Ok(tujuan.to_string_lossy().to_string())
+}
+
+// ============================================================
+// METADATA (KF-11 sampai KF-14)
+// ============================================================
+
+#[tauri::command]
+pub fn cmd_pilihan_metadata(state: State<DbState>) -> Result<Vec<Pilihan>, String> {
+    let conn = kunci!(state);
+    metadata_service::daftar_pilihan(&conn)
+}
+
+#[tauri::command]
+pub fn cmd_daftar_kegiatan(state: State<DbState>) -> Result<Vec<Kegiatan>, String> {
+    let conn = kunci!(state);
+    metadata_service::daftar_kegiatan(&conn)
+}
+
+#[tauri::command]
+pub fn cmd_simpan_kegiatan(state: State<DbState>, input: Kegiatan) -> Result<i64, String> {
+    let mut conn = kunci!(state);
+    metadata_service::simpan_kegiatan(&mut conn, &input, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_arsipkan_kegiatan(state: State<DbState>, id: i64) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    metadata_service::arsipkan_kegiatan(&mut conn, id, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_ambil_metadata_dataset(state: State<DbState>, dataset_id: i64) -> Result<MetadataDataset, String> {
+    let conn = kunci!(state);
+    metadata_service::ambil_dataset(&conn, dataset_id)
+}
+
+#[tauri::command]
+pub fn cmd_simpan_metadata_dataset(state: State<DbState>, input: MetadataDataset) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    metadata_service::simpan_dataset(&mut conn, &input, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_metadata_variabel(state: State<DbState>, dataset_id: i64) -> Result<Vec<MetadataVariabel>, String> {
+    let conn = kunci!(state);
+    metadata_service::daftar_variabel(&conn, dataset_id)
+}
+
+#[tauri::command]
+pub fn cmd_simpan_metadata_variabel(state: State<DbState>, input: MetadataVariabel) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    metadata_service::simpan_variabel(&mut conn, &input, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_kelengkapan_metadata(state: State<DbState>, dataset_id: i64) -> Result<Kelengkapan, String> {
+    let conn = kunci!(state);
+    metadata_service::kelengkapan(&conn, dataset_id)
+}
+
+// ============================================================
+// PAKET SERAH DATA (KF-15)
+// ============================================================
+
+#[tauri::command]
+pub fn cmd_daftar_paket(state: State<DbState>) -> Result<Vec<PeriodePaket>, String> {
+    let conn = kunci!(state);
+    package_service::daftar(&conn)
+}
+
+/// Buat paket di subfolder baru dalam `folder`. Bila gagal, tidak ada berkas yang tertinggal.
+#[tauri::command]
+pub fn cmd_buat_paket(
+    state: State<DbState>,
+    dataset_id: i64,
+    period_value: String,
+    folder: String,
+) -> Result<HasilPaket, String> {
+    let mut conn = kunci!(state);
+    let sidecar = state.sidecar.as_ref()
+        .ok_or("Pembantu Excel belum berjalan, jadi paket belum dibuat. Buka ulang aplikasi lalu coba lagi.")?;
+    package_service::buat(&mut conn, dataset_id, &period_value, &PathBuf::from(folder), PENGGUNA, |tujuan, lembar| {
+        sidecar
+            .call("write_xlsx", json!({
+                "out_path": tujuan.to_string_lossy(), "sheets": lembar, "deterministic": true,
+            }))
+            .map(|_| ())
+    })
 }

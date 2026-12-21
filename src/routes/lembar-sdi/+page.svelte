@@ -301,7 +301,9 @@
                         </td>
                         <td class="px-4 py-2.5 text-xs" style="color:var(--muted)">{sel.satuan_unit}</td>
                         <td class="px-4 py-2.5">
-                          {#if sel.value_status === 'kosong'}
+                          {#if sel.value_status === 'dibatasi'}
+                            <span class="text-xs" style="color:var(--muted)" title="Klasifikasi datanya terbatas atau tertutup">tidak untuk portal</span>
+                          {:else if sel.value_status === 'kosong'}
                             <span class="text-xs" style="color:var(--muted)">kosong</span>
                           {:else if sel.sudah_diinput}
                             <span class="text-xs text-green-600 font-medium">✓ diinput</span>

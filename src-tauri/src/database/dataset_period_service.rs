@@ -2,7 +2,7 @@
 //! Status pemeriksaan per dataset-periode (PRD KF-01 sampai KF-03).
 //! Spesifikasi: `docs/spec/status-dataset-periode.md`. Area berisiko: menulis audit.
 use crate::database::audit::{catat_audit, EntriAudit};
-use crate::database::quality_service;
+use crate::database::{package_service, quality_service};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
@@ -290,6 +290,10 @@ pub fn pindah_tx(tx: &Transaction, input: &PindahStatusInput, oleh: &str) -> Res
         "diserahkan" if bukti.is_none() => {
             return Err("Isi bukti input ke portal (nomor laporan portal atau nama berkas tangkapan layar).".into());
         }
+        // Yang diinput ke portal harus sama dengan isi paket yang disetujui (KF-15).
+        "diserahkan" if package_service::paket_berlaku(tx, dp.id)?.is_none() => {
+            return Err("Buat paket serah data dulu di menu Paket serah data.".into());
+        }
         "diterima" if tanggal.is_none() || bukti.is_none() => {
             return Err("Isi tanggal dan rujukan penerimaan dari Walidata (tautan portal atau surat).".into());
         }
@@ -363,6 +367,7 @@ mod tests {
                  VALUES (1, 1, 'Jumlah', 'jumlah', 'integer');",
         )
         .unwrap();
+        crate::database::metadata_service::lengkapi_uji(&mut conn, 1);
         conn
     }
 
@@ -451,9 +456,13 @@ mod tests {
     fn diserahkan_mengunci_dan_buka_revisi_menaikkan_versi() {
         let mut c = db();
         mulai(&mut c, "2026");
-        for ke in ["diperiksa", "disetujui", "diserahkan"] {
+        for ke in ["diperiksa", "disetujui"] {
             pindah(&mut c, &masukan(ke), "uji").unwrap();
         }
+        let e = pindah(&mut c, &masukan("diserahkan"), "uji").unwrap_err();
+        assert!(e.contains("paket serah data"), "{e}");
+        package_service::catat_uji(&mut c, 1, "2026");
+        pindah(&mut c, &masukan("diserahkan"), "uji").unwrap();
         let dp = ambil(&c, 1, "2026").unwrap().unwrap();
         assert!(dp.locked);
         let e = c
@@ -468,6 +477,15 @@ mod tests {
         c.execute("UPDATE observation SET value_num = 6 WHERE period_value = '2026'", [])
             .unwrap();
         assert_eq!(riwayat(&c, dp.id).unwrap().len(), 5);
+    }
+
+    #[test]
+    fn metadata_belum_lengkap_menghalangi_diperiksa() {
+        let mut c = db();
+        mulai(&mut c, "2026");
+        c.execute("UPDATE dataset_metadata SET cluster = NULL", []).unwrap();
+        let e = pindah(&mut c, &masukan("diperiksa"), "uji").unwrap_err();
+        assert!(e.contains("klaster"), "{e}");
     }
 
     #[test]

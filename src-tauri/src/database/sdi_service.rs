@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::database::{
     indicator_service,
     mapping_service,
+    metadata_service,
 };
 
 fn err(e: rusqlite::Error) -> String {
@@ -58,6 +59,12 @@ pub fn susun_lembar(
             "variable"  => nilai_variabel(conn, &m.source_ref, period_value, region_id)?,
             _           => (None, "kosong".to_string(), false),
         };
+        // Data berklasifikasi terbatas atau tertutup tidak masuk lembar input portal.
+        let (nilai, value_status) = if sumber_dibatasi(conn, &m.source_type, &m.source_ref)? {
+            (None, "dibatasi".to_string())
+        } else {
+            (nilai, value_status)
+        };
 
         let nilai_tampil = nilai.map(|v| {
             let hasil = v * m.unit_factor;
@@ -98,6 +105,25 @@ pub fn susun_lembar(
     Ok(lembar)
 }
 
+fn sumber_dibatasi(conn: &Connection, source_type: &str, source_ref: &str) -> Result<bool, String> {
+    let sql = match source_type {
+        "indicator" => {
+            "SELECT DISTINCT v.dataset_id FROM indicator i
+             JOIN indicator_variable iv ON iv.indicator_id = i.id
+             JOIN variable v ON v.id = iv.variable_id WHERE i.code = ?1"
+        }
+        _ => "SELECT DISTINCT dataset_id FROM variable WHERE code = ?1",
+    };
+    let datasets: Vec<i64> = conn
+        .prepare(sql)
+        .map_err(err)?
+        .query_map([source_ref], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    metadata_service::dibatasi(conn, &datasets)
+}
+
 fn nilai_indikator(
     conn: &Connection,
     source_ref: &str,
@@ -134,7 +160,7 @@ fn nilai_indikator(
     }
 }
 
-fn nilai_variabel(
+pub(crate) fn nilai_variabel(
     conn: &Connection,
     source_ref: &str,
     period_value: &str,
@@ -398,6 +424,7 @@ mod tests {
         conn.execute_batch(include_str!("../../migrations/0005_portal_mapping.sql")).unwrap();
         conn.execute_batch(include_str!("../../migrations/0006_sdi_workbench.sql")).unwrap();
         conn.execute_batch(include_str!("../../migrations/0009_indicator_aggregate_metadata.sql")).unwrap();
+        conn.execute_batch(include_str!("../../migrations/0013_metadata_package.sql")).unwrap();
         conn.execute_batch(
             "INSERT INTO dataset (id, name, period_type)
              VALUES (1, 'Data PKK', 'tahunan');

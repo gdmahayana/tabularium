@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Indicator Registry, penghitungan indikator, dan penandaan hasil usang.
+use crate::database::metadata_service;
 use crate::expression::{self, Context, Expr};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -129,6 +130,7 @@ pub fn simpan_metadata(
     indicator_id: i64,
     m: &IndicatorMetadata,
 ) -> Result<(), String> {
+    metadata_service::periksa_pilihan(conn, "ukuran", "Ukuran", &m.measure)?;
     conn.execute(
         "INSERT INTO indicator_metadata
              (indicator_id, concept, method_text, measure, presentation_classification,
