@@ -656,6 +656,76 @@ pub fn hitung_ulang_usang(conn: &Connection) -> Result<usize, String> {
     Ok(pasangan.len())
 }
 
+/// Id indikator aktif yang memakai variabel dari dataset ini, dengan pergeseran periode terkecil.
+fn indikator_dataset(conn: &Connection, dataset_id: i64) -> Result<Vec<(i64, i64)>, String> {
+    let mut st = conn
+        .prepare(
+            "SELECT iv.indicator_id, MIN(iv.period_offset)
+             FROM indicator_variable iv
+             JOIN variable v ON v.id = iv.variable_id
+             JOIN indicator i ON i.id = iv.indicator_id
+             WHERE v.dataset_id = ?1 AND i.archived_at IS NULL
+             GROUP BY iv.indicator_id ORDER BY iv.indicator_id",
+        )
+        .map_err(err)?;
+    let rows = st
+        .query_map([dataset_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+
+fn ada_data(conn: &Connection, dataset_id: i64, period: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM observation WHERE dataset_id = ?1 AND period_value = ?2)",
+        params![dataset_id, period],
+        |r| r.get(0),
+    )
+    .map_err(err)
+}
+
+/// Hitung semua indikator yang dibangun dari dataset ini untuk `period`. Indikator yang membaca
+/// tahun sebelumnya juga dihitung ulang untuk tahun sesudahnya bila tahun itu sudah punya data.
+/// Mengembalikan banyaknya pasangan indikator-periode yang dihitung.
+pub fn hitung_untuk_dataset(conn: &Connection, dataset_id: i64, period: &str) -> Result<usize, String> {
+    let mut n = 0;
+    for (id, offset_min) in indikator_dataset(conn, dataset_id)? {
+        hitung(conn, id, period)?;
+        n += 1;
+        if offset_min < 0 {
+            if let Ok(t) = period.parse::<i64>() {
+                for k in 1..=(-offset_min) {
+                    let p = (t + k).to_string();
+                    if ada_data(conn, dataset_id, &p)? {
+                        hitung(conn, id, &p)?;
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+    Ok(n)
+}
+
+/// Hitung semua indikator aktif untuk setiap periode yang punya data di dataset pembangunnya.
+pub fn hitung_semua(conn: &Connection) -> Result<usize, String> {
+    let mut st = conn
+        .prepare("SELECT DISTINCT dataset_id, period_value FROM observation ORDER BY 1, 2")
+        .map_err(err)?;
+    let pasangan: Vec<(i64, String)> = st
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    let mut n = 0;
+    for (ds, p) in &pasangan {
+        for (id, _) in indikator_dataset(conn, *ds)? {
+            hitung(conn, id, p)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

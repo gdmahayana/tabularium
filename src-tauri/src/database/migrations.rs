@@ -71,6 +71,16 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0009_indicator_aggregate_metadata",
         sql: include_str!("../../migrations/0009_indicator_aggregate_metadata.sql"),
     },
+    Migration {
+        version: 10,
+        name: "0010_dataset_period",
+        sql: include_str!("../../migrations/0010_dataset_period.sql"),
+    },
+    Migration {
+        version: 11,
+        name: "0011_dashboard_widget",
+        sql: include_str!("../../migrations/0011_dashboard_widget.sql"),
+    },
 ];
 
 /// SHA-256 dari isi SQL. Akhir baris dinormalisasi agar hasilnya sama di Windows dan Linux.
@@ -147,6 +157,11 @@ pub fn migrasi_tertunda(conn: &Connection) -> Result<Vec<&'static str>, String> 
 
 /// Jalankan semua migrasi yang belum terpasang. Mengembalikan nama migrasi yang baru dijalankan.
 pub fn run_migrations(conn: &mut Connection) -> Result<Vec<String>, String> {
+    run_migrations_sampai(conn, i64::MAX)
+}
+
+/// Seperti [run_migrations], tetapi berhenti di versi `sampai`. Dipakai tes migrasi data lama.
+pub fn run_migrations_sampai(conn: &mut Connection, sampai: i64) -> Result<Vec<String>, String> {
     pastikan_tabel_migrasi(conn)?;
     let terpasang = migrasi_terpasang(conn)?;
 
@@ -173,7 +188,10 @@ pub fn run_migrations(conn: &mut Connection) -> Result<Vec<String>, String> {
     }
 
     let mut dijalankan = Vec::new();
-    for m in MIGRATIONS.iter().filter(|m| !terpasang.contains_key(&m.version)) {
+    for m in MIGRATIONS
+        .iter()
+        .filter(|m| !terpasang.contains_key(&m.version) && m.version <= sampai)
+    {
         let tx = conn
             .transaction()
             .map_err(|e| format!("Gagal memulai migrasi {}: {e}", m.name))?;
