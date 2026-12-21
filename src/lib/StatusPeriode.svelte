@@ -8,6 +8,7 @@
 	import { langkahDari, type Langkah } from '#lib/status';
 	import { label } from '#lib/labels';
 	import { formatWaktu } from '#lib/format';
+	import { tautanKualitas } from '#lib/format-kualitas';
 
 	let { datasetId, onberubah }: { datasetId: number; onberubah?: () => void } = $props();
 
@@ -232,7 +233,16 @@
 						class="border rounded px-2 py-1.5"
 						style="border-color:var(--border)"></textarea></label
 				>
-				{#if fGalat}<p class="text-red-700" role="alert">{fGalat}</p>{/if}
+				{#if fGalat}
+					<p class="text-red-700" role="alert">
+						{fGalat}
+						{#if aksi.l.ke === 'diperiksa'}
+							<a class="underline" href={tautanKualitas(datasetId, aksi.p.period_value)}
+								>Buka Kualitas Data</a
+							>
+						{/if}
+					</p>
+				{/if}
 			</div>
 			<div class="px-5 py-3 border-t flex justify-end gap-2" style="border-color:var(--border)">
 				<Button onclick={() => dialog?.close()}>Batal</Button>

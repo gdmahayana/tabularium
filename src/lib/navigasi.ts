@@ -30,7 +30,7 @@ export const MENU_UTAMA: KelompokMenu[] = [
 	{
 		judul: 'Pemeriksaan',
 		item: [
-			{ label: 'Kualitas Data', tahap: 'Tahap 3' },
+			{ label: 'Kualitas Data', href: '/kualitas' },
 			{ label: 'Persetujuan', href: '/persetujuan' }
 		]
 	},

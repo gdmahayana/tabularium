@@ -110,10 +110,20 @@ export interface HasilValidasi {
   run_id: number;
   issues: IsuValidasi[];
 }
+export interface NilaiBerbeda {
+  variable_id: number;
+  unit_id: number;
+  unit_name: string;
+  lama: string | null;
+  value_num: number | null;
+  value_text: string | null;
+}
 export interface HasilKomit {
   batch_id: number;
   inserted: number;
   skipped: number;
+  /** Nilai di berkas yang berbeda dari yang tersimpan; tidak ditimpa, ditawarkan sebagai perbaikan. */
+  berbeda: NilaiBerbeda[];
   /** Banyaknya pasangan indikator-periode yang dihitung otomatis setelah impor. */
   indikator_dihitung?: number;
 }
@@ -438,6 +448,131 @@ export interface LembarXlsx {
   rows: (string | number | null)[][];
 }
 
+// ---- Kualitas data (quality_service.rs) ----
+
+export type JenisAturan =
+  | 'coverage' | 'cross_check' | 'sum_equals' | 'ratio_bound'
+  | 'village_status' | 'completeness' | 'validity' | 'period_change';
+
+export interface Aturan {
+  id: number;
+  dataset_id: number;
+  kind: JenisAturan;
+  variable_id: number | null;
+  params: Record<string, unknown>;
+  severity: 'warning' | 'fail';
+  version: number;
+  active: boolean;
+  origin: 'standar' | 'pengguna';
+  judul: string;
+}
+
+export interface AturanInput {
+  id: number | null;
+  dataset_id: number;
+  kind: JenisAturan;
+  variable_id: number | null;
+  params: Record<string, unknown>;
+  severity: 'warning' | 'fail';
+  reason: string | null;
+}
+
+export interface Temuan {
+  key: string;
+  rule_id: number;
+  rule_version: number;
+  kind: JenisAturan;
+  judul_aturan: string;
+  severity: 'warning' | 'fail';
+  unit_id: number | null;
+  unit_name: string | null;
+  unit_level: string | null;
+  variable_ids: number[];
+  message: string;
+  note: string | null;
+}
+
+export interface HasilPeriksa {
+  periode: DatasetPeriod;
+  ada_data: boolean;
+  galat: number;
+  peringatan: number;
+  tanpa_catatan: number;
+  siap: boolean;
+  temuan: Temuan[];
+}
+
+// ---- Perbaikan data (correction_service.rs) ----
+
+export type StatusNilai = 'terisi' | 'kosong' | 'tidak_berlaku' | 'tidak_diketahui';
+
+export interface ItemPerbaikan {
+  variable_id: number;
+  unit_id: number;
+  value_status: StatusNilai;
+  value_num: number | null;
+  value_text: string | null;
+}
+
+export interface PerbaikanInput {
+  dataset_id: number;
+  period_value: string;
+  reason: string;
+  evidence_ref: string | null;
+  items: ItemPerbaikan[];
+  buka_revisi: boolean;
+}
+
+export interface HasilPerbaikan {
+  diubah: number;
+  status_sebelumnya: string;
+  version: number;
+}
+
+export interface Perbaikan {
+  id: number;
+  data_version: number;
+  from_status: string;
+  reason: string;
+  evidence_ref: string | null;
+  corrected_by: string;
+  corrected_at: string;
+  items: {
+    unit_name: string;
+    variable_name: string;
+    old_status: string | null;
+    old_value: string | null;
+    new_status: string;
+    new_value: string | null;
+  }[];
+}
+
+export interface SelTersimpan {
+  status: StatusNilai;
+  nilai: string | number | null;
+}
+
+export interface VariabelTabel {
+  id: number;
+  name: string;
+  data_type: string;
+  unit: string | null;
+}
+
+export interface BarisTabel {
+  unit_id: number;
+  unit_name: string;
+  unit_level: string;
+  induk: string | null;
+  /** Kunci = id variabel. Tidak ada kunci = belum ada nilai. */
+  nilai: Record<string, SelTersimpan>;
+}
+
+export interface TabelPerbaikan {
+  variabel: VariabelTabel[];
+  baris: BarisTabel[];
+}
+
 export const api = {
   dataset: {
     buat:   (input: BuatDatasetInput)              => invoke<Dataset>('cmd_buat_dataset', { input }),
@@ -492,6 +627,24 @@ export const api = {
     daftar:  (datasetId: number)          => invoke<DatasetPeriod[]>('cmd_daftar_periode_dataset', { datasetId }),
     riwayat: (datasetPeriodId: number)    => invoke<Transisi[]>('cmd_riwayat_status_periode', { datasetPeriodId }),
     pindah:  (input: PindahStatusInput)   => invoke<DatasetPeriod>('cmd_pindah_status_periode', { input }),
+  },
+  kualitas: {
+    periksa:       (datasetId: number, periodValue: string) =>
+      invoke<HasilPeriksa>('cmd_periksa_kualitas', { datasetId, periodValue }),
+    simpanCatatan: (datasetId: number, periodValue: string, keys: string[], note: string) =>
+      invoke<void>('cmd_simpan_catatan_temuan', { datasetId, periodValue, keys, note }),
+    aturan:        (datasetId: number)              => invoke<Aturan[]>('cmd_daftar_aturan', { datasetId }),
+    simpanAturan:  (input: AturanInput)             => invoke<number>('cmd_simpan_aturan', { input }),
+    aturAktif:     (id: number, active: boolean, reason: string) =>
+      invoke<void>('cmd_atur_aturan_aktif', { id, active, reason }),
+    hapusAturan:   (id: number, reason: string)     => invoke<void>('cmd_hapus_aturan', { id, reason }),
+  },
+  perbaikan: {
+    tabel:   (datasetId: number, periodValue: string) =>
+      invoke<TabelPerbaikan>('cmd_tabel_perbaikan', { datasetId, periodValue }),
+    simpan:  (input: PerbaikanInput)                => invoke<HasilPerbaikan>('cmd_simpan_perbaikan', { input }),
+    riwayat: (datasetId: number, periodValue: string) =>
+      invoke<Perbaikan[]>('cmd_riwayat_perbaikan', { datasetId, periodValue }),
   },
   beranda: {
     data:     (period?: string | null)            => invoke<DataBeranda>('cmd_data_beranda', { period: period ?? null }),

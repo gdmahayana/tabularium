@@ -484,7 +484,8 @@ pub fn daftar(conn: &Connection) -> Result<Vec<Indicator>, String> {
     ids.into_iter().map(|id| ambil(conn, id)).collect()
 }
 
-fn hitung_wilayah(
+/// Nilai indikator satu wilayah dihitung langsung dari observasi, tanpa menulis hasil.
+pub(crate) fn hitung_wilayah(
     conn: &Connection,
     ind: &Indicator,
     region: i64,

@@ -2,6 +2,7 @@
 //! Status pemeriksaan per dataset-periode (PRD KF-01 sampai KF-03).
 //! Spesifikasi: `docs/spec/status-dataset-periode.md`. Area berisiko: menulis audit.
 use crate::database::audit::{catat_audit, EntriAudit};
+use crate::database::quality_service;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
@@ -213,6 +214,43 @@ fn tanggal_sah(t: &str) -> bool {
 
 /// Pindahkan status sesuai aturan, catat riwayat dan audit. Mengembalikan status baru.
 pub fn pindah(conn: &mut Connection, input: &PindahStatusInput, oleh: &str) -> Result<DatasetPeriod, String> {
+    let tx = conn.transaction().map_err(err)?;
+    let baru = pindah_tx(&tx, input, oleh)?;
+    tx.commit().map_err(err)?;
+    Ok(baru)
+}
+
+/// Kembalikan periode ke draf karena datanya berubah. Tanpa efek bila sudah draf.
+/// Periode yang sudah diserahkan naik versi (sama dengan "buka revisi").
+pub fn kembalikan_ke_draf(
+    tx: &Transaction,
+    dataset_id: i64,
+    period: &str,
+    alasan: &str,
+    oleh: &str,
+) -> Result<(), String> {
+    match ambil(tx, dataset_id, period)? {
+        Some(dp) if dp.status != "draf" => pindah_tx(
+            tx,
+            &PindahStatusInput {
+                dataset_id,
+                period_value: period.to_string(),
+                to_status: "draf".into(),
+                reason: alasan.to_string(),
+                actor_name: None,
+                actor_position: None,
+                decided_at: None,
+                evidence_ref: None,
+            },
+            oleh,
+        )
+        .map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
+/// Seperti [pindah], di dalam transaksi pemanggil.
+pub fn pindah_tx(tx: &Transaction, input: &PindahStatusInput, oleh: &str) -> Result<DatasetPeriod, String> {
     let ke = input.to_status.trim();
     if !URUTAN_STATUS.contains(&ke) {
         return Err(format!("Status '{ke}' tidak dikenal."));
@@ -221,8 +259,7 @@ pub fn pindah(conn: &mut Connection, input: &PindahStatusInput, oleh: &str) -> R
     if alasan.is_empty() {
         return Err("Alasan atau catatan wajib diisi.".into());
     }
-    let tx = conn.transaction().map_err(err)?;
-    let dp = ambil(&tx, input.dataset_id, &input.period_value)?.ok_or_else(|| {
+    let dp = ambil(tx, input.dataset_id, &input.period_value)?.ok_or_else(|| {
         format!(
             "Periode {} belum punya data di dataset ini. Impor datanya dulu.",
             input.period_value
@@ -240,6 +277,8 @@ pub fn pindah(conn: &mut Connection, input: &PindahStatusInput, oleh: &str) -> R
         }
     }
     match ke {
+        // Gerbang validasi: tanpa galat, dan setiap peringatan sudah bercatatan (KF-10).
+        "diperiksa" => quality_service::gerbang(tx, &dp, oleh)?,
         "disetujui" => {
             if nama.is_none() || jabatan.is_none() || tanggal.is_none() {
                 return Err("Isi nama, jabatan, dan tanggal persetujuan Walidata Pendukung.".into());
@@ -291,7 +330,7 @@ pub fn pindah(conn: &mut Connection, input: &PindahStatusInput, oleh: &str) -> R
     )
     .map_err(err)?;
     catat_audit(
-        &tx,
+        tx,
         &EntriAudit {
             entity_type: "dataset_period",
             entity_id: dp.id,
@@ -305,10 +344,8 @@ pub fn pindah(conn: &mut Connection, input: &PindahStatusInput, oleh: &str) -> R
             changed_by: oleh,
         },
     )?;
-    let baru = ambil(&tx, input.dataset_id, &input.period_value)?
-        .ok_or_else(|| "Periode hilang setelah diubah.".to_string())?;
-    tx.commit().map_err(err)?;
-    Ok(baru)
+    ambil(tx, input.dataset_id, &input.period_value)?
+        .ok_or_else(|| "Periode hilang setelah diubah.".to_string())
 }
 
 #[cfg(test)]
@@ -332,6 +369,12 @@ mod tests {
     fn mulai(conn: &mut Connection, period: &str) {
         let tx = conn.transaction().unwrap();
         pastikan(&tx, 1, period, "uji").unwrap();
+        tx.execute(
+            "INSERT INTO observation (dataset_id, variable_id, unit_id, period_value, value_num)
+             VALUES (1, 1, 900, ?1, 5)",
+            [period],
+        )
+        .unwrap();
         tx.commit().unwrap();
     }
 
@@ -408,12 +451,6 @@ mod tests {
     fn diserahkan_mengunci_dan_buka_revisi_menaikkan_versi() {
         let mut c = db();
         mulai(&mut c, "2026");
-        c.execute(
-            "INSERT INTO observation (dataset_id, variable_id, unit_id, period_value, value_num)
-             VALUES (1, 1, 900, '2026', 5)",
-            [],
-        )
-        .unwrap();
         for ke in ["diperiksa", "disetujui", "diserahkan"] {
             pindah(&mut c, &masukan(ke), "uji").unwrap();
         }

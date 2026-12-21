@@ -18,3 +18,5 @@ pub mod wilayah_seed;
 pub mod indeks_desa;
 pub mod dataset_period_service;
 pub mod dashboard_service;
+pub mod quality_service;
+pub mod correction_service;
