@@ -399,10 +399,20 @@ export interface DataWidget {
   tren: { period: string; nilai: number | null }[][];
   status: string | null;
   boleh_publikasi: boolean;
+  dataset_ids: number[];
   sumber: string[];
   diimpor_pada: string | null;
   usang: boolean;
   belum_dihitung: boolean;
+  temuan: string[];
+}
+
+export interface KesiapanDataset {
+  dataset_id: number;
+  name: string;
+  status: string | null;
+  sumber: string | null;
+  diimpor_pada: string | null;
   temuan: string[];
 }
 
@@ -411,7 +421,7 @@ export interface DataBeranda {
   period: string | null;
   kabupaten: string | null;
   widgets: DataWidget[];
-  kesiapan: { dataset_id: number; name: string; status: string | null }[];
+  kesiapan: KesiapanDataset[];
 }
 
 export interface BerkasPublikasi {
