@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { api, type Dataset, type Variable, type BuatVariableInput, type EntriAuditLog } from '#lib/api';
   import Tabs from '#lib/ui/Tabs.svelte';
+  import StatusPeriode from '#lib/StatusPeriode.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import { label, adalahStatusNilaiKosong } from '#lib/labels';
   import { formatAngka, formatWaktu } from '#lib/format';
@@ -12,7 +13,9 @@
   let dataset   = $state<Dataset | null>(null);
   let variabel  = $state<Variable[]>([]);
   let audit     = $state<EntriAuditLog[]>([]);
-  let tab       = $state<'variabel' | 'data' | 'riwayat'>('variabel');
+  let tab       = $state<'variabel' | 'data' | 'status' | 'riwayat'>(
+    page.url.searchParams.get('tab') === 'status' ? 'status' : 'variabel'
+  );
   let obs_period = $state('');
   let obs = $state<{periods:string[];period:string;variabel:{id:number;name:string;code:string}[];baris:Record<string,unknown>[];total:number;ditampilkan:number}|null>(null);
   let obs_loading = $state(false);
@@ -126,7 +129,6 @@
         <span>Periode: <strong>{label('tipe_periode', dataset.period_type)}</strong></span>
         {#if dataset.grain_desc}<span>Grain: <strong>{dataset.grain_desc}</strong></span>{/if}
         {#if dataset.owner}<span>PJ: <strong>{dataset.owner}</strong></span>{/if}
-        <span>Status: <strong>{label('status_dataset', dataset.status)}</strong></span>
       </div>
     </div>
 
@@ -135,11 +137,17 @@
       tabs={[
         { nilai: 'variabel', label: 'Variabel' },
         { nilai: 'data', label: 'Data' },
+        { nilai: 'status', label: 'Status per periode' },
         { nilai: 'riwayat', label: 'Riwayat Perubahan' },
       ]}
       bind:aktif={tab}
       onganti={ganti_tab}
     />
+
+    <!-- Tab: Status per periode -->
+    {#if tab === 'status'}
+      <StatusPeriode datasetId={id} onberubah={async () => { audit = await api.audit.log('dataset', id, 50); }} />
+    {/if}
 
     <!-- Tab: Variabel -->
     {#if tab === 'variabel'}

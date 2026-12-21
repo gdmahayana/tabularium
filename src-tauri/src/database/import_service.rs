@@ -80,6 +80,9 @@ pub fn komit_impor(
         .map_err(|e| format!("Gagal memulai transaksi impor: {e}"))?;
     let batch_id = buat_batch(&tx, "impor",
         Some(&format!("Impor sesi {}", input.session_id)), oleh)?;
+    // Status per dataset-periode (KF-01): periode baru mulai sebagai draf. Periode yang sudah
+    // diserahkan terkunci dan penulisan di bawah ini ditolak trigger.
+    crate::database::dataset_period_service::pastikan(&tx, input.dataset_id, &input.period_value, oleh)?;
     let mut inserted = 0i64;
     let mut skipped = 0i64;
     let now = now_iso();

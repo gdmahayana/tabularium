@@ -110,7 +110,55 @@ def _similarity(a, b):
     inter = set_a & set_b
     return len(inter) / max(len(set_a), len(set_b))
 
-METHODS = {"inspect_file": _inspect_file, "read_table": _read_table, "generate_template": _generate_template, "match_units": _match_units}
+def _write_xlsx(params):
+    """Tulis tabel publikasi ke .xlsx. Setiap lembar: judul, catatan, header, baris.
+    Angka disimpan sebagai angka; sel kosong (None) dibiarkan kosong, bukan nol."""
+    out_path = params["out_path"]
+    sheets = params.get("sheets") or []
+    if not sheets:
+        raise ValueError("Tidak ada tabel untuk ditulis.")
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    bold = Font(bold=True)
+    head_fill = PatternFill("solid", fgColor="D9D9D9")
+    used = set()
+    for sh in sheets:
+        name = re.sub(r"[\\/*?:\[\]]", " ", str(sh.get("name") or "Tabel"))[:31].strip() or "Tabel"
+        base, k = name, 2
+        while name in used:
+            suffix = f" ({k})"
+            name = base[: 31 - len(suffix)] + suffix
+            k += 1
+        used.add(name)
+        ws = wb.create_sheet(name)
+        r = 1
+        if sh.get("title"):
+            ws.cell(row=r, column=1, value=str(sh["title"])).font = Font(bold=True, size=12)
+            r += 1
+        for note in sh.get("notes") or []:
+            ws.cell(row=r, column=1, value=str(note)).font = Font(italic=True, color="555555")
+            r += 1
+        if r > 1:
+            r += 1
+        columns = [str(c) for c in sh.get("columns") or []]
+        for c, label in enumerate(columns, 1):
+            cell = ws.cell(row=r, column=c, value=label)
+            cell.font = bold
+            cell.fill = head_fill
+            cell.alignment = Alignment(wrap_text=True, vertical="bottom")
+        for row in sh.get("rows") or []:
+            r += 1
+            for c, v in enumerate(row, 1):
+                if v is None:
+                    continue
+                ws.cell(row=r, column=c, value=v if isinstance(v, (int, float)) else str(v))
+        ws.column_dimensions["A"].width = 28
+        for i in range(2, len(columns) + 1):
+            ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 18
+    wb.save(out_path)
+    return {"out_path": out_path}
+
+METHODS = {"write_xlsx": _write_xlsx, "inspect_file": _inspect_file, "read_table": _read_table, "generate_template": _generate_template, "match_units": _match_units}
 
 def dispatch(method, params):
     if method not in METHODS:

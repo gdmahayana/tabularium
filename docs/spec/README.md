@@ -8,6 +8,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 - `paket-serah-data.md`: isi paket, reprodusibilitas, profil isian portal DPMD (KF-05, KF-15, KF-16)
 - `navigasi-dan-tampilan.md`: susunan menu per siklus SDD dan fondasi komponen
 - `indeks-desa.md`: dataset bawaan Indeks Desa, ambang status desa, Persentase Desa Mandiri
+- `dasbor-dan-publikasi.md`: Beranda berwidget, halaman Indikator, publikasi PDF/PNG/CSV/HTML/XLSX untuk website
 
 Rencana awal yang belum ditulis:
 

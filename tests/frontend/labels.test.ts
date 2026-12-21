@@ -39,6 +39,6 @@ test('waktu ISO dibaca, string rusak dikembalikan', () => {
 });
 
 test('status siklus baru punya label', () => {
-	assert.equal(label('status_dataset', 'disetujui'), 'Disetujui');
+	assert.equal(label('status_dataset', 'disetujui'), 'Disetujui Walidata Pendukung');
 	assert.equal(label('status_dataset', 'dikembalikan'), 'Dikembalikan');
 });

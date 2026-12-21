@@ -114,6 +114,8 @@ export interface HasilKomit {
   batch_id: number;
   inserted: number;
   skipped: number;
+  /** Banyaknya pasangan indikator-periode yang dihitung otomatis setelah impor. */
+  indikator_dihitung?: number;
 }
 
 // ---- Impor ----
@@ -317,6 +319,115 @@ export interface StatusTidakSesuai {
   keterangan: string;
 }
 
+// ---- Status per dataset-periode (dataset_period_service.rs) ----
+
+export interface DatasetPeriod {
+  id: number;
+  dataset_id: number;
+  period_value: string;
+  version: number;
+  status: string;
+  locked: boolean;
+  updated_at: string;
+}
+
+export interface Transisi {
+  id: number;
+  version: number;
+  from_status: string | null;
+  to_status: string;
+  reason: string;
+  actor_name: string;
+  actor_role: string;
+  actor_position: string | null;
+  decided_at: string;
+  evidence_ref: string | null;
+  recorded_at: string;
+}
+
+export interface PindahStatusInput {
+  dataset_id: number;
+  period_value: string;
+  to_status: string;
+  reason: string;
+  actor_name?: string | null;
+  actor_position?: string | null;
+  decided_at?: string | null;
+  evidence_ref?: string | null;
+}
+
+// ---- Dasbor Beranda (dashboard_service.rs) ----
+
+export type JenisWidget = 'kartu' | 'batang' | 'tren' | 'tabel';
+export type UkuranWidget = 'kecil' | 'sedang' | 'lebar';
+
+export interface WidgetInput {
+  kind: JenisWidget;
+  title: string | null;
+  indicator_ids: number[];
+  size: UkuranWidget;
+}
+
+export interface Widget extends WidgetInput {
+  id: number;
+  sort_order: number;
+}
+
+export interface IndikatorWidget {
+  id: number;
+  code: string;
+  name: string;
+  unit: string | null;
+  measure: string | null;
+  rpjmd: boolean;
+  is_public: boolean;
+}
+
+export interface BarisWilayah {
+  region_id: number;
+  name: string;
+  nilai: (number | null)[];
+}
+
+export interface DataWidget {
+  widget: Widget;
+  indikator: IndikatorWidget[];
+  kabupaten: BarisWilayah | null;
+  periode_sebelumnya: string | null;
+  sebelumnya: BarisWilayah | null;
+  kecamatan: BarisWilayah[];
+  tren: { period: string; nilai: number | null }[][];
+  status: string | null;
+  boleh_publikasi: boolean;
+  sumber: string[];
+  diimpor_pada: string | null;
+  usang: boolean;
+  belum_dihitung: boolean;
+  temuan: string[];
+}
+
+export interface DataBeranda {
+  periode: string[];
+  period: string | null;
+  kabupaten: string | null;
+  widgets: DataWidget[];
+  kesiapan: { dataset_id: number; name: string; status: string | null }[];
+}
+
+export interface BerkasPublikasi {
+  nama: string;
+  teks?: string;
+  bytes?: number[];
+}
+
+export interface LembarXlsx {
+  name: string;
+  title?: string;
+  notes?: string[];
+  columns: string[];
+  rows: (string | number | null)[][];
+}
+
 export const api = {
   dataset: {
     buat:   (input: BuatDatasetInput)              => invoke<Dataset>('cmd_buat_dataset', { input }),
@@ -363,6 +474,26 @@ export const api = {
     jumlahUsang:   ()                                => invoke<number>('cmd_jumlah_usang'),
     metadata:      (indicatorId: number)             => invoke<IndicatorMetadata | null>('cmd_ambil_metadata_indicator', { indicatorId }),
     hitungUlang:   ()                                => invoke<number>('cmd_hitung_ulang_usang'),
+    hitungSemua:   ()                                => invoke<number>('cmd_hitung_semua_indikator'),
+    simpanMetadata:(indicatorId: number, metadata: IndicatorMetadata) =>
+      invoke<void>('cmd_simpan_metadata_indicator', { indicatorId, metadata }),
+  },
+  periode: {
+    daftar:  (datasetId: number)          => invoke<DatasetPeriod[]>('cmd_daftar_periode_dataset', { datasetId }),
+    riwayat: (datasetPeriodId: number)    => invoke<Transisi[]>('cmd_riwayat_status_periode', { datasetPeriodId }),
+    pindah:  (input: PindahStatusInput)   => invoke<DatasetPeriod>('cmd_pindah_status_periode', { input }),
+  },
+  beranda: {
+    data:     (period?: string | null)            => invoke<DataBeranda>('cmd_data_beranda', { period: period ?? null }),
+    tambah:   (input: WidgetInput)                => invoke<number>('cmd_tambah_widget', { input }),
+    ubah:     (id: number, input: WidgetInput)    => invoke<void>('cmd_ubah_widget', { id, input }),
+    hapus:    (id: number)                        => invoke<void>('cmd_hapus_widget', { id }),
+    urutkan:  (ids: number[])                     => invoke<void>('cmd_urutkan_widget', { ids }),
+  },
+  publikasi: {
+    tulis: (folder: string, namaFolder: string, period: string, widgetIds: number[],
+            berkas: BerkasPublikasi[], xlsx: { nama: string; lembar: LembarXlsx[] } | null) =>
+      invoke<string>('cmd_tulis_publikasi', { folder, namaFolder, period, widgetIds, berkas, xlsx }),
   },
   labelItem: {
     semua:             ()                            => invoke<LabelItem[]>('cmd_daftar_semua_label'),

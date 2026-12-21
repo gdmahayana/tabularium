@@ -1,19 +1,19 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Indikator: kelola definisi dan MS-Ind. Hasil dihitung otomatis dan tampil di Beranda. -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
-           type Dataset, type HasilIndikator } from '#lib/api';
-  import Tabs from '#lib/ui/Tabs.svelte';
-  import { label } from '#lib/labels';
+           type Dataset } from '#lib/api';
+  import Button from '#lib/ui/Button.svelte';
+  import { formatNilai } from '#lib/format-dasbor';
 
-  let tab = $state<'indikator' | 'hasil'>('indikator');
-
-  // ── State Indikator ─────────────────────────────────────────
   let indicators = $state<Indicator[]>([]);
   let datasets   = $state<Dataset[]>([]);
   let variables  = $state<Record<number, Variable[]>>({});
   let loading    = $state(true);
   let error      = $state('');
-  let usang      = $state(0);
+  let cari       = $state('');
+  let pilih      = $state<number | null>(null);
 
   let tampil_form  = $state(false);
   let edit_id      = $state<number | null>(null);
@@ -25,23 +25,129 @@
     unit: '', formula: '', aggregation_rule: 'sum', variables: [],
   });
 
-  // ── State Hasil ─────────────────────────────────────────────
-  let pilih_ind    = $state<number | null>(null);
-  let pilih_period = $state('2024');
-  let hasil        = $state<HasilIndikator[]>([]);
-  let hasil_loading = $state(false);
-  let hitung_pesan = $state('');
+  // Detail yang sedang diubah (nama/definisi/interpretasi/satuan + MS-Ind).
+  const MS_KOSONG: IndicatorMetadata = {
+    concept: null, method_text: null, measure: null, presentation_classification: null,
+    is_composite: false, builder_indicators: null, producing_activity: null,
+    estimation_level: null, is_public: true, legal_basis: null,
+  };
+  let detail = $state({ name: '', definition: '', interpretation: '', unit: '' });
+  let ms = $state<IndicatorMetadata>({ ...MS_KOSONG });
+  let hasil_terakhir = $state<{ period: string; nilai: number | null; wilayah: string } | null>(null);
+  let simpan_pesan = $state('');
+  let simpan_galat = $state('');
+  let menyimpan = $state(false);
+
+  const UKURAN: Record<string, string> = {
+    jumlah: 'Jumlah', persentase: 'Persentase', rasio: 'Rasio', indeks: 'Indeks',
+    rata_rata: 'Rata-rata', selisih: 'Selisih'
+  };
+  const CARA: Record<string, string> = {
+    sum: 'jumlah nilai', count: 'banyaknya wilayah yang berisi', count_text: 'banyaknya wilayah dengan isian',
+  };
 
   async function muat() {
     loading = true; error = '';
     try {
-      [indicators, datasets] = await Promise.all([
-        api.indicator.daftar(), api.dataset.daftar()
-      ]);
-      usang = await api.indicator.jumlahUsang();
+      [indicators, datasets] = await Promise.all([api.indicator.daftar(), api.dataset.daftar()]);
       for (const d of datasets) variables[d.id] = await api.variable.daftar(d.id);
+      if (pilih === null || !indicators.some(i => i.id === pilih)) {
+        const awal = indicators.find(i => i.code === 'indeks_desa_persen_mandiri') ?? indicators[0];
+        if (awal) await pilihIndikator(awal.id);
+      }
     } catch (e) { error = String(e); }
     finally { loading = false; }
+  }
+
+  function varInfo(id: number): { v: Variable | undefined; ds: Dataset | undefined } {
+    for (const d of datasets) {
+      const v = variables[d.id]?.find(x => x.id === id);
+      if (v) return { v, ds: d };
+    }
+    return { v: undefined, ds: undefined };
+  }
+
+  const kelompok = $derived.by(() => {
+    const q = cari.trim().toLowerCase();
+    const g = new Map<string, Indicator[]>();
+    for (const i of indicators) {
+      if (q && !i.name.toLowerCase().includes(q)) continue;
+      const nama = varInfo(i.variables[0]?.variable_id ?? -1).ds?.name ?? 'Tanpa dataset';
+      g.set(nama, [...(g.get(nama) ?? []), i]);
+    }
+    return [...g.entries()].map(([nama, daftar]) => ({
+      nama,
+      daftar: daftar.sort((a, b) => urutan(a) - urutan(b) || a.name.localeCompare(b.name, 'id')),
+    }));
+  });
+
+  /** Urutan tampil: persentase, jumlah, rata-rata, lainnya. */
+  function urutan(i: Indicator): number {
+    if (i.name.startsWith('Persentase')) return 0;
+    if (i.name.startsWith('Jumlah')) return 1;
+    if (i.name.startsWith('Rata-rata')) return 2;
+    return 3;
+  }
+
+  const sel = $derived(indicators.find(i => i.id === pilih) ?? null);
+  const datasetSel = $derived(sel ? varInfo(sel.variables[0]?.variable_id ?? -1).ds : undefined);
+
+  async function pilihIndikator(id: number) {
+    pilih = id;
+    simpan_pesan = ''; simpan_galat = ''; hasil_terakhir = null;
+    const ind = indicators.find(i => i.id === id);
+    if (!ind) return;
+    detail = { name: ind.name, definition: ind.definition ?? '', interpretation: ind.interpretation ?? '', unit: ind.unit ?? '' };
+    ms = { ...MS_KOSONG, ...((await api.indicator.metadata(id)) ?? {}) };
+    const ds = varInfo(ind.variables[0]?.variable_id ?? -1).ds;
+    if (ds) {
+      const periode = await api.periode.daftar(ds.id);
+      const p = periode[0]?.period_value;
+      if (p) {
+        const hasil = await api.indicator.hasil(id, p);
+        const kab = hasil.find(h => h.region_level === 'kabupaten');
+        hasil_terakhir = { period: p, nilai: kab?.value_num ?? null, wilayah: kab?.region_name ?? '' };
+      }
+    }
+  }
+
+  function uraianVariabel(ind: Indicator): string[] {
+    return ind.variables.map(v => {
+      const { v: va } = varInfo(v.variable_id);
+      const nama = va ? `“${va.name}”` : `variabel #${v.variable_id}`;
+      const cara = v.aggregate === 'count_text'
+        ? `${CARA.count_text} ${nama} = “${v.filter_text ?? ''}”`
+        : `${CARA[v.aggregate ?? 'sum'] ?? v.aggregate} ${nama}`;
+      const geser = v.period_offset ?? 0;
+      const kapan = geser === -1 ? ' pada tahun sebelumnya' : geser < -1 ? ` ${-geser} tahun sebelumnya` : '';
+      return `${v.alias} = ${cara}${kapan}`;
+    });
+  }
+
+  async function simpanDetail(e: SubmitEvent) {
+    e.preventDefault();
+    if (!sel) return;
+    menyimpan = true; simpan_pesan = ''; simpan_galat = '';
+    try {
+      await api.indicator.ubah(sel.id, {
+        code: sel.code, name: detail.name.trim(), definition: detail.definition || undefined,
+        interpretation: detail.interpretation || undefined, unit: detail.unit || undefined,
+        formula: sel.formula, aggregation_rule: sel.aggregation_rule, variables: sel.variables,
+      });
+      const kosongJadiNull = (t: string | null) => (t && t.trim() ? t.trim() : null);
+      await api.indicator.simpanMetadata(sel.id, {
+        ...ms,
+        concept: kosongJadiNull(ms.concept), method_text: kosongJadiNull(ms.method_text),
+        measure: ms.measure || null,
+        presentation_classification: kosongJadiNull(ms.presentation_classification),
+        builder_indicators: kosongJadiNull(ms.builder_indicators),
+        producing_activity: kosongJadiNull(ms.producing_activity),
+        estimation_level: kosongJadiNull(ms.estimation_level), legal_basis: kosongJadiNull(ms.legal_basis),
+      });
+      indicators = await api.indicator.daftar();
+      simpan_pesan = 'Perubahan tersimpan.';
+    } catch (err) { simpan_galat = String(err); }
+    finally { menyimpan = false; }
   }
 
   function buka_form(ind?: Indicator) {
@@ -74,23 +180,6 @@
     ];
   }
 
-  // ── MS-Ind ──────────────────────────────────────────────────
-  let ms_ind_buka = $state<number | null>(null);
-  let ms_ind = $state<IndicatorMetadata | null>(null);
-
-  async function lihat_ms_ind(ind: Indicator) {
-    if (ms_ind_buka === ind.id) { ms_ind_buka = null; return; }
-    ms_ind = null;
-    ms_ind_buka = ind.id;
-    try { ms_ind = await api.indicator.metadata(ind.id); }
-    catch (e) { error = String(e); }
-  }
-
-  const UKURAN: Record<string, string> = {
-    jumlah: 'Jumlah', persentase: 'Persentase', rasio: 'Rasio', indeks: 'Indeks',
-    rata_rata: 'Rata-rata', selisih: 'Selisih'
-  };
-
   function hapus_var(i: number) {
     form.variables = form.variables.filter((_, idx) => idx !== i);
   }
@@ -113,252 +202,142 @@
     try {
       if (edit_id) await api.indicator.ubah(edit_id, input);
       else await api.indicator.buat(input);
-      tampil_form = false; await muat();
+      tampil_form = false; await muat(); if (pilih) await pilihIndikator(pilih);
     } catch (e) { form_error = String(e); }
     finally { form_loading = false; }
   }
 
-  async function hitung(ind: Indicator) {
-    hasil_loading = true; hitung_pesan = '';
-    try {
-      const n = await api.indicator.hitung(ind.id, pilih_period);
-      hitung_pesan = `✓ ${ind.name} — ${n} wilayah dihitung untuk periode ${pilih_period}.`;
-      usang = await api.indicator.jumlahUsang();
-      // Langsung tampilkan hasil
-      pilih_ind = ind.id; tab = 'hasil';
-      hasil = await api.indicator.hasil(ind.id, pilih_period);
-    } catch (e) { hitung_pesan = String(e); }
-    finally { hasil_loading = false; }
-  }
-
-  async function lihat_hasil(ind: Indicator) {
-    pilih_ind = ind.id; pilih_period = pilih_period;
-    hasil_loading = true; tab = 'hasil';
-    try { hasil = await api.indicator.hasil(ind.id, pilih_period); }
-    catch (e) { error = String(e); }
-    finally { hasil_loading = false; }
-  }
-
-  async function hitung_ulang() {
-    hasil_loading = true;
-    try {
-      const n = await api.indicator.hitungUlang();
-      hitung_pesan = `✓ ${n} pasangan dihitung ulang.`;
-      usang = await api.indicator.jumlahUsang();
-    } catch (e) { hitung_pesan = String(e); }
-    finally { hasil_loading = false; }
-  }
-
-  const nama_ind = $derived(() =>
-    indicators.find(i => i.id === pilih_ind)?.name ?? ''
-  );
-
   onMount(muat);
 </script>
 
-<div class="p-6">
-  <div class="flex items-start justify-between mb-5">
+<div class="p-6 max-w-[1280px]">
+  <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
     <div>
       <h1 class="text-xl font-semibold">Indikator</h1>
-      <p class="text-sm mt-0.5" style="color:var(--muted)">
-        Kelola indikator dan lihat hasil perhitungan per wilayah.
+      <p class="text-sm mt-1" style="color:var(--muted)">
+        Kelola definisi dan MS-Ind. Hasilnya dihitung otomatis setiap impor dan tampil di Beranda.
       </p>
     </div>
-    {#if usang > 0}
-      <div class="text-sm text-amber-600 flex items-center gap-2">
-        ⚠ {usang} hasil usang
-        <button onclick={hitung_ulang} class="underline text-xs">Hitung ulang</button>
-      </div>
-    {/if}
+    <Button varian="utama" onclick={() => buka_form()}>+ Indikator baru</Button>
   </div>
 
-  {#if hitung_pesan}
-    <div class="mb-4 p-3 rounded-lg text-sm bg-blue-50 text-blue-700">{hitung_pesan}</div>
-  {/if}
-  <Tabs
-    tabs={[{ nilai: 'indikator', label: 'Daftar Indikator' }, { nilai: 'hasil', label: 'Hasil Perhitungan' }]}
-    bind:aktif={tab}
-  />
-
-  <!-- Tab: Daftar Indikator -->
-  {#if tab === 'indikator'}
-    <div class="flex justify-between items-center mb-4">
-      <div class="flex items-center gap-3">
-        <span class="text-sm" style="color:var(--muted)">Periode hitung:</span>
-        <input bind:value={pilih_period} type="text"
-          class="border rounded px-2 py-1 text-sm w-20" style="border-color:var(--border)" />
-      </div>
-      <button onclick={() => buka_form()}
-        class="px-3 py-1.5 text-sm rounded-md text-white" style="background:var(--primary)">
-        + Indikator Baru
-      </button>
+  {#if error}
+    <p class="text-sm text-red-700 mb-3" role="alert">{error}</p>
+  {:else if loading && indicators.length === 0}
+    <p class="text-sm" style="color:var(--muted)">Memuat…</p>
+  {:else if indicators.length === 0}
+    <div class="rounded-lg border p-10 text-center" style="border-color:var(--border)">
+      <p class="font-medium mb-1">Belum ada indikator</p>
+      <p class="text-sm" style="color:var(--muted)">Buat indikator untuk menghitung nilai dari variabel dataset.</p>
     </div>
-
-    {#if error}
-      <p class="text-sm text-red-600 mb-3">{error}</p>
-    {:else if loading}
-      <p class="text-sm" style="color:var(--muted)">Memuat...</p>
-    {:else if indicators.length === 0}
-      <div class="rounded-lg border p-10 text-center" style="border-color:var(--border)">
-        <p class="font-medium mb-1">Belum ada indikator</p>
-        <p class="text-sm mb-4" style="color:var(--muted)">
-          Buat indikator untuk menghitung nilai dari variabel dataset.
-        </p>
-        <button onclick={() => buka_form()}
-          class="px-4 py-2 text-sm rounded-md text-white" style="background:var(--primary)">
-          + Indikator Pertama
-        </button>
-      </div>
-    {:else}
-      <div class="border rounded-lg overflow-hidden" style="border-color:var(--border)">
-        <table class="w-full text-sm">
-          <thead style="background:var(--surface)">
-            <tr>
-              <th class="text-left px-4 py-2.5 font-medium">Nama</th>
-              <th class="text-left px-4 py-2.5 font-medium">Formula</th>
-              <th class="text-left px-4 py-2.5 font-medium">Satuan</th>
-              <th class="text-left px-4 py-2.5 font-medium">Versi</th>
-              <th class="px-4 py-2.5"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each indicators as ind}
-              <tr class="border-t hover:bg-gray-50" style="border-color:var(--border)">
-                <td class="px-4 py-2.5">
-                  <div class="font-medium">{ind.name}</div>
-                  <div class="text-xs font-mono" style="color:var(--muted)">{ind.code}</div>
-                </td>
-                <td class="px-4 py-2.5 font-mono text-xs" style="color:var(--muted)">{ind.formula}</td>
-                <td class="px-4 py-2.5 text-xs" style="color:var(--muted)">{ind.unit ?? '—'}</td>
-                <td class="px-4 py-2.5 text-xs" style="color:var(--muted)">v{ind.method_version}</td>
-                <td class="px-4 py-2.5">
-                  <div class="flex gap-2 justify-end items-center">
-                    <button onclick={() => lihat_ms_ind(ind)}
-                      class="text-xs text-gray-600 hover:underline">MS-Ind</button>
-                    <button onclick={() => lihat_hasil(ind)}
-                      class="text-xs text-blue-600 hover:underline">Lihat hasil</button>
-                    <button onclick={() => hitung(ind)} disabled={hasil_loading}
-                      class="text-xs px-2 py-0.5 rounded border text-green-700"
-                      style="border-color:#86efac">
-                      {hasil_loading ? '...' : '▶ Hitung'}
-                    </button>
-                    <button onclick={() => buka_form(ind)}
-                      class="text-xs text-gray-500 hover:underline">Ubah</button>
-                  </div>
-                </td>
-              </tr>
-              {#if ms_ind_buka === ind.id}
-                <tr class="border-t" style="border-color:var(--border)">
-                  <td colspan="5" class="px-4 py-3 text-xs" style="background:var(--surface)">
-                    {#if !ms_ind}
-                      <p style="color:var(--muted)">MS-Ind belum diisi untuk indikator ini.</p>
-                    {:else}
-                      <dl class="grid grid-cols-[12rem_1fr] gap-x-4 gap-y-1.5">
-                        <dt class="font-medium">Konsep</dt><dd>{ms_ind.concept ?? '—'}</dd>
-                        <dt class="font-medium">Definisi</dt><dd>{ind.definition ?? '—'}</dd>
-                        <dt class="font-medium">Interpretasi</dt><dd>{ind.interpretation ?? '—'}</dd>
-                        <dt class="font-medium">Metode/rumus penghitungan</dt><dd>{ms_ind.method_text ?? '—'}</dd>
-                        <dt class="font-medium">Ukuran</dt><dd>{ms_ind.measure ? (UKURAN[ms_ind.measure] ?? ms_ind.measure) : '—'}</dd>
-                        <dt class="font-medium">Satuan</dt><dd>{ind.unit ?? '—'}</dd>
-                        <dt class="font-medium">Klasifikasi penyajian</dt><dd>{ms_ind.presentation_classification ?? '—'}</dd>
-                        <dt class="font-medium">Indikator komposit</dt><dd>{ms_ind.is_composite ? 'Ya' : 'Tidak'}</dd>
-                        {#if ms_ind.is_composite}
-                          <dt class="font-medium">Indikator pembangun</dt><dd>{ms_ind.builder_indicators ?? '—'}</dd>
-                        {/if}
-                        <dt class="font-medium">Variabel pembangun</dt>
-                        <dd>{[...new Set(ind.variables.map(v => Object.values(variables).flat().find(x => x.id === v.variable_id)?.name ?? `#${v.variable_id}`))].join(', ')}</dd>
-                        <dt class="font-medium">Kegiatan penghasil</dt><dd>{ms_ind.producing_activity ?? '—'}</dd>
-                        <dt class="font-medium">Level estimasi</dt><dd>{ms_ind.estimation_level ?? '—'}</dd>
-                        <dt class="font-medium">Dapat diakses umum</dt><dd>{ms_ind.is_public ? 'Ya' : 'Tidak'}</dd>
-                        <dt class="font-medium">Dasar hukum</dt><dd>{ms_ind.legal_basis ?? '—'}</dd>
-                      </dl>
-                    {/if}
-                  </td>
-                </tr>
-              {/if}
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {/if}
-
-  <!-- Tab: Hasil -->
   {:else}
-    <div class="flex gap-3 items-end mb-4">
-      <label class="block">
-        <span class="text-xs font-medium text-gray-600">Indikator</span>
-        <select bind:value={pilih_ind}
-          class="mt-1 block border rounded px-2 py-1.5 text-sm" style="border-color:var(--border)">
-          <option value={null}>— pilih —</option>
-          {#each indicators as ind}
-            <option value={ind.id}>{ind.name}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="block">
-        <span class="text-xs font-medium text-gray-600">Periode</span>
-        <input bind:value={pilih_period} type="text"
-          class="mt-1 block border rounded px-2 py-1.5 text-sm w-20"
-          style="border-color:var(--border)" />
-      </label>
-      <button
-        onclick={async () => {
-          if (!pilih_ind) return;
-          hasil_loading = true;
-          try { hasil = await api.indicator.hasil(pilih_ind, pilih_period); }
-          catch (e) { error = String(e); }
-          finally { hasil_loading = false; }
-        }}
-        class="px-3 py-1.5 text-sm rounded-md text-white mb-0.5"
-        style="background:var(--primary)">
-        Tampilkan
-      </button>
-    </div>
-
-    {#if hasil_loading}
-      <p class="text-sm" style="color:var(--muted)">Memuat hasil...</p>
-    {:else if hasil.length === 0}
-      <div class="rounded-lg border p-8 text-center" style="border-color:var(--border)">
-        <p class="text-sm" style="color:var(--muted)">
-          {pilih_ind ? 'Belum ada hasil. Klik ▶ Hitung di tab Daftar Indikator.' : 'Pilih indikator untuk melihat hasil.'}
-        </p>
-      </div>
-    {:else}
-      <div class="mb-2 text-sm font-medium">{nama_ind()} — Periode {pilih_period}</div>
-      <div class="border rounded-lg overflow-hidden" style="border-color:var(--border)">
-        <table class="w-full text-sm">
-          <thead style="background:var(--surface)">
-            <tr>
-              <th class="text-left px-4 py-2.5 font-medium">Wilayah</th>
-              <th class="text-left px-4 py-2.5 font-medium">Tingkat</th>
-              <th class="text-right px-4 py-2.5 font-medium">Nilai</th>
-              <th class="text-left px-4 py-2.5 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each hasil as h}
-              <tr class="border-t {h.is_stale ? 'bg-amber-50' : ''}"
-                style="border-color:var(--border)">
-                <td class="px-4 py-2.5 font-medium">{h.region_name}</td>
-                <td class="px-4 py-2.5 text-xs" style="color:var(--muted)">{h.region_level}</td>
-                <td class="px-4 py-2.5 text-right font-mono">
-                  {h.value_num !== null ? h.value_num.toFixed(2) : '—'}
-                </td>
-                <td class="px-4 py-2.5">
-                  {#if h.is_stale}
-                    <span class="text-xs text-amber-600">⚠ usang</span>
-                  {:else if h.value_status === 'terisi'}
-                    <span class="text-xs text-green-600">✓</span>
-                  {:else}
-                    <span class="text-xs" style="color:var(--muted)">{label('status_nilai', h.value_status)}</span>
-                  {/if}
-                </td>
-              </tr>
+    <div class="flex flex-wrap gap-5 items-start">
+      <section aria-label="Daftar indikator" class="w-full md:w-[340px] shrink-0 rounded-lg border bg-white p-3" style="border-color:var(--border)">
+        <label class="block">
+          <span class="sr-only">Cari indikator</span>
+          <input type="search" bind:value={cari} placeholder="Cari indikator"
+            class="w-full border rounded-md px-3 py-2 text-sm" style="border-color:var(--border)" />
+        </label>
+        {#each kelompok as g (g.nama)}
+          <div class="flex justify-between items-center mt-4 mb-1 px-1">
+            <h2 class="text-sm font-semibold">{g.nama}</h2>
+            <span class="text-xs" style="color:var(--muted)">{g.daftar.length} indikator</span>
+          </div>
+          <ul>
+            {#each g.daftar as i (i.id)}
+              <li>
+                <button type="button" onclick={() => pilihIndikator(i.id)} aria-current={i.id === pilih ? 'true' : undefined}
+                  class="w-full text-left rounded-md px-2 py-1.5 text-sm {i.id === pilih ? 'bg-blue-50 text-blue-700 font-medium' : 'hover:bg-gray-50 text-gray-700'}">
+                  {i.name}
+                </button>
+              </li>
             {/each}
-          </tbody>
-        </table>
-      </div>
-    {/if}
+          </ul>
+        {/each}
+      </section>
+
+      {#if sel}
+        <form onsubmit={simpanDetail} aria-label="Detail indikator" class="flex-1 min-w-[320px] rounded-lg border bg-white p-5 flex flex-col gap-5" style="border-color:var(--border)">
+          <div class="flex flex-wrap justify-between gap-4 items-start">
+            <div class="min-w-0">
+              <div class="text-xs" style="color:var(--muted)">{datasetSel?.name ?? 'Tanpa dataset'} · versi metode {sel.method_version}</div>
+              <h2 class="text-lg font-semibold mt-0.5">{sel.name}</h2>
+              <div class="flex flex-wrap gap-1.5 mt-2 text-xs">
+                <span class="px-2 py-0.5 rounded-full bg-gray-100">Dihitung otomatis setiap impor</span>
+                {#if sel.unit}<span class="px-2 py-0.5 rounded-full bg-gray-100">Satuan: {sel.unit}</span>{/if}
+                {#if ms.legal_basis?.toLowerCase().includes('rpjmd')}
+                  <span class="px-2 py-0.5 rounded-full border" style="border-color:#c7d2fe;color:#3730a3">Indikator RPJMD</span>
+                {/if}
+              </div>
+            </div>
+            <div class="rounded-md border px-4 py-2 min-w-[200px]" style="border-color:var(--border);background:var(--bg)">
+              {#if hasil_terakhir}
+                <div class="text-xs" style="color:var(--muted)">Hasil terakhir, {hasil_terakhir.wilayah || 'kabupaten'} {hasil_terakhir.period}</div>
+                <div class="text-xl font-bold tabular-nums">{formatNilai(hasil_terakhir.nilai, { measure: ms.measure, unit: sel.unit })}</div>
+              {:else}
+                <div class="text-xs" style="color:var(--muted)">Belum ada hasil</div>
+              {/if}
+              <a href="/" class="text-xs text-blue-700 hover:underline">Lihat di Beranda</a>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-sm font-semibold mb-2">Cara hitung</h3>
+            <div class="rounded-md px-4 py-3 text-sm" style="background:#eff6ff;border:1px solid #bfdbfe">
+              {ms.method_text ?? sel.formula}
+            </div>
+            <ul class="text-xs mt-2 flex flex-col gap-0.5" style="color:var(--muted)">
+              <li>Rumus: <code>{sel.formula}</code></li>
+              {#each uraianVariabel(sel) as u (u)}<li>{u}</li>{/each}
+              <li>Nilai kosong tidak dihitung sebagai nol.</li>
+            </ul>
+            <button type="button" class="text-xs text-blue-700 hover:underline mt-1" onclick={() => buka_form(sel)}>Ubah cara hitung</button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <h3 class="md:col-span-2 text-sm font-semibold -mb-2">Definisi dan metadata (MS-Ind)</h3>
+            <label class="md:col-span-2 flex flex-col gap-1"><span class="text-xs font-medium">Nama indikator</span>
+              <input bind:value={detail.name} required class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>
+            <label class="md:col-span-2 flex flex-col gap-1"><span class="text-xs font-medium">Konsep</span>
+              <textarea rows="3" bind:value={ms.concept} class="border rounded px-2 py-1.5" style="border-color:var(--border)"></textarea></label>
+            <label class="md:col-span-2 flex flex-col gap-1"><span class="text-xs font-medium">Definisi</span>
+              <textarea rows="2" bind:value={detail.definition} class="border rounded px-2 py-1.5" style="border-color:var(--border)"></textarea></label>
+            <label class="md:col-span-2 flex flex-col gap-1"><span class="text-xs font-medium">Interpretasi</span>
+              <textarea rows="2" bind:value={detail.interpretation} class="border rounded px-2 py-1.5" style="border-color:var(--border)"></textarea></label>
+            <label class="md:col-span-2 flex flex-col gap-1"><span class="text-xs font-medium">Metode penghitungan (kalimat)</span>
+              <textarea rows="2" bind:value={ms.method_text} class="border rounded px-2 py-1.5" style="border-color:var(--border)"></textarea></label>
+            <label class="flex flex-col gap-1"><span class="text-xs font-medium">Ukuran</span>
+              <select bind:value={ms.measure} class="border rounded px-2 py-1.5" style="border-color:var(--border)">
+                <option value={null}>— pilih —</option>
+                {#each Object.entries(UKURAN) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+              </select></label>
+            <label class="flex flex-col gap-1"><span class="text-xs font-medium">Satuan</span>
+              <input bind:value={detail.unit} class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>
+            <label class="flex flex-col gap-1"><span class="text-xs font-medium">Klasifikasi penyajian</span>
+              <input bind:value={ms.presentation_classification} placeholder="mis. Kabupaten, kecamatan; tahunan" class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>
+            <label class="flex flex-col gap-1"><span class="text-xs font-medium">Level estimasi</span>
+              <input bind:value={ms.estimation_level} class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>
+            <label class="md:col-span-2 flex flex-col gap-1"><span class="text-xs font-medium">Kegiatan penghasil</span>
+              <input bind:value={ms.producing_activity} class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>
+            <label class="md:col-span-2 flex flex-col gap-1"><span class="text-xs font-medium">Dasar hukum (tulis “RPJMD” bila indikator RPJMD)</span>
+              <input bind:value={ms.legal_basis} class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>
+            <label class="flex items-center gap-2"><input type="checkbox" bind:checked={ms.is_composite} /> Indikator komposit</label>
+            {#if ms.is_composite}
+              <label class="flex flex-col gap-1"><span class="text-xs font-medium">Indikator pembangun</span>
+                <input bind:value={ms.builder_indicators} class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>
+            {/if}
+            <label class="flex items-center gap-2 md:col-span-2"><input type="checkbox" bind:checked={ms.is_public} /> Boleh dipublikasikan (dapat diakses umum)</label>
+          </div>
+
+          <div class="flex items-center justify-end gap-3 border-t pt-4" style="border-color:var(--border)">
+            {#if simpan_pesan}<span class="text-sm" style="color:var(--success)" role="status">{simpan_pesan}</span>{/if}
+            {#if simpan_galat}<span class="text-sm text-red-700" role="alert">{simpan_galat}</span>{/if}
+            <Button onclick={() => pilih && pilihIndikator(pilih)}>Batalkan</Button>
+            <Button varian="utama" type="submit" disabled={menyimpan}>{menyimpan ? 'Menyimpan…' : 'Simpan perubahan'}</Button>
+          </div>
+        </form>
+      {/if}
+    </div>
   {/if}
 </div>
 

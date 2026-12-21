@@ -31,6 +31,8 @@ use crate::database::{
     sdi_service::{self, SelLembar, TandaiSelInput, SubmissionInput, Submission, RingkasanLembar},
     export_service,
     indeks_desa::{self, RingkasanStatus, StatusDesa, StatusTidakSesuai},
+    dataset_period_service::{self, DatasetPeriod, PindahStatusInput, Transisi},
+    dashboard_service::{self, DataBeranda, Widget, WidgetInput},
     wilayah_seed,
 };
 
@@ -67,6 +69,10 @@ impl DbState {
             Ok(0) => {}
             Ok(n) => eprintln!("Indikator Indeks Desa didaftarkan: {n}"),
             Err(e) => eprintln!("Dataset atau indikator Indeks Desa tidak dapat disiapkan: {e}"),
+        }
+        // Isi awal dasbor Beranda (sekali saja).
+        if let Err(e) = dashboard_service::pastikan_bawaan(&conn) {
+            eprintln!("Widget bawaan Beranda tidak dapat disiapkan: {e}");
         }
         Ok(Self { conn: Mutex::new(conn), db_path, backup_dir, sidecar })
     }
@@ -465,14 +471,22 @@ pub fn cmd_komit_impor(
     col_unit_wilayah: String,
 ) -> Result<serde_json::Value, String> {
     let mut conn = kunci!(state);
+    let periode = period_value.clone();
     let hasil = import_service::komit_impor(&mut conn, KomitImporInput {
         session_id, dataset_id, period_value, rows,
         col_variable_map, col_unit_wilayah,
     }, PENGGUNA)?;
+    // Indikator dihitung otomatis setiap impor selesai. Gagal hitung tidak membatalkan impor;
+    // hasilnya tetap bertanda usang dan bisa dihitung ulang dari Beranda.
+    let dihitung = match indicator_service::hitung_untuk_dataset(&conn, dataset_id, &periode) {
+        Ok(n) => n,
+        Err(e) => { eprintln!("Indikator belum terhitung setelah impor: {e}"); 0 }
+    };
     Ok(serde_json::json!({
         "batch_id": hasil.batch_id,
         "inserted": hasil.inserted,
         "skipped":  hasil.skipped,
+        "indikator_dihitung": dihitung,
     }))
 }
 
@@ -538,6 +552,7 @@ pub fn cmd_simpan_observasi(
     let tx = conn.transaction()
         .map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
     let batch_id = buat_batch(&tx, "manual", reason.as_deref(), PENGGUNA)?;
+    crate::database::dataset_period_service::pastikan(&tx, dataset_id, &period_value, PENGGUNA)?;
     let dim_id = dimension_value_id.unwrap_or(0);
     let now = crate::database::import_service::now_iso();
     tx.execute(
@@ -1124,4 +1139,179 @@ pub fn cmd_buka_file(path: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     std::process::Command::new("open").arg(&folder).spawn().ok();
     Ok(())
+}
+
+// ============================================================
+// STATUS PER DATASET-PERIODE (KF-01 sampai KF-03)
+// ============================================================
+
+#[tauri::command]
+pub fn cmd_daftar_periode_dataset(
+    state: State<DbState>,
+    dataset_id: i64,
+) -> Result<Vec<DatasetPeriod>, String> {
+    let conn = kunci!(state);
+    dataset_period_service::daftar(&conn, dataset_id)
+}
+
+#[tauri::command]
+pub fn cmd_riwayat_status_periode(
+    state: State<DbState>,
+    dataset_period_id: i64,
+) -> Result<Vec<Transisi>, String> {
+    let conn = kunci!(state);
+    dataset_period_service::riwayat(&conn, dataset_period_id)
+}
+
+#[tauri::command]
+pub fn cmd_pindah_status_periode(
+    state: State<DbState>,
+    input: PindahStatusInput,
+) -> Result<DatasetPeriod, String> {
+    let mut conn = kunci!(state);
+    dataset_period_service::pindah(&mut conn, &input, PENGGUNA)
+}
+
+// ============================================================
+// BERANDA: DASBOR WIDGET
+// ============================================================
+
+#[tauri::command]
+pub fn cmd_data_beranda(state: State<DbState>, period: Option<String>) -> Result<DataBeranda, String> {
+    let conn = kunci!(state);
+    dashboard_service::data(&conn, period.as_deref())
+}
+
+#[tauri::command]
+pub fn cmd_daftar_widget(state: State<DbState>) -> Result<Vec<Widget>, String> {
+    let conn = kunci!(state);
+    dashboard_service::daftar(&conn)
+}
+
+#[tauri::command]
+pub fn cmd_tambah_widget(state: State<DbState>, input: WidgetInput) -> Result<i64, String> {
+    let conn = kunci!(state);
+    dashboard_service::tambah(&conn, &input)
+}
+
+#[tauri::command]
+pub fn cmd_ubah_widget(state: State<DbState>, id: i64, input: WidgetInput) -> Result<(), String> {
+    let conn = kunci!(state);
+    dashboard_service::ubah(&conn, id, &input)
+}
+
+#[tauri::command]
+pub fn cmd_hapus_widget(state: State<DbState>, id: i64) -> Result<(), String> {
+    let conn = kunci!(state);
+    dashboard_service::hapus(&conn, id)
+}
+
+#[tauri::command]
+pub fn cmd_urutkan_widget(state: State<DbState>, ids: Vec<i64>) -> Result<(), String> {
+    let conn = kunci!(state);
+    dashboard_service::urutkan(&conn, &ids)
+}
+
+/// Hitung semua indikator untuk semua periode yang punya data.
+#[tauri::command]
+pub fn cmd_hitung_semua_indikator(state: State<DbState>) -> Result<usize, String> {
+    let conn = kunci!(state);
+    indicator_service::hitung_semua(&conn)
+}
+
+/// Simpan MS-Ind satu indikator (bisa diubah operator di menu Indikator).
+#[tauri::command]
+pub fn cmd_simpan_metadata_indicator(
+    state: State<DbState>,
+    indicator_id: i64,
+    metadata: IndicatorMetadata,
+) -> Result<(), String> {
+    let conn = kunci!(state);
+    indicator_service::ambil(&conn, indicator_id)?;
+    indicator_service::simpan_metadata(&conn, indicator_id, &metadata)
+}
+
+// ============================================================
+// PUBLIKASI WEBSITE (PDF dicetak dari jendela aplikasi; berkas pendamping ditulis di sini)
+// ============================================================
+
+#[derive(serde::Deserialize)]
+pub struct BerkasPublikasi {
+    pub nama: String,
+    pub teks: Option<String>,
+    pub bytes: Option<Vec<u8>>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct TabelXlsx {
+    pub nama: String,
+    pub lembar: Vec<serde_json::Value>,
+}
+
+/// Tulis berkas publikasi (CSV, HTML, PNG, XLSX) ke subfolder baru di `folder`. Hanya widget
+/// yang datanya berstatus disetujui, diserahkan, atau diterima yang boleh diekspor (KF-05).
+#[tauri::command]
+pub fn cmd_tulis_publikasi(
+    state: State<DbState>,
+    folder: String,
+    nama_folder: String,
+    period: String,
+    widget_ids: Vec<i64>,
+    berkas: Vec<BerkasPublikasi>,
+    xlsx: Option<TabelXlsx>,
+) -> Result<String, String> {
+    {
+        let conn = kunci!(state);
+        let data = dashboard_service::data(&conn, Some(&period))?;
+        for id in &widget_ids {
+            let w = data.widgets.iter().find(|w| w.widget.id == *id)
+                .ok_or_else(|| format!("Widget {id} tidak ditemukan."))?;
+            if !w.boleh_publikasi {
+                return Err(format!(
+                    "Data widget \"{}\" tahun {period} belum disetujui Walidata Pendukung, jadi belum boleh dipublikasikan.",
+                    w.indikator.first().map(|i| i.name.as_str()).unwrap_or("tanpa nama")
+                ));
+            }
+        }
+    }
+    let sah = |n: &str| !n.is_empty() && !n.starts_with('.') && n.len() <= 120
+        && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    if !sah(&nama_folder) {
+        return Err("Nama folder hanya boleh huruf, angka, titik, garis bawah, dan tanda hubung.".into());
+    }
+    let induk = PathBuf::from(&folder);
+    if !induk.is_dir() {
+        return Err(format!("Folder tujuan tidak ditemukan: {folder}"));
+    }
+    let mut tujuan = induk.join(&nama_folder);
+    let mut k = 2;
+    while tujuan.exists() {
+        tujuan = induk.join(format!("{nama_folder}-{k}"));
+        k += 1;
+    }
+    std::fs::create_dir(&tujuan).map_err(|e| format!("Gagal membuat folder publikasi: {e}"))?;
+    for b in &berkas {
+        if !sah(&b.nama) {
+            return Err(format!("Nama berkas tidak sah: {}", b.nama));
+        }
+        let isi: &[u8] = match (&b.teks, &b.bytes) {
+            (Some(t), _) => t.as_bytes(),
+            (None, Some(v)) => v,
+            _ => return Err(format!("Berkas {} kosong.", b.nama)),
+        };
+        std::fs::write(tujuan.join(&b.nama), isi)
+            .map_err(|e| format!("Gagal menulis {}: {e}", b.nama))?;
+    }
+    if let Some(x) = xlsx {
+        if !sah(&x.nama) || !x.nama.ends_with(".xlsx") {
+            return Err(format!("Nama berkas Excel tidak sah: {}", x.nama));
+        }
+        let sidecar = state.sidecar.as_ref()
+            .ok_or("Pembantu impor/ekspor Excel belum berjalan. Berkas lain sudah ditulis; coba lagi setelah aplikasi dibuka ulang.")?;
+        sidecar.call("write_xlsx", json!({
+            "out_path": tujuan.join(&x.nama).to_string_lossy(),
+            "sheets": x.lembar,
+        }))?;
+    }
+    Ok(tujuan.to_string_lossy().to_string())
 }
