@@ -12,12 +12,16 @@
   di tabel `dashboard_widget` (hanya tata letak, bukan data).
 - Widget bawaan disiapkan sekali (`app_config.dasbor_bawaan_disiapkan`) dari indikator Indeks Desa.
   Bila operator menghapusnya, tidak dibuat ulang.
-- Setiap widget menampilkan: lencana status data gabungan (status terendah dari dataset sumber),
-  tanda RPJMD bila `legal_basis` menyebut RPJMD, temuan pemeriksaan, sumber dan tanggal impor terakhir.
-- Data Draf boleh tampil, dengan bingkai putus-putus.
-- Ringkasan kesiapan: status setiap dataset untuk tahun terpilih.
-- Indikator dihitung otomatis sesudah impor dan sesudah observasi disimpan; tombol "Hitung semua
-  indikator" muncul bila ada hasil usang atau belum dihitung.
+- Widget dikelompokkan per dataset (dataset indikator pertama). Judul kelompok = nama dataset dan
+  lencana status periode terpilih. Kartu widget hanya berisi judul, angka atau grafik, dan perubahan
+  dari tahun lalu, agar tetap rapi bila dataset bertambah (masukan pengguna 21 Des 2026).
+- Data Draf boleh tampil; statusnya terbaca di judul kelompok.
+- Status data: satu tabel lipat di bawah dasbor, satu baris per dataset (status, sumber, tanggal
+  impor terakhir, temuan pemeriksaan). Terbuka otomatis bila ada temuan.
+- Indikator dihitung otomatis sesudah impor dan sesudah observasi disimpan; pemberitahuan dengan
+  tombol "Hitung ulang" muncul bila ada hasil usang.
+- Tombol di kepala halaman hanya pilihan tahun, "Ubah dasbor" (tambah, ubah, hapus, urutkan widget),
+  dan "Ekspor".
 
 ## Indikator
 

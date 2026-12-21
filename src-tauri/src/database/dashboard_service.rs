@@ -68,6 +68,8 @@ pub struct DataWidget {
     /// Status data gabungan (yang paling awal di antara dataset pembangun); `None` = belum ada data.
     pub status: Option<String>,
     pub boleh_publikasi: bool,
+    /// Dataset sumber widget; Beranda mengelompokkan widget menurut dataset pertama.
+    pub dataset_ids: Vec<i64>,
     pub sumber: Vec<String>,
     pub diimpor_pada: Option<String>,
     pub usang: bool,
@@ -80,6 +82,10 @@ pub struct KesiapanDataset {
     pub dataset_id: i64,
     pub name: String,
     pub status: Option<String>,
+    pub sumber: Option<String>,
+    pub diimpor_pada: Option<String>,
+    /// Temuan pemeriksaan untuk periode terpilih (satu tempat, bukan di setiap widget).
+    pub temuan: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -368,6 +374,21 @@ fn status_periode(conn: &Connection, datasets: &[i64], period: &str) -> Result<O
     Ok(terendah.map(|p| URUTAN_STATUS[p].to_string()))
 }
 
+fn terakhir_diimpor(conn: &Connection, ds: &[i64], p: &str) -> Result<Option<String>, String> {
+    if ds.is_empty() {
+        return Ok(None);
+    }
+    let ph = vec!["?"; ds.len()].join(",");
+    let sql = format!(
+        "SELECT MAX(b.created_at) FROM observation o JOIN batch b ON b.id = o.batch_id
+         WHERE o.period_value = ? AND o.dataset_id IN ({ph})"
+    );
+    let mut vals: Vec<rusqlite::types::Value> = vec![p.to_string().into()];
+    vals.extend(ds.iter().map(|d| (*d).into()));
+    conn.query_row(&sql, rusqlite::params_from_iter(vals), |r| r.get(0))
+        .map_err(err)
+}
+
 fn periode_sebelumnya(period: &str) -> Option<String> {
     if period.len() == 4 {
         period.parse::<i64>().ok().map(|t| (t - 1).to_string())
@@ -446,35 +467,13 @@ fn data_widget(
         if !sumber.contains(&teks) {
             sumber.push(teks);
         }
-        if let (Some(p), Some((kid, _))) = (period, kab) {
-            if nama == indeks_desa::NAMA_DATASET {
-                if let Ok(t) = indeks_desa::periksa_status(conn, *d, p, *kid) {
-                    if !t.is_empty() {
-                        temuan.push(format!(
-                            "{} desa berstatus tidak sesuai Nilai Indeks Desa dan ambang Permendesa PDTT 9/2024 Pasal 26.",
-                            t.len()
-                        ));
-                    }
-                }
-            }
-        }
     }
     if usang {
         temuan.push("Data sumber berubah setelah indikator dihitung. Hitung ulang agar angka terbaru tampil.".into());
     }
     let diimpor_pada = match period {
-        Some(p) if !ds.is_empty() => {
-            let ph = vec!["?"; ds.len()].join(",");
-            let sql = format!(
-                "SELECT MAX(b.created_at) FROM observation o JOIN batch b ON b.id = o.batch_id
-                 WHERE o.period_value = ? AND o.dataset_id IN ({ph})"
-            );
-            let mut vals: Vec<rusqlite::types::Value> = vec![p.to_string().into()];
-            vals.extend(ds.iter().map(|d| (*d).into()));
-            conn.query_row(&sql, rusqlite::params_from_iter(vals), |r| r.get(0))
-                .map_err(err)?
-        }
-        _ => None,
+        Some(p) => terakhir_diimpor(conn, &ds, p)?,
+        None => None,
     };
     let boleh_publikasi = status.as_deref().is_some_and(boleh_dipublikasikan);
     Ok(DataWidget {
@@ -487,6 +486,7 @@ fn data_widget(
         tren,
         status,
         boleh_publikasi,
+        dataset_ids: ds,
         sumber,
         diimpor_pada,
         usang,
@@ -521,19 +521,34 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
     }
     let mut kesiapan = Vec::new();
     let mut st = conn
-        .prepare("SELECT id, name FROM dataset ORDER BY name")
+        .prepare("SELECT id, name, source FROM dataset ORDER BY name")
         .map_err(err)?;
-    let ds: Vec<(i64, String)> = st
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+    let ds: Vec<(i64, String, Option<String>)> = st
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .map_err(err)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(err)?;
-    for (id, name) in ds {
-        let status = match &pilih {
-            Some(p) => status_periode(conn, &[id], p)?,
-            None => None,
-        };
-        kesiapan.push(KesiapanDataset { dataset_id: id, name, status });
+    for (id, name, source) in ds {
+        let (mut status, mut diimpor_pada, mut temuan) = (None, None, Vec::new());
+        if let Some(p) = &pilih {
+            status = status_periode(conn, &[id], p)?;
+            diimpor_pada = terakhir_diimpor(conn, &[id], p)?;
+            if let (true, Some((kid, _))) = (name == indeks_desa::NAMA_DATASET, &kab) {
+                if let Ok(t) = indeks_desa::periksa_status(conn, id, p, *kid) {
+                    if !t.is_empty() {
+                        temuan.push(format!(
+                            "{} desa berstatus tidak sesuai Nilai Indeks Desa dan ambang Permendesa PDTT 9/2024 Pasal 26.",
+                            t.len()
+                        ));
+                    }
+                }
+            }
+        }
+        if hasil.iter().any(|w| w.usang && w.dataset_ids.contains(&id)) {
+            temuan.push("Data berubah setelah indikator dihitung. Tekan “Hitung ulang” agar angka terbaru tampil.".into());
+        }
+        let sumber = source.filter(|s| !s.trim().is_empty());
+        kesiapan.push(KesiapanDataset { dataset_id: id, name, status, sumber, diimpor_pada, temuan });
     }
     Ok(DataBeranda {
         periode,
@@ -639,6 +654,11 @@ mod tests {
         assert_eq!(w.sumber, vec!["Sumber Uji"]);
         assert!(w.diimpor_pada.is_none() || w.diimpor_pada.is_some());
         assert!(!w.belum_dihitung && !w.usang);
+        assert_eq!(w.dataset_ids, vec![1]);
+        let k = d.kesiapan.iter().find(|k| k.dataset_id == 1).unwrap();
+        assert_eq!(k.sumber.as_deref(), Some("Sumber Uji"));
+        assert_eq!(k.status.as_deref(), Some("draf"));
+        assert!(k.temuan.is_empty());
 
         for ke in ["diperiksa", "disetujui"] {
             dps::pindah(&mut c, &PindahStatusInput {

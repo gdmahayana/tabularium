@@ -2,7 +2,7 @@
 // Fungsi murni untuk dasbor Beranda dan publikasi website: format nilai, judul widget,
 // serta isi CSV dan HTML. Tidak memanggil backend, sehingga bisa dites dengan node:test.
 
-import type { DataWidget, IndikatorWidget, LembarXlsx } from './api.ts';
+import type { DataWidget, IndikatorWidget, KesiapanDataset, LembarXlsx } from './api.ts';
 
 const desimal = (n: number) =>
 	new Intl.NumberFormat('id-ID', { minimumFractionDigits: n, maximumFractionDigits: n });
@@ -194,4 +194,33 @@ export function namaBerkas(t: string): string {
 			.replace(/^-+|-+$/g, '')
 			.slice(0, 60) || 'berkas'
 	);
+}
+
+export interface KelompokWidget {
+	dataset_id: number | null;
+	nama: string;
+	status: string | null;
+	widgets: DataWidget[];
+}
+
+/**
+ * Kelompokkan widget menurut dataset pertamanya, urut sesuai widget pertama tiap kelompok.
+ * Dipakai Beranda agar dasbor tetap rapi untuk banyak dataset.
+ */
+export function kelompokWidget(
+	widgets: DataWidget[],
+	kesiapan: KesiapanDataset[]
+): KelompokWidget[] {
+	const peta = new Map<number | null, KelompokWidget>();
+	for (const w of widgets) {
+		const id = w.dataset_ids[0] ?? null;
+		let k = peta.get(id);
+		if (!k) {
+			const ds = kesiapan.find((d) => d.dataset_id === id);
+			k = { dataset_id: id, nama: ds?.name ?? 'Lainnya', status: ds?.status ?? null, widgets: [] };
+			peta.set(id, k);
+		}
+		k.widgets.push(w);
+	}
+	return [...peta.values()];
 }

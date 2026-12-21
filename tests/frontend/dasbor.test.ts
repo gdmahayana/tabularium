@@ -9,7 +9,8 @@ import {
 	csvWidget,
 	htmlWidget,
 	lembarWidget,
-	namaBerkas
+	namaBerkas,
+	kelompokWidget
 } from '../../src/lib/format-dasbor.ts';
 import { langkahDari, bolehPublikasi } from '../../src/lib/status.ts';
 import type { DataWidget } from '../../src/lib/api.ts';
@@ -46,6 +47,7 @@ function widget(kind: DataWidget['widget']['kind']): DataWidget {
 		],
 		status: 'disetujui',
 		boleh_publikasi: true,
+		dataset_ids: [1],
 		sumber: ['Sumber <uji>'],
 		diimpor_pada: null,
 		usang: false,
@@ -126,4 +128,22 @@ test('langkah status dan gerbang publikasi', () => {
 test('selisih diberi tanda', () => {
 	assert.equal(formatNilai(3.07, { measure: 'selisih', unit: 'poin' }), '+3,07 poin');
 	assert.equal(formatNilai(-1.5, { measure: 'selisih', unit: 'poin' }, false), '−1,50');
+});
+
+test('widget dikelompokkan per dataset menurut urutan widget', () => {
+	const a = { ...widget('kartu'), dataset_ids: [2] };
+	const b = { ...widget('batang'), dataset_ids: [1] };
+	const c = { ...widget('tren'), dataset_ids: [2] };
+	const ds = [
+		{ dataset_id: 1, name: 'Satu', status: 'draf', sumber: null, diimpor_pada: null, temuan: [] },
+		{ dataset_id: 2, name: 'Dua', status: null, sumber: null, diimpor_pada: null, temuan: [] }
+	];
+	const g = kelompokWidget([a, b, c], ds);
+	assert.deepEqual(
+		g.map((k) => [k.nama, k.widgets.length]),
+		[
+			['Dua', 2],
+			['Satu', 1]
+		]
+	);
 });
