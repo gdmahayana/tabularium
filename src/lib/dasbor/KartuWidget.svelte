@@ -5,7 +5,7 @@
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
 	import GrafikBatang from './GrafikBatang.svelte';
 	import GrafikTren from './GrafikTren.svelte';
-	import { barisTabel, formatNilai, judulWidget, teksPerubahan } from '#lib/dasbor';
+	import { barisTabel, formatNilai, judulWidget, teksPerubahan } from '#lib/format-dasbor';
 	import { formatWaktu } from '#lib/format';
 
 	let {
@@ -156,8 +156,8 @@
 	{/each}
 
 	<footer class="text-xs" style="color:var(--muted)">
-		Sumber: {w.sumber.join('; ') || '—'}{#if w.diimpor_pada}
-			· diimpor {formatWaktu(w.diimpor_pada)}{/if}
+		<div class="line-clamp-2" title={w.sumber.join('; ')}>Sumber: {w.sumber.join('; ') || '—'}</div>
+		{#if w.diimpor_pada}<div>Diimpor {formatWaktu(w.diimpor_pada)}</div>{/if}
 	</footer>
 </article>
 

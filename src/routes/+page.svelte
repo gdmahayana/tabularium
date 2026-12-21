@@ -16,7 +16,7 @@
 	import KartuWidget from '#lib/dasbor/KartuWidget.svelte';
 	import DialogWidget from '#lib/dasbor/DialogWidget.svelte';
 	import DialogEkspor from '#lib/dasbor/DialogEkspor.svelte';
-	import { judulWidget } from '#lib/dasbor';
+	import { judulWidget } from '#lib/format-dasbor';
 
 	let data = $state<DataBeranda | null>(null);
 	let periode = $state<string | null>(null);

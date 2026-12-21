@@ -5,7 +5,7 @@
   import { api, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
            type Dataset } from '#lib/api';
   import Button from '#lib/ui/Button.svelte';
-  import { formatNilai } from '#lib/dasbor';
+  import { formatNilai } from '#lib/format-dasbor';
 
   let indicators = $state<Indicator[]>([]);
   let datasets   = $state<Dataset[]>([]);

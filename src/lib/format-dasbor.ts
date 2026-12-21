@@ -23,6 +23,10 @@ export function formatNilai(
 	if (v === null || v === undefined || !Number.isFinite(v)) return '—';
 	const teks = desimal(digit(ind)).format(v);
 	if (ind.measure === 'persentase' || ind.unit === 'persen') return teks + '%';
+	if (ind.measure === 'selisih') {
+		const bertanda = (v > 0 ? '+' : v < 0 ? '−' : '') + desimal(digit(ind)).format(Math.abs(v));
+		return denganSatuan && ind.unit ? `${bertanda} ${ind.unit}` : bertanda;
+	}
 	if (denganSatuan && ind.measure === 'jumlah' && ind.unit) return `${teks} ${ind.unit}`;
 	return teks;
 }

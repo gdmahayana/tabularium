@@ -2,7 +2,7 @@
 
 - **PRD:** KF-01 sampai KF-06
 - **ADR:** `docs/adr/0003-status-per-dataset-periode.md`
-- **Status:** Rancangan. Peninjau = Sekretaris DPMD (Walidata Pendukung); serah data = input ke portal (keputusan pengguna 17 Des 2026)
+- **Status:** Diterapkan sebagian (migrasi 0010). Peninjau = Sekretaris DPMD (Walidata Pendukung); serah data = input ke portal (keputusan pengguna 17 Des 2026)
 
 ## Masalah sekarang
 

@@ -5,7 +5,7 @@
 	import type { DataBeranda } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
-	import { judulWidget } from '#lib/dasbor';
+	import { judulWidget } from '#lib/format-dasbor';
 
 	let { terbuka = $bindable(false), data }: { terbuka?: boolean; data: DataBeranda } = $props();
 

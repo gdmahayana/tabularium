@@ -2,7 +2,7 @@
 <!-- Garis tren nilai kabupaten antarperiode (SVG murni). -->
 <script lang="ts">
 	import type { IndikatorWidget } from '#lib/api';
-	import { formatNilai } from '#lib/dasbor';
+	import { formatNilai } from '#lib/format-dasbor';
 
 	let {
 		titik,

@@ -2,7 +2,7 @@
 <!-- Grafik batang mendatar per wilayah (SVG murni, bisa diekspor ke PNG tanpa internet). -->
 <script lang="ts">
 	import type { IndikatorWidget } from '#lib/api';
-	import { formatNilai } from '#lib/dasbor';
+	import { formatNilai } from '#lib/format-dasbor';
 
 	let {
 		baris,
@@ -12,7 +12,7 @@
 		labelPembanding = '',
 		rujukan = null,
 		labelRujukan = '',
-		lebar = 640,
+		lebar = 560,
 		judul
 	}: {
 		baris: { nama: string; nilai: number | null }[];

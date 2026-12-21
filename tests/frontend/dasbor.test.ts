@@ -10,7 +10,7 @@ import {
 	htmlWidget,
 	lembarWidget,
 	namaBerkas
-} from '../../src/lib/dasbor.ts';
+} from '../../src/lib/format-dasbor.ts';
 import { langkahDari, bolehPublikasi } from '../../src/lib/status.ts';
 import type { DataWidget } from '../../src/lib/api.ts';
 
@@ -121,4 +121,9 @@ test('langkah status dan gerbang publikasi', () => {
 	assert.equal(bolehPublikasi('diperiksa'), false);
 	assert.equal(bolehPublikasi('disetujui'), true);
 	assert.equal(bolehPublikasi(null), false);
+});
+
+test('selisih diberi tanda', () => {
+	assert.equal(formatNilai(3.07, { measure: 'selisih', unit: 'poin' }), '+3,07 poin');
+	assert.equal(formatNilai(-1.5, { measure: 'selisih', unit: 'poin' }, false), '−1,50');
 });

@@ -3,7 +3,7 @@
 <script lang="ts">
 	import type { Indicator, Widget, WidgetInput, JenisWidget, UkuranWidget } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
-	import { labelBentuk } from '#lib/dasbor';
+	import { labelBentuk } from '#lib/format-dasbor';
 
 	let {
 		terbuka = $bindable(false),
