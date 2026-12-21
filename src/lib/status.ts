@@ -19,7 +19,8 @@ const LANGKAH: Record<string, Langkah[]> = {
 		{
 			ke: 'diperiksa',
 			label: 'Tandai diperiksa',
-			keterangan: 'Operator sudah memeriksa kelengkapan dan kewajaran data periode ini.',
+			keterangan:
+				'Hanya bisa bila tidak ada galat dan setiap peringatan di Kualitas Data sudah diberi catatan.',
 			isian: []
 		}
 	],

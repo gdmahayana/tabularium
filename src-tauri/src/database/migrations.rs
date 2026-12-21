@@ -81,6 +81,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0011_dashboard_widget",
         sql: include_str!("../../migrations/0011_dashboard_widget.sql"),
     },
+    Migration {
+        version: 12,
+        name: "0012_validation_correction",
+        sql: include_str!("../../migrations/0012_validation_correction.sql"),
+    },
 ];
 
 /// SHA-256 dari isi SQL. Akhir baris dinormalisasi agar hasilnya sama di Windows dan Linux.

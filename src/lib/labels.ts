@@ -68,7 +68,9 @@ export const LABEL = {
 		value_num: 'Nilai',
 		value_text: 'Nilai (teks)',
 		value_date: 'Nilai (tanggal)',
-		value_status: 'Status nilai'
+		value_status: 'Status nilai',
+		value: 'Nilai',
+		validation_note: 'Catatan pemeriksaan'
 	}
 } as const satisfies Record<string, Record<string, string>>;
 

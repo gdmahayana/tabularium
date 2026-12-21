@@ -262,6 +262,7 @@ fn dipakai(tx: &Transaction, id: i64) -> Result<bool, String> {
             "SELECT (SELECT count(*) FROM observation      WHERE unit_id=?1)
                   + (SELECT count(*) FROM import_unit_match WHERE unit_id=?1)
                   + (SELECT count(*) FROM validation_issue  WHERE unit_id=?1)
+                  + (SELECT count(*) FROM data_correction_item WHERE unit_id=?1)
                   + (SELECT count(*) FROM indicator_result  WHERE region_id=?1)
                   + (SELECT count(*) FROM ref_unit          WHERE parent_id=?1)",
             [id],

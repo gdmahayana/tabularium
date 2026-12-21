@@ -660,6 +660,11 @@ mod tests {
         assert_eq!(k.status.as_deref(), Some("draf"));
         assert!(k.temuan.is_empty());
 
+        // Data uji berubah drastis dari 2025; peringatannya dicatat agar lolos gerbang validasi.
+        use crate::database::quality_service as qs;
+        let keys: Vec<String> =
+            qs::periksa(&mut c, 1, "2026", "uji").unwrap().temuan.into_iter().map(|t| t.key).collect();
+        qs::simpan_catatan(&mut c, 1, "2026", &keys, "uji", "uji").unwrap();
         for ke in ["diperiksa", "disetujui"] {
             dps::pindah(&mut c, &PindahStatusInput {
                 dataset_id: 1, period_value: "2026".into(), to_status: ke.into(), reason: "uji".into(),

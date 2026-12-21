@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Service impor — staging, commit, dan undo batch impor.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
 
@@ -85,6 +85,7 @@ pub fn komit_impor(
     crate::database::dataset_period_service::pastikan(&tx, input.dataset_id, &input.period_value, oleh)?;
     let mut inserted = 0i64;
     let mut skipped = 0i64;
+    let mut berbeda = Vec::new();
     let now = now_iso();
     for row in &input.rows {
         let unit_name = row[&input.col_unit_wilayah].as_str().unwrap_or("");
@@ -101,13 +102,21 @@ pub fn komit_impor(
                 // Teks disimpan apa adanya, tanpa tanda kutip JSON ("Mandiri", bukan "\"Mandiri\"").
                 else if let Some(t) = val.as_str() { ("terisi", None, Some(t.to_string())) }
                 else { ("terisi", None, Some(val.to_string())) };
-            let existing: Option<i64> = tx.query_row(
-                "SELECT id FROM observation WHERE dataset_id=?1 AND variable_id=?2 AND unit_id=?3 AND period_value=?4 AND dimension_value_id=0",
+            let existing: Option<(Option<f64>, Option<String>)> = tx.query_row(
+                "SELECT value_num, COALESCE(value_text, value_date) FROM observation WHERE dataset_id=?1 AND variable_id=?2 AND unit_id=?3 AND period_value=?4 AND dimension_value_id=0",
                 params![input.dataset_id, variable_id, unit_id, input.period_value],
-                |r| r.get(0),
-            ).ok();
-            if existing.is_some() {
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            ).optional().map_err(|e| format!("Gagal membaca observasi: {e}"))?;
+            if let Some((num_lama, teks_lama)) = existing {
                 skipped += 1;
+                // Impor tidak menimpa nilai tersimpan. Yang berbeda ditawarkan sebagai perbaikan.
+                if num_lama != value_num || teks_lama != value_text {
+                    berbeda.push(NilaiBerbeda {
+                        variable_id: *variable_id, unit_id, unit_name: unit_name.to_string(),
+                        lama: num_lama.map(|n| n.to_string()).or(teks_lama),
+                        value_num, value_text,
+                    });
+                }
                 continue;
             }
             tx.execute(
@@ -127,18 +136,35 @@ pub fn komit_impor(
             inserted += 1;
         }
     }
+    if inserted > 0 {
+        // Data bertambah: pemeriksaan atau persetujuan sebelumnya tidak berlaku lagi.
+        crate::database::dataset_period_service::kembalikan_ke_draf(
+            &tx, input.dataset_id, &input.period_value, "Ada data baru dari impor.", oleh)?;
+    }
     tx.execute(
         "UPDATE import_session SET status='committed', batch_id=?1 WHERE id=?2",
         params![batch_id, input.session_id],
     ).map_err(|e| format!("Gagal update status sesi: {e}"))?;
     tx.commit().map_err(|e| format!("Gagal commit impor: {e}"))?;
-    Ok(KomitHasil { batch_id, inserted, skipped })
+    Ok(KomitHasil { batch_id, inserted, skipped, berbeda })
 }
 
 pub struct KomitHasil {
     pub batch_id: i64,
     pub inserted: i64,
     pub skipped:  i64,
+    /// Nilai di berkas yang berbeda dari yang sudah tersimpan (tidak ditimpa).
+    pub berbeda:  Vec<NilaiBerbeda>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct NilaiBerbeda {
+    pub variable_id: i64,
+    pub unit_id: i64,
+    pub unit_name: String,
+    pub lama: Option<String>,
+    pub value_num: Option<f64>,
+    pub value_text: Option<String>,
 }
 
 // ============================================================
@@ -163,6 +189,22 @@ pub fn undo_batch(
         .filter_map(|r| r.ok()).collect();
     drop(stmt);
     let n = ids.len() as i64;
+    let mut stmt = tx.prepare(
+        "SELECT DISTINCT o.dataset_id, o.period_value FROM observation o
+         JOIN audit_log a ON a.entity_id = o.id
+         WHERE a.batch_id=?1 AND a.entity_type='observation' AND a.action='create'"
+    ).map_err(|e| format!("Gagal menyiapkan undo: {e}"))?;
+    let periode: Vec<(i64, String)> = stmt.query_map([batch_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(|e| format!("Gagal membaca periode untuk undo: {e}"))?
+        .collect::<Result<_, _>>().map_err(|e| format!("Gagal membaca periode untuk undo: {e}"))?;
+    drop(stmt);
+    for (dataset_id, period) in &periode {
+        use crate::database::dataset_period_service as dps;
+        // Periode terkunci tetap ditolak trigger; yang belum diserahkan kembali ke draf.
+        if dps::ambil(&tx, *dataset_id, period)?.is_some_and(|d| !d.locked) {
+            dps::kembalikan_ke_draf(&tx, *dataset_id, period, "Impor dibatalkan.", oleh)?;
+        }
+    }
     for obs_id in &ids {
         catat_audit(&tx, &EntriAudit {
             entity_type: "observation", entity_id: *obs_id,
@@ -383,5 +425,17 @@ let na: i64 = c.query_row(
         }, "uji").unwrap();
         assert_eq!(h2.inserted, 0);
         assert_eq!(h2.skipped, 1);
+        assert!(h2.berbeda.is_empty());
+
+        // Nilai berbeda tidak ditimpa, tetapi dilaporkan.
+        let rows = vec![json!({"unit_wilayah": "Rendang", "jumlah_kelompok_pkk": 12})];
+        let h3 = komit_impor(&mut c, KomitImporInput {
+            session_id: sess2, dataset_id: ds_id, period_value: "2024".to_string(),
+            rows,
+            col_variable_map: vec![("jumlah_kelompok_pkk".to_string(), var1, 0)],
+            col_unit_wilayah: "unit_wilayah".to_string(),
+        }, "uji").unwrap();
+        assert_eq!((h3.inserted, h3.berbeda.len()), (0, 1));
+        assert_eq!((h3.berbeda[0].lama.as_deref(), h3.berbeda[0].value_num), (Some("10"), Some(12.0)));
     }
 }

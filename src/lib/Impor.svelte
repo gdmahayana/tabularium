@@ -2,7 +2,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
   import { api } from "#lib/api";
+  import type { HasilKomit } from "#lib/api";
   import { periksaPeriode, contohPeriode } from "#lib/periode";
+  import { tampilNilai, tautanKualitas, type Perubahan } from "#lib/format-kualitas";
+  import DialogPerbaikan from "#lib/kualitas/DialogPerbaikan.svelte";
 
   // --- State wizard ---
   type Langkah = "pilih_file" | "petakan" | "validasi" | "konfirmasi" | "selesai";
@@ -25,10 +28,14 @@
   let sessionId = $state(0);
   let rowsPath = $state("");
   let hasilValidasi = $state<{result:string;issues:{severity:string;message:string}[]}>({result:"",issues:[]});
-  let hasilKomit = $state<{batch_id:number;inserted:number;skipped:number}|null>(null);
+  let hasilKomit = $state<HasilKomit|null>(null);
   let loading = $state(false);
   let error = $state("");
   let konfirmasiUndo = $state(false);
+  let perubahan = $state<Perubahan[]>([]);
+  let statusPeriode = $state("draf");
+  let dlgPerbaikan = $state(false);
+  let pesanPerbaikan = $state("");
 
   const datasetPilih = $derived(datasets.find(d => d.id === datasetId));
 
@@ -109,6 +116,21 @@
           return [col, varId, 0] as [string,number,number];
         });
       hasilKomit = await api.impor.komit(sessionId, datasetId, periodValue, rows, colMap, kolomWilayah);
+      pesanPerbaikan = "";
+      // Nilai berkas yang berbeda dari yang tersimpan tidak ditimpa, tetapi ditawarkan sebagai perbaikan.
+      perubahan = hasilKomit.berbeda.map(b => ({
+        unit_name: b.unit_name,
+        variable_name: variables.find(v => v.id === b.variable_id)?.name ?? "",
+        lama: tampilNilai(b.lama === null ? "kosong" : "terisi", b.lama),
+        item: {
+          variable_id: b.variable_id, unit_id: b.unit_id, value_status: "terisi",
+          value_num: b.value_num, value_text: b.value_text,
+        },
+      }));
+      if (perubahan.length) {
+        statusPeriode = (await api.periode.daftar(datasetId))
+          .find(p => p.period_value === periodValue)?.status ?? "draf";
+      }
       langkah = "selesai";
     } catch(e) { error = String(e); }
     loading = false;
@@ -329,8 +351,17 @@
         <p class="text-sm mt-1">{hasilKomit.inserted} baris ditambahkan · {hasilKomit.skipped} baris dilewati</p>
         <p class="text-xs text-gray-500 mt-1">Batch ID: {hasilKomit.batch_id}</p>
       </div>
+      {#if perubahan.length}
+        <div class="p-4 rounded border text-sm" style="background:#fffbeb;border-color:#fde68a;color:#92400e">
+          <p>{perubahan.length} nilai di berkas berbeda dari yang sudah tersimpan. Nilai tersimpan tidak ditimpa.</p>
+          <button onclick={() => dlgPerbaikan = true} class="mt-2 px-3 py-1.5 border rounded bg-white" style="border-color:#fcd34d">
+            Tinjau dan perbaiki
+          </button>
+        </div>
+      {/if}
+      {#if pesanPerbaikan}<p class="text-sm text-green-700" role="status">{pesanPerbaikan}</p>{/if}
       <div class="flex gap-2">
-        <a href="/katalog" class="px-4 py-2 bg-blue-600 text-white rounded text-sm">Ke Katalog</a>
+        <a href={tautanKualitas(datasetId, periodValue)} class="px-4 py-2 bg-blue-600 text-white rounded text-sm">Periksa kualitas data</a>
         {#if !konfirmasiUndo}
           <button onclick={() => konfirmasiUndo = true} class="px-4 py-2 border border-red-300 text-red-600 rounded text-sm">
             Batalkan Impor Ini
@@ -352,3 +383,12 @@
     </div>
   {/if}
 </div>
+
+<DialogPerbaikan
+  bind:terbuka={dlgPerbaikan}
+  {datasetId}
+  periode={periodValue}
+  status={statusPeriode}
+  {perubahan}
+  onselesai={(n) => { perubahan = []; pesanPerbaikan = `${n} nilai diperbaiki.`; }}
+/>
