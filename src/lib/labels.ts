@@ -9,9 +9,9 @@ export const LABEL = {
 		terverifikasi: 'Terverifikasi',
 		dipublikasikan: 'Dipublikasikan',
 		draf: 'Draf',
-		disetujui: 'Disetujui',
-		diserahkan: 'Diserahkan',
-		diterima: 'Diterima',
+		disetujui: 'Disetujui Walidata Pendukung',
+		diserahkan: 'Diserahkan ke Walidata',
+		diterima: 'Diterima Walidata',
 		dikembalikan: 'Dikembalikan'
 	},
 	tipe_periode: {

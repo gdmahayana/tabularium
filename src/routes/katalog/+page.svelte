@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type Dataset, type BuatDatasetInput } from '#lib/api';
+  import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod } from '#lib/api';
   import { label } from '#lib/labels';
   import StatusBadge from '#lib/ui/StatusBadge.svelte';
 
   let datasets = $state<Dataset[]>([]);
+  /** Periode terbaru per dataset (status pemeriksaan per periode, KF-01). */
+  let terbaru  = $state<Record<number, DatasetPeriod | undefined>>({});
   let loading  = $state(true);
   let error    = $state('');
   let tampil_form = $state(false);
@@ -29,7 +31,11 @@
 
   async function muat() {
     loading = true; error = '';
-    try { datasets = await api.dataset.daftar(); }
+    try {
+      datasets = await api.dataset.daftar();
+      const ps = await Promise.all(datasets.map((d) => api.periode.daftar(d.id)));
+      terbaru = Object.fromEntries(datasets.map((d, i) => [d.id, ps[i]?.[0]]));
+    }
     catch (e) { error = String(e); }
     finally { loading = false; }
   }
@@ -152,7 +158,7 @@
             <th class="text-left px-4 py-2 font-medium">Nama</th>
             <th class="text-left px-4 py-2 font-medium">Domain</th>
             <th class="text-left px-4 py-2 font-medium">Periode</th>
-            <th class="text-left px-4 py-2 font-medium">Status</th>
+            <th class="text-left px-4 py-2 font-medium">Status periode terbaru</th>
           </tr>
         </thead>
         <tbody>
@@ -164,7 +170,12 @@
               <td class="px-4 py-2.5" style="color:var(--muted)">{d.domain ?? '—'}</td>
               <td class="px-4 py-2.5" style="color:var(--muted)">{label('tipe_periode', d.period_type)}</td>
               <td class="px-4 py-2.5">
-                <StatusBadge status={d.status} />
+                {#if terbaru[d.id]}
+                  <span class="mr-1">{terbaru[d.id]?.period_value}</span>
+                  <StatusBadge status={terbaru[d.id]?.status ?? null} />
+                {:else}
+                  <span style="color:var(--muted)">Belum ada data</span>
+                {/if}
               </td>
             </tr>
           {/each}
