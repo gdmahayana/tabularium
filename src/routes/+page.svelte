@@ -16,7 +16,7 @@
 	import KartuWidget from '#lib/dasbor/KartuWidget.svelte';
 	import DialogWidget from '#lib/dasbor/DialogWidget.svelte';
 	import DialogEkspor from '#lib/dasbor/DialogEkspor.svelte';
-	import { judulWidget, kelompokWidget } from '#lib/format-dasbor';
+	import { judulWidget, widgetDataset, widgetStandar } from '#lib/format-dasbor';
 	import { formatWaktu } from '#lib/format';
 
 	let data = $state<DataBeranda | null>(null);
@@ -29,6 +29,11 @@
 
 	let indikator = $state<Indicator[]>([]);
 	let kelompok = $state<Record<number, string>>({});
+	/** Dataset yang sedang dibuka; disimpan di perangkat agar dibuka lagi berikutnya. */
+	let dsAktif = $state<number | null>(null);
+	let dlgStandar = $state(false);
+	let membuat = $state(false);
+	const KUNCI_DS = 'tabularium.beranda.dataset';
 	let dlgWidget = $state(false);
 	let widgetUbah = $state<Widget | null>(null);
 	let dlgEkspor = $state(false);
@@ -48,6 +53,17 @@
 		try {
 			data = await api.beranda.data(p);
 			periode = data.period;
+			if (dsAktif === null || !data.kesiapan.some((d) => d.dataset_id === dsAktif)) {
+				const simpan = Number(localStorage.getItem(KUNCI_DS));
+				const punyaWidget = data.kesiapan.find((d) =>
+					data!.widgets.some((w) => w.dataset_ids.includes(d.dataset_id))
+				);
+				dsAktif =
+					data.kesiapan.find((d) => d.dataset_id === simpan)?.dataset_id ??
+					punyaWidget?.dataset_id ??
+					data.kesiapan[0]?.dataset_id ??
+					null;
+			}
 		} catch (e) {
 			galat = String(e);
 		} finally {
@@ -70,10 +86,33 @@
 		muatIndikator().catch((e) => console.error('Gagal memuat daftar indikator:', e));
 	});
 
-	const perluHitung = $derived(data?.widgets.some((w) => w.belum_dihitung || w.usang) ?? false);
-	const adaPublikasi = $derived(data?.widgets.some((w) => w.boleh_publikasi) ?? false);
-	const kelompok_ = $derived(data ? kelompokWidget(data.widgets, data.kesiapan) : []);
-	const adaTemuan = $derived(data?.kesiapan.some((d) => d.temuan.length > 0) ?? false);
+	const perluHitung = $derived(data?.widgets.some((w) => w.usang) ?? false);
+	const ds = $derived(data?.kesiapan.find((d) => d.dataset_id === dsAktif) ?? null);
+	const tampil = $derived(data ? widgetDataset(data.widgets, dsAktif) : []);
+	const dataTampil = $derived(data ? { ...data, widgets: tampil } : null);
+	const indikatorDs = $derived(indikator.filter((i) => ds && kelompok[i.id] === ds.name));
+
+	function pilihDataset(id: number) {
+		dsAktif = id;
+		localStorage.setItem(KUNCI_DS, String(id));
+		atur = false;
+	}
+
+	async function buatStandar(ganti: boolean) {
+		membuat = true;
+		galat = '';
+		try {
+			if (ganti)
+				for (const w of tampil.filter((w) => w.dataset_ids.length === 1))
+					await api.beranda.hapus(w.widget.id);
+			for (const w of widgetStandar(indikatorDs)) await api.beranda.tambah(w);
+			await muat();
+		} catch (e) {
+			galat = String(e);
+		} finally {
+			membuat = false;
+		}
+	}
 
 	async function hitungSemua() {
 		menghitung = true;
@@ -103,9 +142,12 @@
 	function geser(id: number, arah: -1 | 1) {
 		if (!data) return;
 		const ids = data.widgets.map((w) => w.widget.id);
+		const lihat = tampil.map((w) => w.widget.id);
+		const k = lihat.indexOf(id);
+		const lain = lihat[k + arah];
+		if (k < 0 || lain === undefined) return;
 		const i = ids.indexOf(id);
-		const j = i + arah;
-		if (i < 0 || j < 0 || j >= ids.length) return;
+		const j = ids.indexOf(lain);
 		[ids[i], ids[j]] = [ids[j]!, ids[i]!];
 		urutkan(ids);
 	}
@@ -119,9 +161,23 @@
 	}
 </script>
 
-<div class="p-6 max-w-[1280px] flex flex-col gap-6">
+<div class="p-6 max-w-[1280px] flex flex-col gap-5">
 	<div class="flex flex-wrap items-center justify-between gap-4">
-		<h1 class="text-xl font-semibold">Beranda</h1>
+		<div class="flex items-center gap-3 min-w-0">
+			<label for="pilih-dataset" class="sr-only">Dataset</label>
+			<select
+				id="pilih-dataset"
+				class="text-xl font-semibold bg-transparent pr-2 py-1 rounded hover:bg-gray-100 cursor-pointer max-w-[520px]"
+				value={dsAktif ?? ''}
+				onchange={(e) => pilihDataset(Number((e.currentTarget as HTMLSelectElement).value))}
+				disabled={!data || data.kesiapan.length === 0}
+			>
+				{#each data?.kesiapan ?? [] as d (d.dataset_id)}
+					<option value={d.dataset_id}>{d.name}</option>
+				{/each}
+			</select>
+			{#if ds}<StatusBadge status={ds.status} />{/if}
+		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			{#if data && data.periode.length > 0}
 				<div
@@ -144,19 +200,31 @@
 					{/each}
 				</div>
 			{/if}
-			<Button aria-pressed={atur} onclick={() => (atur = !atur)}
+			<Button aria-pressed={atur} onclick={() => (atur = !atur)} disabled={!ds}
 				>{atur ? 'Selesai' : 'Ubah dasbor'}</Button
 			>
 			<Button
 				varian="utama"
-				disabled={!adaPublikasi}
-				title={adaPublikasi ? '' : 'Belum ada data berstatus Disetujui untuk tahun ini'}
+				disabled={!tampil.some((w) => w.boleh_publikasi)}
+				title={tampil.some((w) => w.boleh_publikasi)
+					? ''
+					: 'Data dataset ini belum berstatus Disetujui untuk tahun ini'}
 				onclick={() => (dlgEkspor = true)}
 			>
 				Ekspor
 			</Button>
 		</div>
 	</div>
+
+	{#if ds && (ds.sumber || ds.diimpor_pada || ds.temuan.length)}
+		<p class="text-xs -mt-3 flex flex-wrap gap-x-3" style="color:var(--muted)">
+			{#if ds.sumber}<span class="line-clamp-1 max-w-[720px]" title={ds.sumber}
+					>Sumber: {ds.sumber}</span
+				>{/if}
+			{#if ds.diimpor_pada}<span>Diimpor {formatWaktu(ds.diimpor_pada)}</span>{/if}
+			{#each ds.temuan as t (t)}<span style="color:#92400e">⚠ {t}</span>{/each}
+		</p>
+	{/if}
 
 	{#if perluHitung}
 		<div
@@ -175,126 +243,97 @@
 
 	{#if memuat && !data}
 		<p class="text-sm" style="color:var(--muted)">Memuat…</p>
-	{:else if data}
-		{#if data.widgets.length === 0}
+	{:else if data && ds}
+		{#if tampil.length === 0}
 			<div
-				class="rounded-lg border-2 border-dashed p-8 text-center text-sm"
+				class="rounded-lg border-2 border-dashed p-10 flex flex-col items-center gap-3 text-center text-sm"
 				style="border-color:var(--border);color:var(--muted)"
 			>
-				Dasbor masih kosong. Tekan “Ubah dasbor”, lalu “+ Tambah widget” untuk memilih indikator
-				dari dataset mana pun.
+				<p>Belum ada widget untuk {ds.name}.</p>
+				{#if indikatorDs.length > 0}
+					<Button varian="utama" onclick={() => buatStandar(false)} disabled={membuat}
+						>{membuat ? 'Membuat…' : 'Buat widget standar'}</Button
+					>
+					<p class="text-xs max-w-[460px]">
+						Susunan yang sama untuk setiap dataset: kartu angka, grafik per kecamatan, tren, dan
+						tabel ringkasan. Bisa diubah sesudahnya.
+					</p>
+				{:else}
+					<p class="text-xs">
+						Dataset ini belum punya indikator. Buat dulu di menu <a
+							href="/intelijen"
+							class="underline">Indikator</a
+						>.
+					</p>
+				{/if}
+			</div>
+		{:else}
+			<div class="grid grid-cols-4 gap-4" aria-busy={memuat}>
+				{#each tampil as w (w.widget.id)}
+					<div
+						class="{KOLOM[w.widget.size]} {atur ? 'cursor-grab' : ''} {seret === w.widget.id
+							? 'opacity-50'
+							: ''}"
+						draggable={atur}
+						role={atur ? 'listitem' : undefined}
+						ondragstart={() => (seret = w.widget.id)}
+						ondragend={() => (seret = null)}
+						ondragover={(e) => {
+							if (atur) e.preventDefault();
+						}}
+						ondrop={(e) => {
+							e.preventDefault();
+							lepas(w.widget.id);
+						}}
+					>
+						<KartuWidget
+							{w}
+							period={data.period}
+							{atur}
+							onnaik={() => geser(w.widget.id, -1)}
+							onturun={() => geser(w.widget.id, 1)}
+							onubah={() => {
+								widgetUbah = w.widget;
+								dlgWidget = true;
+							}}
+							onhapus={() => {
+								hapusTarget = w;
+								dlgHapus = true;
+							}}
+						/>
+					</div>
+				{/each}
 			</div>
 		{/if}
 
-		{#each kelompok_ as g (g.dataset_id)}
-			<section class="flex flex-col gap-3" aria-labelledby="ds-{g.dataset_id}">
-				<div class="flex items-center gap-2">
-					<h2 id="ds-{g.dataset_id}" class="font-semibold">{g.nama}</h2>
-					<StatusBadge status={g.status} />
-				</div>
-				<div class="grid grid-cols-4 gap-4" aria-busy={memuat}>
-					{#each g.widgets as w (w.widget.id)}
-						<div
-							class="{KOLOM[w.widget.size]} {atur ? 'cursor-grab' : ''} {seret === w.widget.id
-								? 'opacity-50'
-								: ''}"
-							draggable={atur}
-							role={atur ? 'listitem' : undefined}
-							ondragstart={() => (seret = w.widget.id)}
-							ondragend={() => (seret = null)}
-							ondragover={(e) => {
-								if (atur) e.preventDefault();
-							}}
-							ondrop={(e) => {
-								e.preventDefault();
-								lepas(w.widget.id);
-							}}
-						>
-							<KartuWidget
-								{w}
-								period={data.period}
-								{atur}
-								onnaik={() => geser(w.widget.id, -1)}
-								onturun={() => geser(w.widget.id, 1)}
-								onubah={() => {
-									widgetUbah = w.widget;
-									dlgWidget = true;
-								}}
-								onhapus={() => {
-									hapusTarget = w;
-									dlgHapus = true;
-								}}
-							/>
-						</div>
-					{/each}
-				</div>
-			</section>
-		{/each}
-
 		{#if atur}
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-3">
 				<Button
 					onclick={() => {
 						widgetUbah = null;
 						dlgWidget = true;
 					}}>+ Tambah widget</Button
 				>
+				{#if tampil.length > 0 && indikatorDs.length > 0}
+					<Button onclick={() => (dlgStandar = true)} disabled={membuat}
+						>Kembalikan ke widget standar</Button
+					>
+				{/if}
 				<span class="text-xs" style="color:var(--muted)"
 					>Geser widget atau pakai tombol panah untuk mengatur urutan.</span
 				>
 			</div>
 		{/if}
 
-		{#if data.kesiapan.length > 0}
-			<details
-				class="rounded-lg border bg-white"
-				style="border-color:var(--border)"
-				open={adaTemuan}
-			>
-				<summary class="px-4 py-3 text-sm font-medium cursor-pointer">
-					Status data {data.period ?? ''}
-					{#if adaTemuan}<span class="ml-2 text-xs" style="color:#92400e">ada temuan</span>{/if}
-				</summary>
-				<div class="overflow-x-auto border-t" style="border-color:var(--border)">
-					<table class="w-full text-sm">
-						<thead style="background:var(--bg)">
-							<tr>
-								<th scope="col" class="text-left font-medium px-4 py-2">Dataset</th>
-								<th scope="col" class="text-left font-medium px-4 py-2">Status</th>
-								<th scope="col" class="text-left font-medium px-4 py-2">Sumber</th>
-								<th scope="col" class="text-left font-medium px-4 py-2">Diimpor</th>
-								<th scope="col" class="text-left font-medium px-4 py-2">Temuan</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each data.kesiapan as d (d.dataset_id)}
-								<tr class="border-t align-top" style="border-color:var(--border)">
-									<th scope="row" class="text-left font-normal px-4 py-2">
-										<a href="/katalog/{d.dataset_id}?tab=status" class="hover:underline">{d.name}</a
-										>
-									</th>
-									<td class="px-4 py-2"><StatusBadge status={d.status} /></td>
-									<td class="px-4 py-2 max-w-[320px]" style="color:var(--muted)"
-										><span class="line-clamp-2" title={d.sumber ?? ''}>{d.sumber ?? '—'}</span></td
-									>
-									<td class="px-4 py-2 whitespace-nowrap" style="color:var(--muted)"
-										>{d.diimpor_pada ? formatWaktu(d.diimpor_pada) : '—'}</td
-									>
-									<td
-										class="px-4 py-2"
-										style="color:{d.temuan.length ? '#92400e' : 'var(--muted)'}"
-									>
-										{d.temuan.length ? d.temuan.join(' ') : '—'}
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			</details>
-		{/if}
-
-		<DialogEkspor bind:terbuka={dlgEkspor} {data} />
+		{#if dataTampil}<DialogEkspor
+				bind:terbuka={dlgEkspor}
+				data={dataTampil}
+				namaDataset={ds.name}
+			/>{/if}
+	{:else if data}
+		<p class="text-sm" style="color:var(--muted)">
+			Belum ada dataset. Buat dataset di menu <a href="/katalog" class="underline">Katalog</a>.
+		</p>
 	{/if}
 </div>
 
@@ -303,7 +342,15 @@
 	{indikator}
 	{kelompok}
 	awal={widgetUbah}
+	utama={ds?.name ?? null}
 	onsimpan={simpanWidget}
+/>
+<ConfirmDialog
+	bind:terbuka={dlgStandar}
+	judul="Kembalikan ke widget standar?"
+	pesan={`Widget ${ds?.name ?? ''} yang ada sekarang diganti dengan susunan standar. Widget lintas dataset tidak disentuh. Data dan indikator tidak terhapus.`}
+	labelKonfirmasi="Ganti"
+	onkonfirmasi={() => buatStandar(true)}
 />
 <ConfirmDialog
 	bind:terbuka={dlgHapus}

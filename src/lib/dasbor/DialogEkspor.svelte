@@ -7,7 +7,11 @@
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
 	import { judulWidget } from '#lib/format-dasbor';
 
-	let { terbuka = $bindable(false), data }: { terbuka?: boolean; data: DataBeranda } = $props();
+	let {
+		terbuka = $bindable(false),
+		data,
+		namaDataset = null
+	}: { terbuka?: boolean; data: DataBeranda; namaDataset?: string | null } = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let pilihan = $state<number[]>([]);
@@ -21,7 +25,7 @@
 			const nama =
 				data.widgets.find((w) => w.boleh_publikasi)?.indikator[0]?.name ?? 'Statistik Sektoral';
 			judul =
-				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : 'Statistik Sektoral DPMD'} Kabupaten ${data.kabupaten ?? ''} Tahun ${data.period ?? ''}`.replace(
+				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? 'Statistik Sektoral DPMD')} Kabupaten ${data.kabupaten ?? ''} Tahun ${data.period ?? ''}`.replace(
 					/\s+/g,
 					' '
 				);
@@ -52,7 +56,7 @@
 	<div class="flex flex-col max-h-[85vh]">
 		<div class="px-5 pt-4 pb-3 border-b" style="border-color:var(--border)">
 			<h2 id="judul-dlg-ekspor" class="text-base font-semibold">
-				Ekspor untuk website DPMD, tahun {data.period}
+				Ekspor {namaDataset ?? ''} tahun {data.period}
 			</h2>
 			<p class="text-sm" style="color:var(--muted)">
 				Pilih widget yang ikut dipublikasikan. PDF dan berkas pendamping dibuat di komputer ini,

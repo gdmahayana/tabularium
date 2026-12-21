@@ -10,7 +10,9 @@ import {
 	htmlWidget,
 	lembarWidget,
 	namaBerkas,
-	kelompokWidget
+	kelompokWidget,
+	widgetStandar,
+	widgetDataset
 } from '../../src/lib/format-dasbor.ts';
 import { langkahDari, bolehPublikasi } from '../../src/lib/status.ts';
 import type { DataWidget } from '../../src/lib/api.ts';
@@ -146,4 +148,31 @@ test('widget dikelompokkan per dataset menurut urutan widget', () => {
 			['Satu', 1]
 		]
 	);
+});
+
+test('widget standar seragam: persen jadi indikator utama', () => {
+	const w = widgetStandar([
+		{ id: 1, unit: 'desa' },
+		{ id: 2, unit: 'persen' },
+		{ id: 3, unit: 'desa', archived_at: '2026-01-01' }
+	]);
+	assert.deepEqual(
+		w.map((x) => [x.kind, x.indicator_ids]),
+		[
+			['kartu', [2]],
+			['kartu', [1]],
+			['batang', [2]],
+			['tren', [2]],
+			['tabel', [2, 1]]
+		]
+	);
+	assert.deepEqual(widgetStandar([]), []);
+});
+
+test('widget lintas dataset tampil di setiap dataset yang dipakainya', () => {
+	const a = { ...widget('kartu'), dataset_ids: [1] };
+	const b = { ...widget('tabel'), dataset_ids: [1, 2] };
+	assert.equal(widgetDataset([a, b], 2).length, 1);
+	assert.equal(widgetDataset([a, b], 1).length, 2);
+	assert.equal(widgetDataset([a, b], null).length, 0);
 });
