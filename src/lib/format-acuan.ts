@@ -91,3 +91,16 @@ export function pilihanTujuan(
 			.map((d) => ({ nilai: `${d.id}:item`, label: d.name }))
 	];
 }
+
+/** Daftar yang tampil di Katalog: buatan sendiri, dan wilayah yang sudah berisi. */
+export const acuanBerisi = (semua: DaftarAcuan[]): DaftarAcuan[] =>
+	semua.filter((d) => d.kind === 'umum' || (d.kind === 'wilayah' && d.kecamatan > 0));
+
+/** "8 kecamatan, 78 desa atau kelurahan, dipakai 2 dataset". */
+export function ringkasAcuan(d: DaftarAcuan): string {
+	const isi =
+		d.kind === 'wilayah'
+			? `${d.kecamatan} kecamatan, ${d.jumlah} desa atau kelurahan`
+			: `${d.jumlah} baris`;
+	return `${isi}, ${d.dataset ? `dipakai ${d.dataset} dataset` : 'belum dipakai dataset'}`;
+}

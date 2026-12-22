@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { BarisKelola, BedaAcuan, DaftarAcuan } from '../../src/lib/api.ts';
 import {
+	acuanBerisi,
 	keteranganBeda,
 	pilihanAwal,
 	pilihanTujuan,
+	ringkasAcuan,
 	saringBaris,
 	tampilKode
 } from '../../src/lib/format-acuan.ts';
@@ -98,4 +100,17 @@ test('tujuan hubungan tidak berantai', () => {
 	);
 	semua.push(l(5, { link_list_id: 2, link_level: 'item' }));
 	assert.deepEqual(pilihanTujuan(semua, 2), []);
+});
+
+test('katalog menampilkan daftar yang berisi beserta pemakaiannya', () => {
+	const semua = [
+		{ id: 0, name: 'Tanpa acuan', kind: 'tunggal', jumlah: 1, kecamatan: 0, dataset: 1 },
+		{ id: 1, name: 'Wilayah', kind: 'wilayah', jumlah: 0, kecamatan: 0, dataset: 0 },
+		{ id: 2, name: 'Wilayah Uji', kind: 'wilayah', jumlah: 5, kecamatan: 2, dataset: 3 },
+		{ id: 3, name: 'OPD', kind: 'umum', jumlah: 4, kecamatan: 0, dataset: 0 }
+	] as DaftarAcuan[];
+	assert.deepEqual(acuanBerisi(semua).map(ringkasAcuan), [
+		'2 kecamatan, 5 desa atau kelurahan, dipakai 3 dataset',
+		'4 baris, belum dipakai dataset'
+	]);
 });

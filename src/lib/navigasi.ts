@@ -19,7 +19,6 @@ export const MENU_UTAMA: KelompokMenu[] = [
 		judul: 'Perencanaan',
 		item: [
 			{ label: 'Katalog dan metadata', href: '/katalog' },
-			{ label: 'Daftar acuan', href: '/daftar' },
 			{ label: 'Kegiatan statistik', href: '/kegiatan' },
 			{ label: 'Indikator', href: '/intelijen' }
 		]
