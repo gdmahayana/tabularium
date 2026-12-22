@@ -5,7 +5,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::database::{
-    indicator_service,
+    ref_list_service,
     mapping_service,
     metadata_service,
 };
@@ -143,6 +143,11 @@ fn nilai_indikator(
     let Some(ind_id) = ind_id else {
         return Ok((None, "kosong".to_string(), false));
     };
+    // Lembar disusun untuk satu wilayah; indikator dari daftar acuan lain diambil totalnya.
+    let list = ref_list_service::acuan_indikator(conn, ind_id)?.first().copied();
+    let Some(region_id) = list.map(|l| ref_list_service::setara(conn, region_id, l)).transpose()?.flatten() else {
+        return Ok((None, "kosong".to_string(), false));
+    };
 
     let row: Option<(Option<f64>, String, i64)> = conn
         .query_row(
@@ -166,25 +171,40 @@ pub(crate) fn nilai_variabel(
     period_value: &str,
     region_id: i64,
 ) -> Result<(Option<f64>, String, bool), String> {
-    // Agregasi rekursif: jumlah seluruh sub-wilayah
-    let total: Option<f64> = conn
-        .query_row(
-            "WITH RECURSIVE sub(id) AS (
-                 SELECT ?1
-                 UNION ALL
-                 SELECT u.id FROM ref_unit u JOIN sub s ON u.parent_id = s.id
-             )
-             SELECT SUM(o.value_num) FROM observation o
-             JOIN variable v ON v.id = o.variable_id
-             WHERE v.code = ?2
-               AND o.period_value = ?3
-               AND o.value_status = 'terisi'
-               AND o.value_num IS NOT NULL
-               AND o.unit_id IN (SELECT id FROM sub)",
-            params![region_id, source_ref, period_value],
-            |r| r.get(0),
+    // Agregasi rekursif: jumlah seluruh baris di bawah region_id. Variabel dari daftar acuan lain
+    // diambil total daftarnya.
+    let variabel: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT v.id, d.list_id FROM variable v JOIN dataset d ON d.id = v.dataset_id WHERE v.code = ?1",
         )
+        .map_err(err)?
+        .query_map([source_ref], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
         .map_err(err)?;
+    let mut total: Option<f64> = None;
+    for (id, list) in variabel {
+        let Some(region) = ref_list_service::setara(conn, region_id, list)? else { continue };
+        let jumlah: Option<f64> = conn
+            .query_row(
+                "WITH RECURSIVE sub(id) AS (
+                     SELECT ?1
+                     UNION ALL
+                     SELECT u.id FROM ref_unit u JOIN sub s ON u.parent_id = s.id
+                 )
+                 SELECT SUM(value_num) FROM observation
+                 WHERE variable_id = ?2
+                   AND period_value = ?3
+                   AND value_status = 'terisi'
+                   AND unit_id IN (SELECT id FROM sub)",
+                params![region, id, period_value],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if let Some(j) = jumlah {
+            total = Some(total.unwrap_or(0.0) + j);
+        }
+    }
 
     match total {
         Some(v) => Ok((Some(v), "terisi".to_string(), false)),
@@ -418,13 +438,9 @@ mod tests {
     use crate::database::indicator_service::{self, IndicatorInput, IndicatorVariabel};
 
     fn db() -> Connection {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(include_str!("../../migrations/0001_init.sql")).unwrap();
-        conn.execute_batch(include_str!("../../migrations/0004_indicator.sql")).unwrap();
-        conn.execute_batch(include_str!("../../migrations/0005_portal_mapping.sql")).unwrap();
-        conn.execute_batch(include_str!("../../migrations/0006_sdi_workbench.sql")).unwrap();
-        conn.execute_batch(include_str!("../../migrations/0009_indicator_aggregate_metadata.sql")).unwrap();
-        conn.execute_batch(include_str!("../../migrations/0013_metadata_package.sql")).unwrap();
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::database::migrations::configure(&conn).unwrap();
+        crate::database::migrations::run_migrations(&mut conn).unwrap();
         conn.execute_batch(
             "INSERT INTO dataset (id, name, period_type)
              VALUES (1, 'Data PKK', 'tahunan');

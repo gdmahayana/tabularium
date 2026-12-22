@@ -28,6 +28,7 @@
 	let menghitung = $state(false);
 
 	let indikator = $state<Indicator[]>([]);
+	let acuan = $state<Record<number, string>>({});
 	let kelompok = $state<Record<number, string>>({});
 	/** Dataset yang sedang dibuka; disimpan di perangkat agar dibuka lagi berikutnya. */
 	let dsAktif = $state<number | null>(null);
@@ -76,6 +77,7 @@
 		const varDs: Record<number, string> = {};
 		for (const d of ds) for (const v of await api.variable.daftar(d.id)) varDs[v.id] = d.name;
 		indikator = inds;
+		acuan = Object.fromEntries(ds.map((d) => [d.id, d.list_kind]));
 		kelompok = Object.fromEntries(
 			inds.map((i) => [i.id, varDs[i.variables[0]?.variable_id ?? -1] ?? 'Lainnya'])
 		);
@@ -92,6 +94,8 @@
 	const dataTampil = $derived(data ? { ...data, widgets: tampil } : null);
 	const indikatorDs = $derived(indikator.filter((i) => ds && kelompok[i.id] === ds.name));
 
+	const adaRincian = $derived(dsAktif === null || acuan[dsAktif] !== 'tunggal');
+
 	function pilihDataset(id: number) {
 		dsAktif = id;
 		localStorage.setItem(KUNCI_DS, String(id));
@@ -105,7 +109,7 @@
 			if (ganti)
 				for (const w of tampil.filter((w) => w.dataset_ids.length === 1))
 					await api.beranda.hapus(w.widget.id);
-			for (const w of widgetStandar(indikatorDs)) await api.beranda.tambah(w);
+			for (const w of widgetStandar(indikatorDs, adaRincian)) await api.beranda.tambah(w);
 			await muat();
 		} catch (e) {
 			galat = String(e);
@@ -255,8 +259,8 @@
 						>{membuat ? 'Membuat…' : 'Buat widget standar'}</Button
 					>
 					<p class="text-xs max-w-[460px]">
-						Susunan yang sama untuk setiap dataset: kartu angka, grafik per kecamatan, tren, dan
-						tabel ringkasan. Bisa diubah sesudahnya.
+						Susunan yang sama untuk setiap dataset: kartu angka, grafik rincian, tren, dan tabel
+						ringkasan. Bisa diubah sesudahnya.
 					</p>
 				{:else}
 					<p class="text-xs">

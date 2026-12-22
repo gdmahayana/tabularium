@@ -18,6 +18,27 @@ export interface Dataset {
   status: string;
   created_at: string;
   updated_at: string;
+  /** Daftar acuan barisnya: 0 = tanpa acuan, 1 = wilayah, lainnya buatan pengguna. */
+  list_id: number;
+  list_name: string;
+  list_kind: JenisAcuan;
+  row_level: 'desa' | 'kecamatan' | 'item' | 'total';
+}
+
+export type JenisAcuan = 'wilayah' | 'tunggal' | 'umum';
+
+export interface DaftarAcuan {
+  id: number;
+  name: string;
+  kind: JenisAcuan;
+  jumlah: number;
+}
+
+export interface CocokAcuan {
+  source_name: string;
+  unit_id: number | null;
+  unit_name: string | null;
+  match_kind: 'persis' | 'normalisasi' | 'tidak_cocok';
 }
 
 export interface BuatDatasetInput {
@@ -28,6 +49,8 @@ export interface BuatDatasetInput {
   period_type: string;
   owner?: string;
   source?: string;
+  list_id?: number;
+  row_level?: string;
 }
 
 export interface UbahDatasetInput {
@@ -402,10 +425,13 @@ export interface BarisWilayah {
 export interface DataWidget {
   widget: Widget;
   indikator: IndikatorWidget[];
-  kabupaten: BarisWilayah | null;
+  /** Nilai seluruh daftar acuan: kabupaten, "Semua OPD", atau satu-satunya nilai. */
+  total: BarisWilayah | null;
+  /** Sebutan baris rincian ("kecamatan", "OPD"); null bila datanya tanpa acuan. */
+  rincian_label: string | null;
   periode_sebelumnya: string | null;
   sebelumnya: BarisWilayah | null;
-  kecamatan: BarisWilayah[];
+  rincian: BarisWilayah[];
   tren: { period: string; nilai: number | null }[][];
   status: string | null;
   boleh_publikasi: boolean;
@@ -819,6 +845,15 @@ export const api = {
     eksporJson:        (profileId: string, periodValue: string, regionId: number) =>
       invoke<unknown>('cmd_ekspor_json', { profileId, periodValue, regionId }),
   },
+  acuan: {
+    daftar:      ()                                 => invoke<DaftarAcuan[]>('cmd_daftar_acuan'),
+    buat:        (name: string, items: string[])    => invoke<number>('cmd_buat_acuan', { name, items }),
+    tambahBaris: (listId: number, items: string[])  => invoke<number>('cmd_tambah_baris_acuan', { listId, items }),
+    cocokkan:    (datasetId: number, names: string[]) => invoke<CocokAcuan[]>('cmd_match_units', { datasetId, names }),
+  },
+  /** Nilai baru yang diketik langsung; nilai yang sudah ada diubah lewat perbaikan data. */
+  isiLangsung: (dataset_id: number, period_value: string, items: ItemPerbaikan[]) =>
+    invoke<number>('cmd_isi_langsung', { input: { dataset_id, period_value, items } }),
   impor: {
     inspeksiFile:   (path: string) =>
       invoke<Record<string, { columns: string[]; row_count: number; preview: Record<string,unknown>[] }>>('cmd_inspeksi_file', { path }),

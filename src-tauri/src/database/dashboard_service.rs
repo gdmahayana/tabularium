@@ -3,7 +3,7 @@
 //! Spesifikasi: `docs/spec/dasbor-dan-publikasi.md`. Hanya membaca hasil indikator; widget
 //! adalah pengaturan tampilan, bukan data statistik, jadi tidak lewat audit.
 use crate::database::dataset_period_service::{boleh_dipublikasikan, peringkat, URUTAN_STATUS};
-use crate::database::{indeks_desa, indicator_service, metadata_service};
+use crate::database::{indeks_desa, indicator_service, metadata_service, ref_list_service};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -59,11 +59,14 @@ pub struct TitikTren {
 pub struct DataWidget {
     pub widget: Widget,
     pub indikator: Vec<IndikatorWidget>,
-    pub kabupaten: Option<BarisWilayah>,
+    /// Nilai seluruh daftar acuan: kabupaten, "Semua OPD", atau satu-satunya nilai.
+    pub total: Option<BarisWilayah>,
+    /// Sebutan baris rincian ("kecamatan", "OPD"); `None` bila datanya tanpa acuan.
+    pub rincian_label: Option<String>,
     pub periode_sebelumnya: Option<String>,
     pub sebelumnya: Option<BarisWilayah>,
-    pub kecamatan: Vec<BarisWilayah>,
-    /// Nilai kabupaten setiap periode, satu deret per indikator.
+    pub rincian: Vec<BarisWilayah>,
+    /// Nilai total setiap periode, satu deret per indikator.
     pub tren: Vec<Vec<TitikTren>>,
     /// Status data gabungan (yang paling awal di antara dataset pembangun); `None` = belum ada data.
     pub status: Option<String>,
@@ -313,33 +316,6 @@ pub(crate) fn dataset_indikator(conn: &Connection, id: i64) -> Result<Vec<i64>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(err)
 }
 
-/// Kabupaten utama: kabupaten pertama menurut kode (Karangasem, 5107).
-pub(crate) fn kabupaten(conn: &Connection) -> Result<Option<(i64, String)>, String> {
-    conn.query_row(
-        "SELECT id, name FROM ref_unit
-         WHERE level = 'kabupaten' AND valid_to IS NULL
-         ORDER BY code IS NULL, code, id LIMIT 1",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .optional()
-    .map_err(err)
-}
-
-fn kecamatan(conn: &Connection, kab: i64) -> Result<Vec<(i64, String)>, String> {
-    let mut st = conn
-        .prepare(
-            "SELECT id, name FROM ref_unit
-             WHERE parent_id = ?1 AND level = 'kecamatan' AND valid_to IS NULL
-             ORDER BY code IS NULL, code, name",
-        )
-        .map_err(err)?;
-    let rows = st
-        .query_map([kab], |r| Ok((r.get(0)?, r.get(1)?)))
-        .map_err(err)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(err)
-}
-
 /// (nilai, usang, ada_baris)
 fn nilai(conn: &Connection, ind: i64, region: i64, period: &str) -> Result<(Option<f64>, bool, bool), String> {
     let r: Option<(Option<f64>, i64)> = conn
@@ -403,8 +379,6 @@ fn data_widget(
     conn: &Connection,
     w: Widget,
     period: Option<&str>,
-    kab: Option<&(i64, String)>,
-    kec: &[(i64, String)],
     periode: &[String],
 ) -> Result<DataWidget, String> {
     let mut indikator = Vec::new();
@@ -417,11 +391,41 @@ fn data_widget(
         datasets.extend(dataset_indikator(conn, *id)?);
     }
     let ds: Vec<i64> = datasets.into_iter().collect();
+    let list = match indikator.first() {
+        Some(i) => ref_list_service::acuan_indikator(conn, i.id)?.first().copied(),
+        None => None,
+    }
+    .unwrap_or(ref_list_service::WILAYAH);
+    let total = ref_list_service::total(conn, list)?;
+    let kec = match &total {
+        Some((id, _)) => ref_list_service::rincian(conn, *id)?,
+        None => vec![],
+    };
+    // Hasil setiap indikator tersimpan menurut daftar acuannya sendiri.
+    let setara = |ind: i64, region: i64| -> Result<Option<i64>, String> {
+        match ref_list_service::acuan_indikator(conn, ind)?.first() {
+            Some(l) => ref_list_service::setara(conn, region, *l),
+            None => Ok(Some(region)),
+        }
+    };
+    let nama_total = |n: &str| if list == ref_list_service::WILAYAH { format!("Kabupaten {n}") } else { n.to_string() };
+    let rincian_label = match list {
+        ref_list_service::WILAYAH => Some("kecamatan".to_string()),
+        ref_list_service::TUNGGAL => None,
+        l => Some(
+            conn.query_row("SELECT name FROM ref_list WHERE id = ?1", [l], |r| r.get(0))
+                .map_err(err)?,
+        ),
+    };
     let mut usang = false;
     let mut belum = false;
     let mut baris = |region: i64, name: &str, p: &str, hitung_tanda: bool| -> Result<BarisWilayah, String> {
         let mut nilai_baris = Vec::new();
         for i in &indikator {
+            let Some(region) = setara(i.id, region)? else {
+                nilai_baris.push(None);
+                continue;
+            };
             let (v, s, ada) = nilai(conn, i.id, region, p)?;
             if hitung_tanda {
                 usang |= s;
@@ -431,24 +435,25 @@ fn data_widget(
         }
         Ok(BarisWilayah { region_id: region, name: name.to_string(), nilai: nilai_baris })
     };
-    let (mut kabupaten_baris, mut sebelumnya, mut kecamatan_baris) = (None, None, Vec::new());
+    let (mut total_baris, mut sebelumnya, mut rincian_baris) = (None, None, Vec::new());
     let mut periode_lalu = None;
-    if let (Some(p), Some((kid, knama))) = (period, kab) {
-        kabupaten_baris = Some(baris(*kid, knama, p, true)?);
+    if let (Some(p), Some((kid, knama))) = (period, &total) {
+        total_baris = Some(baris(*kid, &nama_total(knama), p, true)?);
         if let Some(pl) = periode_sebelumnya(p).filter(|pl| periode.contains(pl)) {
-            sebelumnya = Some(baris(*kid, knama, &pl, false)?);
+            sebelumnya = Some(baris(*kid, &nama_total(knama), &pl, false)?);
             periode_lalu = Some(pl);
         }
-        for (id, nama) in kec {
-            kecamatan_baris.push(baris(*id, nama, p, true)?);
+        for (id, nama) in &kec {
+            rincian_baris.push(baris(*id, nama, p, true)?);
         }
     }
     let mut tren = Vec::new();
-    if let Some((kid, _)) = kab {
+    if let Some((kid, _)) = &total {
         for i in &indikator {
             let mut deret = Vec::new();
+            let Some(kid) = setara(i.id, *kid)? else { continue };
             for p in periode {
-                deret.push(TitikTren { period: p.clone(), nilai: nilai(conn, i.id, *kid, p)?.0 });
+                deret.push(TitikTren { period: p.clone(), nilai: nilai(conn, i.id, kid, p)?.0 });
             }
             tren.push(deret);
         }
@@ -482,10 +487,11 @@ fn data_widget(
     Ok(DataWidget {
         widget: w,
         indikator,
-        kabupaten: kabupaten_baris,
+        total: total_baris,
+        rincian_label,
         periode_sebelumnya: periode_lalu,
         sebelumnya,
-        kecamatan: kecamatan_baris,
+        rincian: rincian_baris,
         tren,
         status,
         boleh_publikasi,
@@ -514,14 +520,10 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
         Some(p) => Some(p.to_string()),
         None => periode.last().cloned(),
     };
-    let kab = kabupaten(conn)?;
-    let kec = match &kab {
-        Some((id, _)) => kecamatan(conn, *id)?,
-        None => vec![],
-    };
+    let kab = ref_list_service::total(conn, ref_list_service::WILAYAH)?;
     let mut hasil = Vec::new();
     for w in widgets {
-        hasil.push(data_widget(conn, w, pilih.as_deref(), kab.as_ref(), &kec, &periode)?);
+        hasil.push(data_widget(conn, w, pilih.as_deref(), &periode)?);
     }
     let mut kesiapan = Vec::new();
     let mut st = conn
@@ -649,9 +651,9 @@ mod tests {
         assert_eq!(d.period.as_deref(), Some("2026"));
         assert_eq!(d.periode, vec!["2025", "2026"]);
         let w = &d.widgets[0];
-        assert_eq!(w.kabupaten.as_ref().unwrap().nilai, vec![Some(15.0)]);
+        assert_eq!(w.total.as_ref().unwrap().nilai, vec![Some(15.0)]);
         assert_eq!(w.sebelumnya.as_ref().unwrap().nilai, vec![Some(6.0)]);
-        assert_eq!(w.kecamatan.iter().map(|k| k.nilai[0]).collect::<Vec<_>>(), vec![Some(9.0), Some(6.0)]);
+        assert_eq!(w.rincian.iter().map(|k| k.nilai[0]).collect::<Vec<_>>(), vec![Some(9.0), Some(6.0)]);
         assert_eq!(w.tren[0].iter().map(|t| t.nilai).collect::<Vec<_>>(), vec![Some(6.0), Some(15.0)]);
         assert_eq!(w.status.as_deref(), Some("draf"));
         assert!(!w.boleh_publikasi);
@@ -700,7 +702,7 @@ mod tests {
         indicator_service::hitung_untuk_dataset(&c, 1, "2026").unwrap();
         let w = &data(&c, Some("2026")).unwrap().widgets[0];
         assert!(!w.usang);
-        assert_eq!(w.kabupaten.as_ref().unwrap().nilai, vec![Some(21.0)]);
+        assert_eq!(w.total.as_ref().unwrap().nilai, vec![Some(21.0)]);
     }
 
     #[test]

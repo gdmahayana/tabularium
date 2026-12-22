@@ -25,7 +25,7 @@
 			const nama =
 				data.widgets.find((w) => w.boleh_publikasi)?.indikator[0]?.name ?? 'Statistik Sektoral';
 			judul =
-				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? 'Statistik Sektoral DPMD')} Kabupaten ${data.kabupaten ?? ''} Tahun ${data.period ?? ''}`.replace(
+				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? 'Statistik Sektoral DPMD')}${data.widgets.some((w) => w.rincian_label === 'kecamatan') ? ` Kabupaten ${data.kabupaten ?? ''}` : ''} Tahun ${data.period ?? ''}`.replace(
 					/\s+/g,
 					' '
 				);

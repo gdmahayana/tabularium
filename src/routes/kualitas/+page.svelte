@@ -91,7 +91,7 @@
 
 	function perbaiki(t: Temuan) {
 		// Temuan tingkat kabupaten menyangkut semua wilayah, jadi tabel tidak disaring.
-		cari = t.unit_level === 'kabupaten' ? '' : (t.unit_name ?? '');
+		cari = t.unit_level === 'kabupaten' || t.unit_level === 'total' ? '' : (t.unit_name ?? '');
 		sorot = t.variable_ids;
 		tab = 'perbaiki';
 	}

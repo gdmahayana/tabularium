@@ -4,6 +4,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 
 - `status-dataset-periode.md`: status pemeriksaan per dataset-periode, transisi, kunci, versi (PRD KF-01 sampai KF-06)
 - `validasi-silang.md`: aturan validasi tersimpan, validasi silang, halaman Kualitas Data (KF-07 sampai KF-10)
+- `dataset-umum.md`: apa yang diwakili satu baris (wilayah, daftar buatan, tanpa acuan), impor, dan isi langsung
 - `perbaikan-data.md`: mengubah nilai tersimpan dengan alasan, jejak nilai lama, dan pembukaan revisi
 - `metadata.md`: MS-Keg, MS-Var, MS-Ind, kaidah nama, rujukan Daftar Data (KF-11 sampai KF-14)
 - `paket-serah-data.md`: isi paket, reprodusibilitas, profil isian portal DPMD (KF-05, KF-15, KF-16)

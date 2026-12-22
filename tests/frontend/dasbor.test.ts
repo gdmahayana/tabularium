@@ -34,10 +34,11 @@ function widget(kind: DataWidget['widget']['kind']): DataWidget {
 				is_public: true
 			}
 		],
-		kabupaten: { region_id: 1, name: 'Contoh', nilai: [50] },
+		total: { region_id: 1, name: 'Kabupaten Contoh', nilai: [50] },
+		rincian_label: 'kecamatan',
 		periode_sebelumnya: '2025',
 		sebelumnya: { region_id: 1, name: 'Contoh', nilai: [25] },
-		kecamatan: [
+		rincian: [
 			{ region_id: 2, name: 'Kec "A"', nilai: [100] },
 			{ region_id: 3, name: 'Kec B', nilai: [null] }
 		],
@@ -49,6 +50,7 @@ function widget(kind: DataWidget['widget']['kind']): DataWidget {
 		],
 		status: 'disetujui',
 		boleh_publikasi: true,
+		dibatasi: false,
 		dataset_ids: [1],
 		sumber: ['Sumber <uji>'],
 		diimpor_pada: null,
@@ -64,6 +66,8 @@ test('nilai diformat gaya Indonesia menurut ukuran', () => {
 	assert.equal(formatNilai(56, jumlah), '56 desa');
 	assert.equal(formatNilai(1234, jumlah, false), '1.234');
 	assert.equal(formatNilai(null, persen), '—');
+	assert.equal(formatNilai(82, { measure: null, unit: 'orang' }), '82 orang');
+	assert.equal(formatNilai(1250.5, { measure: null, unit: null }), '1.250,5');
 });
 
 test('perubahan menyebut arah, besar, dan nilai lalu', () => {
@@ -78,6 +82,18 @@ test('judul bawaan dibentuk dari indikator dan bentuk', () => {
 	const w = widget('kartu');
 	w.widget.title = 'Judul sendiri';
 	assert.equal(judulWidget(w, '2026'), 'Judul sendiri');
+});
+
+test('daftar lain memakai namanya sendiri, dan data tanpa acuan tidak punya rincian', () => {
+	const opd = { ...widget('batang'), rincian_label: 'OPD' };
+	assert.equal(judulWidget(opd, '2026'), 'Persentase Uji per OPD, 2026');
+	assert.match(csvWidget({ ...widget('tabel'), rincian_label: 'OPD' }, '2026'), /\r\nOPD;/);
+	const tunggal = { ...widget('tabel'), rincian_label: null, rincian: [] };
+	assert.equal(judulWidget(tunggal, '2026'), 'Ringkasan, 2026');
+	assert.deepEqual(
+		widgetStandar([{ id: 1, unit: 'orang' }], false).map((w) => w.kind),
+		['kartu', 'tren']
+	);
 });
 
 test('CSV: titik koma, kutip dilindungi, kosong tetap kosong, baris kabupaten di akhir', () => {

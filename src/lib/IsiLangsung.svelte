@@ -1,0 +1,219 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Mengetik nilai baru tanpa berkas. Nilai yang sudah tersimpan hanya ditampilkan; mengubahnya
+     lewat Kualitas Data supaya ada alasannya. -->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import {
+		api,
+		type Dataset,
+		type ItemPerbaikan,
+		type BarisTabel,
+		type TabelPerbaikan,
+		type VariabelTabel
+	} from '#lib/api';
+	import Button from '#lib/ui/Button.svelte';
+	import { bacaIsian, tampilNilai, tautanKualitas } from '#lib/format-kualitas';
+	import { contohPeriode, periksaPeriode } from '#lib/periode';
+
+	let datasets = $state<Dataset[]>([]);
+	let datasetId = $state(0);
+	let periode = $state('');
+	/** Periode yang tabelnya sedang tampil. */
+	let dibuka = $state('');
+	let tabel = $state<TabelPerbaikan | null>(null);
+	let isian = $state<Record<string, string>>({});
+	let galat = $state('');
+	let pesan = $state('');
+	let proses = $state(false);
+
+	const ds = $derived(datasets.find((d) => d.id === datasetId));
+	const tunggal = $derived(ds?.list_kind === 'tunggal');
+	const kunci = (b: BarisTabel, v: VariabelTabel) => `${b.unit_id}:${v.id}`;
+
+	onMount(async () => {
+		try {
+			datasets = await api.dataset.daftar();
+		} catch (e) {
+			galat = String(e);
+		}
+	});
+
+	async function buka() {
+		galat = '';
+		pesan = '';
+		const salah = ds ? periksaPeriode(ds.period_type, periode) : 'Pilih dataset dulu.';
+		if (salah) {
+			galat = salah;
+			return;
+		}
+		isian = {};
+		try {
+			tabel = await api.perbaikan.tabel(datasetId, periode.trim());
+			dibuka = periode.trim();
+		} catch (e) {
+			galat = String(e);
+		}
+	}
+
+	const olahan = $derived.by(() => {
+		const items: ItemPerbaikan[] = [];
+		const salah: Record<string, string> = {};
+		for (const b of tabel?.baris ?? [])
+			for (const v of tabel?.variabel ?? []) {
+				const teks = isian[kunci(b, v)] ?? '';
+				// Sel yang dibiarkan kosong belum diisi, bukan nol dan bukan "Kosong".
+				if (teks.trim() === '') continue;
+				const nilai = bacaIsian(teks, v.data_type);
+				if ('galat' in nilai) salah[kunci(b, v)] = nilai.galat;
+				else items.push({ variable_id: v.id, unit_id: b.unit_id, ...nilai });
+			}
+		return { items, salah };
+	});
+	const jumlahSalah = $derived(Object.keys(olahan.salah).length);
+
+	async function simpan() {
+		proses = true;
+		galat = '';
+		try {
+			const n = await api.isiLangsung(datasetId, dibuka, olahan.items);
+			await buka();
+			pesan = `${n} nilai tersimpan.`;
+		} catch (e) {
+			galat = String(e);
+		} finally {
+			proses = false;
+		}
+	}
+</script>
+
+{#snippet isi(b: BarisTabel, v: VariabelTabel)}
+	{@const kk = kunci(b, v)}
+	{#if b.nilai[v.id]}
+		<span style="color:var(--muted)" title="Sudah tersimpan. Ubah lewat Kualitas Data."
+			>{tampilNilai(b.nilai[v.id].status, b.nilai[v.id].nilai)}</span
+		>
+	{:else}
+		<input
+			value={isian[kk] ?? ''}
+			oninput={(e) => (isian[kk] = e.currentTarget.value)}
+			aria-label="{v.name}, {b.unit_name}"
+			aria-invalid={olahan.salah[kk] ? 'true' : undefined}
+			placeholder={v.data_type === 'date' ? 'TTTT-BB-HH' : ''}
+			class="w-full rounded border px-2 py-1 {olahan.salah[kk] ? 'border-red-500 bg-red-50' : ''}"
+			style={olahan.salah[kk] ? '' : 'border-color:var(--border)'}
+		/>
+		{#if olahan.salah[kk]}<span class="text-xs text-red-700">{olahan.salah[kk]}</span>{/if}
+	{/if}
+{/snippet}
+
+<form
+	class="flex flex-wrap items-end gap-3 mb-4 text-sm"
+	onsubmit={(e) => {
+		e.preventDefault();
+		buka();
+	}}
+>
+	<label
+		>Dataset
+		<select
+			bind:value={datasetId}
+			onchange={() => (tabel = null)}
+			class="mt-1 block border rounded px-2 py-1.5 bg-white"
+			style="border-color:var(--border)"
+		>
+			<option value={0}>Pilih dataset</option>
+			{#each datasets as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
+		</select>
+	</label>
+	{#if ds?.period_type !== 'tanpa_periode'}
+		<label
+			>Periode
+			<input
+				bind:value={periode}
+				placeholder={contohPeriode(ds?.period_type ?? 'tahunan')}
+				class="mt-1 block border rounded px-2 py-1.5 w-32"
+				style="border-color:var(--border)"
+			/>
+		</label>
+	{/if}
+	<Button type="submit">Buka isian</Button>
+</form>
+
+{#if galat}<p class="text-sm text-red-700 mb-3" role="alert">{galat}</p>{/if}
+{#if pesan}
+	<p class="text-sm text-green-700 mb-3" role="status">
+		{pesan}
+		<a href={tautanKualitas(datasetId, dibuka)} class="underline">Periksa kualitas data</a>
+	</p>
+{/if}
+
+{#if tabel}
+	{#if tabel.variabel.length === 0}
+		<p class="text-sm" style="color:var(--muted)">
+			Dataset ini belum punya variabel. Tambahkan dulu di <a
+				href="/katalog/{datasetId}"
+				class="underline">Katalog Data</a
+			>.
+		</p>
+	{:else if tunggal && tabel.baris[0]}
+		<div class="grid gap-3 max-w-md text-sm">
+			{#each tabel.variabel as v (v.id)}
+				<div>
+					<div class="mb-1">
+						{v.name}{#if v.unit}<span style="color:var(--muted)"> ({v.unit})</span>{/if}
+					</div>
+					{@render isi(tabel.baris[0], v)}
+				</div>
+			{/each}
+		</div>
+	{:else}
+		<div
+			class="border rounded-lg overflow-auto max-h-[60vh] bg-white"
+			style="border-color:var(--border)"
+		>
+			<table class="text-sm w-full">
+				<thead class="sticky top-0" style="background:var(--bg)">
+					<tr>
+						<th scope="col" class="text-left px-3 py-2 font-medium"
+							>{ds?.list_kind === 'umum' ? ds.list_name : 'Wilayah'}</th
+						>
+						{#each tabel.variabel as v (v.id)}
+							<th scope="col" class="text-left px-3 py-2 font-medium min-w-32"
+								>{v.name}{#if v.unit}<span class="font-normal" style="color:var(--muted)">
+										({v.unit})</span
+									>{/if}</th
+							>
+						{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each tabel.baris as b (b.unit_id)}
+						<tr class="border-t" style="border-color:var(--border)">
+							<th scope="row" class="text-left px-3 py-1 font-normal whitespace-nowrap"
+								>{b.unit_name}{#if b.unit_level === 'desa' && b.induk}<span
+										class="text-xs"
+										style="color:var(--muted)">, {b.induk}</span
+									>{/if}</th
+							>
+							{#each tabel.variabel as v (v.id)}<td class="px-2 py-1">{@render isi(b, v)}</td
+								>{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+	{#if tabel.variabel.length > 0}
+		<div class="flex flex-wrap items-center gap-3 mt-3 text-sm">
+			<Button
+				varian="utama"
+				disabled={proses || olahan.items.length === 0 || jumlahSalah > 0}
+				onclick={simpan}>{proses ? 'Menyimpan…' : `Simpan ${olahan.items.length} nilai`}</Button
+			>
+			{#if jumlahSalah}<span class="text-red-700">{jumlahSalah} isian belum benar</span>{/if}
+			<span style="color:var(--muted)"
+				>Yang tidak diisi dibiarkan belum ada nilainya, tidak dianggap nol.</span
+			>
+		</div>
+	{/if}
+{/if}

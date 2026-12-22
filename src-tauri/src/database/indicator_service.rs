@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Indicator Registry, penghitungan indikator, dan penandaan hasil usang.
-use crate::database::metadata_service;
+use crate::database::{metadata_service, ref_list_service};
 use crate::expression::{self, Context, Expr};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -496,6 +496,17 @@ pub(crate) fn hitung_wilayah(
     let mut ctx = Context::new();
     for v in &ind.variables {
         let periode_data = geser_periode(period, v.period_offset)?;
+        let list: i64 = conn
+            .query_row(
+                "SELECT d.list_id FROM variable v JOIN dataset d ON d.id = v.dataset_id WHERE v.id = ?1",
+                [v.variable_id],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        // Variabel dari daftar acuan lain hanya bisa digabung di tingkat totalnya.
+        let Some(region) = ref_list_service::setara(conn, region, list)? else {
+            return Ok((None, "kosong"));
+        };
         let (jumlah, banyak, cocok): (Option<f64>, i64, i64) = conn
             .query_row(
                 "WITH RECURSIVE sub(id) AS (
@@ -552,10 +563,16 @@ pub fn hitung(
         return Err("Indikator sudah diarsipkan.".into());
     }
     let mut st = conn
-        .prepare("SELECT id FROM ref_unit ORDER BY id")
+        .prepare(
+            "SELECT id FROM ref_unit WHERE list_id IN (
+                 SELECT d.list_id FROM indicator_variable iv
+                 JOIN variable v ON v.id = iv.variable_id JOIN dataset d ON d.id = v.dataset_id
+                 WHERE iv.indicator_id = ?1)
+             ORDER BY id",
+        )
         .map_err(err)?;
     let regions: Vec<i64> = st
-        .query_map([], |r| r.get(0))
+        .query_map([indicator_id], |r| r.get(0))
         .map_err(err)?
         .collect::<Result<Vec<i64>, _>>()
         .map_err(err)?;
@@ -605,6 +622,7 @@ pub fn hasil(
              ORDER BY
                  CASE u.level
                      WHEN 'provinsi'   THEN 0
+                     WHEN 'total'      THEN 0
                      WHEN 'kabupaten'  THEN 1
                      WHEN 'kecamatan'  THEN 2
                      ELSE 3
@@ -734,16 +752,9 @@ mod tests {
     use super::*;
 
     fn db() -> Connection {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            include_str!("../../migrations/0001_init.sql")
-        ).unwrap();
-        conn.execute_batch(
-            include_str!("../../migrations/0004_indicator.sql")
-        ).unwrap();
-        conn.execute_batch(
-            include_str!("../../migrations/0009_indicator_aggregate_metadata.sql")
-        ).unwrap();
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::database::migrations::configure(&conn).unwrap();
+        crate::database::migrations::run_migrations(&mut conn).unwrap();
         conn.execute_batch(
             "INSERT INTO dataset (id, name, period_type) VALUES (1, 'Data PKK', 'tahunan');
              INSERT INTO ref_unit (id, name, level, parent_id) VALUES

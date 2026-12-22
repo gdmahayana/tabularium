@@ -20,6 +20,13 @@ export function digit(ind: Pick<IndikatorWidget, 'measure' | 'unit'>): number {
 	return 2;
 }
 
+/** Indikator tanpa jenis ukuran ditulis sesuai angkanya: 82 atau 1.250,5, bukan 82,00. */
+function teksAngka(v: number, ind: Pick<IndikatorWidget, 'measure' | 'unit'>): string {
+	if (!ind.measure && ind.unit !== 'persen')
+		return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(v);
+	return desimal(digit(ind)).format(v);
+}
+
 /** Nilai indikator untuk dibaca orang: 74,7%, 81,18, 56 desa. Kosong = tanda pisah. */
 export function formatNilai(
 	v: number | null | undefined,
@@ -27,13 +34,14 @@ export function formatNilai(
 	denganSatuan = true
 ): string {
 	if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-	const teks = desimal(digit(ind)).format(v);
+	const teks = teksAngka(v, ind);
 	if (ind.measure === 'persentase' || ind.unit === 'persen') return teks + '%';
 	if (ind.measure === 'selisih') {
 		const bertanda = (v > 0 ? '+' : v < 0 ? '−' : '') + desimal(digit(ind)).format(Math.abs(v));
 		return denganSatuan && ind.unit ? `${bertanda} ${ind.unit}` : bertanda;
 	}
-	if (denganSatuan && ind.measure === 'jumlah' && ind.unit) return `${teks} ${ind.unit}`;
+	if (denganSatuan && (ind.measure === 'jumlah' || !ind.measure) && ind.unit)
+		return `${teks} ${ind.unit}`;
 	return teks;
 }
 
@@ -49,23 +57,33 @@ export function teksPerubahan(
 	const satuan =
 		ind.measure === 'persentase' || ind.unit === 'persen'
 			? ' poin'
-			: ind.measure === 'jumlah'
+			: ind.measure === 'jumlah' || !ind.measure
 				? ''
 				: ' poin';
-	const besar = desimal(digit(ind)).format(Math.abs(d)) + satuan;
+	const besar = teksAngka(Math.abs(d), ind) + satuan;
 	const arah = Math.abs(d) < 1e-9 ? 'tetap' : d > 0 ? `naik ${besar}` : `turun ${besar}`;
 	return `${arah} dari ${periodeLalu} (${formatNilai(lalu, ind)})`;
 }
 
 const BENTUK: Record<string, string> = {
 	kartu: 'Kartu angka',
-	batang: 'Grafik batang per kecamatan',
+	batang: 'Grafik batang per rincian',
 	tren: 'Tren antarperiode',
-	tabel: 'Tabel per kecamatan'
+	tabel: 'Tabel rincian'
 };
 
 export function labelBentuk(kind: string): string {
 	return BENTUK[kind] ?? kind;
+}
+
+/** " per kecamatan", " per OPD", atau kosong bila datanya tanpa acuan. */
+function perRincian(w: DataWidget): string {
+	return w.rincian_label ? ` per ${w.rincian_label}` : '';
+}
+
+/** Judul kolom nama baris pada tabel dan berkas ekspor. */
+export function kolomBaris(w: DataWidget): string {
+	return w.rincian_label === 'kecamatan' ? 'Wilayah' : (w.rincian_label ?? 'Data');
 }
 
 /** Judul widget: judul isian operator, atau dibentuk dari indikator dan bentuknya. */
@@ -74,17 +92,17 @@ export function judulWidget(w: DataWidget, period: string | null): string {
 	const nama = w.indikator.map((i) => i.name);
 	switch (w.widget.kind) {
 		case 'batang':
-			return `${nama[0] ?? 'Indikator'} per kecamatan${period ? `, ${period}` : ''}`;
+			return `${nama[0] ?? 'Indikator'}${perRincian(w)}${period ? `, ${period}` : ''}`;
 		case 'tren':
 			return `Tren ${nama[0] ?? 'indikator'}`;
 		case 'tabel':
-			return `Ringkasan per kecamatan${period ? `, ${period}` : ''}`;
+			return `Ringkasan${perRincian(w)}${period ? `, ${period}` : ''}`;
 		default:
 			return nama[0] ?? 'Indikator';
 	}
 }
 
-/** Baris tabel per kecamatan (+ baris kabupaten di akhir) untuk widget. */
+/** Baris tabel rincian (+ baris total di akhir) untuk widget. */
 export interface BarisTabel {
 	nama: string;
 	nilai: (number | null)[];
@@ -92,13 +110,12 @@ export interface BarisTabel {
 }
 
 export function barisTabel(w: DataWidget): BarisTabel[] {
-	const baris: BarisTabel[] = w.kecamatan.map((k) => ({
+	const baris: BarisTabel[] = w.rincian.map((k) => ({
 		nama: k.name,
 		nilai: k.nilai,
 		total: false
 	}));
-	if (w.kabupaten)
-		baris.push({ nama: `Kabupaten ${w.kabupaten.name}`, nilai: w.kabupaten.nilai, total: true });
+	if (w.total) baris.push({ nama: w.total.name, nilai: w.total.nilai, total: true });
 	return baris;
 }
 
@@ -116,7 +133,10 @@ function angkaMentah(v: number | null): string {
  * Baris pertama: judul kolom; angka memakai titik desimal agar bisa diolah ulang.
  */
 export function csvWidget(w: DataWidget, period: string | null): string {
-	const kolom = ['Wilayah', ...w.indikator.map((i) => (i.unit ? `${i.name} (${i.unit})` : i.name))];
+	const kolom = [
+		kolomBaris(w),
+		...w.indikator.map((i) => (i.unit ? `${i.name} (${i.unit})` : i.name))
+	];
 	const baris =
 		w.widget.kind === 'tren'
 			? (w.tren[0] ?? []).map((t) => [t.period, angkaMentah(t.nilai)])
@@ -146,7 +166,7 @@ export function htmlWidget(w: DataWidget, period: string | null): string {
 	const kepala =
 		w.widget.kind === 'tren'
 			? ['Periode', w.indikator[0]?.name ?? '']
-			: ['Wilayah', ...w.indikator.map((i) => i.name)];
+			: [kolomBaris(w), ...w.indikator.map((i) => i.name)];
 	const baris =
 		w.widget.kind === 'tren'
 			? (w.tren[0] ?? []).map((t) => [
@@ -180,7 +200,7 @@ export function lembarWidget(w: DataWidget, period: string | null, nomor: number
 		title: judulWidget(w, period),
 		notes: [`Sumber: ${w.sumber.join('; ')}`],
 		columns: [
-			tren ? 'Periode' : 'Wilayah',
+			tren ? 'Periode' : kolomBaris(w),
 			...w.indikator.map((i) => (i.unit ? `${i.name} (${i.unit})` : i.name))
 		],
 		rows: tren
@@ -233,11 +253,12 @@ export function kelompokWidget(
 
 /**
  * Susunan widget standar, sama untuk setiap dataset: kartu untuk (maks.) 4 indikator, batang per
- * kecamatan dan tren untuk indikator utama, lalu tabel ringkasan (maks. 8 indikator).
+ * rincian (bila ada) dan tren untuk indikator utama, lalu tabel ringkasan (maks. 8 indikator).
  * Indikator utama = indikator bersatuan persen pertama, atau indikator pertama.
  */
 export function widgetStandar(
-	inds: { id: number; unit: string | null; archived_at?: string | null }[]
+	inds: { id: number; unit: string | null; archived_at?: string | null }[],
+	adaRincian = true
 ): WidgetInput[] {
 	const aktif = inds.filter((i) => !i.archived_at);
 	const persen = (u: string | null) => /persen|%/i.test(u ?? '');
@@ -250,10 +271,9 @@ export function widgetStandar(
 		title: null,
 		indicator_ids: [i.id]
 	}));
-	hasil.push(
-		{ kind: 'batang', size: 'sedang', title: null, indicator_ids: [utama.id] },
-		{ kind: 'tren', size: 'sedang', title: null, indicator_ids: [utama.id] }
-	);
+	if (adaRincian)
+		hasil.push({ kind: 'batang', size: 'sedang', title: null, indicator_ids: [utama.id] });
+	hasil.push({ kind: 'tren', size: 'sedang', title: null, indicator_ids: [utama.id] });
 	if (urut.length > 1)
 		hasil.push({
 			kind: 'tabel',

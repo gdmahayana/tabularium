@@ -36,6 +36,8 @@ use crate::database::{
     quality_service::{self, Aturan, AturanInput, HasilPeriksa},
     metadata_service::{self, Kegiatan, Kelengkapan, MetadataDataset, MetadataVariabel, Pilihan},
     package_service::{self, HasilPaket, PeriodePaket},
+    entry_service::{self, IsiInput},
+    ref_list_service,
     correction_service::{self, HasilPerbaikan, Perbaikan, PerbaikanInput},
     wilayah_seed,
 };
@@ -53,7 +55,7 @@ pub struct DbState {
 
 impl DbState {
     pub fn buka(db_path: PathBuf, backup_dir: PathBuf) -> Result<Self, String> {
-        let mut conn = migrations::open_and_migrate(&db_path)?;
+        let mut conn = migrations::buka_dengan_cadangan(&db_path, &backup_dir)?;
         let sidecar_exe = std::env::current_exe().ok()
             .and_then(|p| Some(p.parent()?.join("tabularium-sidecar")))
             .map(|p| p.to_string_lossy().to_string())
@@ -1010,57 +1012,48 @@ pub fn cmd_baca_jsonl(path: String) -> Result<Vec<serde_json::Value>, String> {
     Ok(rows)
 }
 
+/// Cocokkan nama di berkas ke daftar acuan dataset. Yang hanya mirip tidak dipilihkan.
 #[tauri::command]
 pub fn cmd_match_units(
     state: State<DbState>,
+    dataset_id: i64,
     names: Vec<String>,
-    units: Vec<serde_json::Value>,
-) -> Result<Vec<serde_json::Value>, String> {
-    // Cocokkan nama wilayah dari file ke unit wilayah di database.
-    // Strategi: exact match (case-insensitive) dulu, lalu fuzzy (contains).
-    use serde_json::json;
-    let mut hasil = vec![];
-    for name in &names {
-        let name_lower = name.trim().to_lowercase();
-        // Cari exact match
-        let exact = units.iter().find(|u| {
-            u["name"].as_str()
-                .map(|n| n.trim().to_lowercase() == name_lower)
-                .unwrap_or(false)
-        });
-        if let Some(u) = exact {
-            hasil.push(json!({
-                "source_name": name,
-                "unit_id": u["id"],
-                "unit_name": u["name"],
-                "match_kind": "persis",
-            }));
-            continue;
-        }
-        // Fuzzy: contains
-        let fuzzy = units.iter().find(|u| {
-            u["name"].as_str()
-                .map(|n| n.trim().to_lowercase().contains(&name_lower)
-                      || name_lower.contains(&n.trim().to_lowercase()))
-                .unwrap_or(false)
-        });
-        if let Some(u) = fuzzy {
-            hasil.push(json!({
-                "source_name": name,
-                "unit_id": u["id"],
-                "unit_name": u["name"],
-                "match_kind": "normalisasi",
-            }));
-        } else {
-            hasil.push(json!({
-                "source_name": name,
-                "unit_id": null,
-                "unit_name": null,
-                "match_kind": "tidak_cocok",
-            }));
-        }
+) -> Result<Vec<ref_list_service::Cocok>, String> {
+    let conn = kunci!(state);
+    ref_list_service::cocokkan(&conn, dataset_id, &names)
+}
+
+// ============================================================
+// DAFTAR ACUAN DAN ISI LANGSUNG
+// ============================================================
+
+#[tauri::command]
+pub fn cmd_daftar_acuan(state: State<DbState>) -> Result<Vec<ref_list_service::DaftarAcuan>, String> {
+    let conn = kunci!(state);
+    ref_list_service::daftar(&conn)
+}
+
+#[tauri::command]
+pub fn cmd_buat_acuan(state: State<DbState>, name: String, items: Vec<String>) -> Result<i64, String> {
+    let mut conn = kunci!(state);
+    ref_list_service::buat(&mut conn, &name, &items, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_tambah_baris_acuan(state: State<DbState>, list_id: i64, items: Vec<String>) -> Result<usize, String> {
+    let mut conn = kunci!(state);
+    ref_list_service::tambah_baris(&mut conn, list_id, &items, PENGGUNA)
+}
+
+/// Nilai baru yang diketik langsung. Indikatornya dihitung sesudahnya, sama seperti impor.
+#[tauri::command]
+pub fn cmd_isi_langsung(state: State<DbState>, input: IsiInput) -> Result<usize, String> {
+    let mut conn = kunci!(state);
+    let n = entry_service::simpan(&mut conn, &input, PENGGUNA)?;
+    if let Err(e) = indicator_service::hitung_untuk_dataset(&conn, input.dataset_id, input.period_value.trim()) {
+        eprintln!("Indikator belum terhitung setelah pengisian: {e}");
     }
-    Ok(hasil)
+    Ok(n)
 }
 
 // ============================================================
@@ -1112,6 +1105,11 @@ pub fn cmd_generate_template(
             .collect()
     };
 
+    let acuan = ref_list_service::acuan(&conn, dataset_id)?.0;
+    let baris: Vec<String> = ref_list_service::baris_dataset(&conn, dataset_id)?
+        .into_iter()
+        .map(|b| b.label)
+        .collect();
     let out_path = std::env::temp_dir()
         .join(format!("template_{}_{}.xlsx", dataset_id,
             period_value.as_deref().unwrap_or("kosong")));
@@ -1123,6 +1121,8 @@ pub fn cmd_generate_template(
         "dataset_name": dataset.0,
         "period_value": period_value.unwrap_or_default(),
         "columns": variabel,
+        "units": baris,
+        "with_unit": acuan != ref_list_service::TUNGGAL,
         "out_path": out_path.to_string_lossy(),
     })).map_err(|e| format!("Gagal membuat template: {e}"))?;
 

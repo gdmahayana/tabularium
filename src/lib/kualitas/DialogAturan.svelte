@@ -2,7 +2,7 @@
 <!-- Tambah aturan silang, atau ubah isian aturan yang ada. Dipasang hanya saat terbuka. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, type Aturan, type JenisAturan, type Variable } from '#lib/api';
+	import { api, type Aturan, type JenisAcuan, type JenisAturan, type Variable } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import { bacaAngka } from '#lib/format-kualitas';
 
@@ -24,12 +24,20 @@
 		{ nilai: 'sum_equals', label: 'Total sama dengan jumlah rincian' },
 		{ nilai: 'ratio_bound', label: 'Bagian tidak melebihi keseluruhan' }
 	];
-	const CAKUPAN = [
+	const CAKUPAN_WILAYAH = [
 		{ nilai: 'desa_kelurahan', label: 'Semua desa dan kelurahan' },
 		{ nilai: 'desa', label: 'Semua desa (tanpa kelurahan)' },
 		{ nilai: 'kecamatan', label: 'Semua kecamatan' },
 		{ nilai: 'kabupaten', label: 'Kabupaten' }
 	];
+	let acuan = $state<JenisAcuan>('wilayah');
+	const CAKUPAN = $derived(
+		acuan === 'wilayah'
+			? CAKUPAN_WILAYAH
+			: acuan === 'umum'
+				? [{ nilai: 'item', label: 'Semua baris di daftar' }]
+				: [{ nilai: 'total', label: 'Nilai keseluruhan' }]
+	);
 
 	// Komponen dipasang ulang setiap dibuka, jadi nilai awal cukup dibaca sekali.
 	// svelte-ignore state_referenced_locally
@@ -73,6 +81,8 @@
 			const [ds, ind] = await Promise.all([api.dataset.daftar(), api.indicator.daftar()]);
 			indikator = ind;
 			variabel = await api.variable.daftar(datasetId);
+			acuan = ds.find((d) => d.id === datasetId)?.list_kind ?? 'wilayah';
+			if (acuan !== 'wilayah' && !awal) level = 'total';
 			lain = await Promise.all(
 				ds
 					.filter((d) => d.id !== datasetId)
@@ -200,9 +210,14 @@
 				<label
 					>Dibandingkan per
 					<select bind:value={level}>
-						<option value="kabupaten">Kabupaten (totalnya)</option>
-						<option value="kecamatan">Kecamatan</option>
-						<option value="desa">Desa dan kelurahan</option>
+						{#if acuan === 'wilayah'}
+							<option value="kabupaten">Kabupaten (totalnya)</option>
+							<option value="kecamatan">Kecamatan</option>
+							<option value="desa">Desa dan kelurahan</option>
+						{:else}
+							<option value="total">Totalnya</option>
+							{#if acuan === 'umum'}<option value="item">Setiap baris</option>{/if}
+						{/if}
 					</select></label
 				>
 			{:else if jenis === 'sum_equals'}
@@ -230,7 +245,7 @@
 				>
 			{:else if jenis === 'coverage'}
 				<label
-					>Wilayah yang harus punya data
+					>Baris yang harus punya data
 					<select bind:value={units}>
 						{#each CAKUPAN as c (c.nilai)}<option value={c.nilai}>{c.label}</option>{/each}
 					</select></label

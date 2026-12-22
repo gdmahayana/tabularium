@@ -16,9 +16,16 @@ pub struct Dataset {
     pub status:      String,
     pub created_at:  String,
     pub updated_at:  String,
+    /// Daftar acuan barisnya: 0 = tanpa acuan, 1 = wilayah, lainnya buatan pengguna.
+    pub list_id:     i64,
+    pub list_name:   String,
+    /// wilayah | tunggal | umum
+    pub list_kind:   String,
+    /// desa | kecamatan | item | total
+    pub row_level:   String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct BuatDatasetInput {
     pub name:        String,
     pub description: Option<String>,
@@ -27,6 +34,9 @@ pub struct BuatDatasetInput {
     pub period_type: String,
     pub owner:       Option<String>,
     pub source:      Option<String>,
+    /// Bawaan: daftar wilayah tingkat desa.
+    pub list_id:     Option<i64>,
+    pub row_level:   Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

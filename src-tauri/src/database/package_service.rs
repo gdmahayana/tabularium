@@ -4,7 +4,7 @@
 use crate::database::audit::{catat_audit, EntriAudit};
 use crate::database::dataset_period_service::{self as dps, DatasetPeriod};
 use crate::database::metadata_service::{self as ms, Pilihan};
-use crate::database::{correction_service, dashboard_service, indicator_service, quality_service, sdi_service};
+use crate::database::{correction_service, dashboard_service, indicator_service, quality_service, ref_list_service, sdi_service};
 use crate::pdf::Pdf;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -153,9 +153,9 @@ struct Tabel {
 
 const STATUS_NILAI: [(&str, &str); 4] = [
     ("kosong", "Pemberi data tidak mengisi nilai."),
-    ("tidak_berlaku", "Variabel ini tidak berlaku untuk wilayah tersebut."),
+    ("tidak_berlaku", "Variabel ini tidak berlaku untuk baris tersebut."),
     ("tidak_diketahui", "Nilainya ada tetapi tidak diketahui."),
-    ("belum_ada", "Belum ada catatan nilai untuk wilayah tersebut."),
+    ("belum_ada", "Belum ada catatan nilai untuk baris tersebut."),
 ];
 
 fn tabel_data(conn: &Connection, dp: &DatasetPeriod) -> Result<Tabel, String> {
@@ -184,6 +184,7 @@ fn tabel_data(conn: &Connection, dp: &DatasetPeriod) -> Result<Tabel, String> {
     let berdata: std::collections::HashSet<i64> = nilai.keys().map(|k| k.0).collect();
     let cakupan = quality_service::cakupan_dataset(conn, dp.dataset_id)?.unwrap_or_default();
 
+    let list = ref_list_service::acuan(conn, dp.dataset_id)?.0;
     let mut st = conn
         .prepare(
             "SELECT u.id, COALESCE(u.code, ''), u.name, COALESCE(u.village_type, u.level),
@@ -193,19 +194,27 @@ fn tabel_data(conn: &Connection, dp: &DatasetPeriod) -> Result<Tabel, String> {
                         WHEN 'desa' THEN u.level = 'desa' AND COALESCE(u.village_type, 'desa') <> 'kelurahan'
                         ELSE u.level = ?1 END
              FROM ref_unit u LEFT JOIN ref_unit p ON p.id = u.parent_id
+             WHERE u.list_id = ?2
              ORDER BY COALESCE(u.code, ''), u.name, u.id",
         )
         .map_err(err)?;
     let units: Vec<(i64, [String; 4], bool)> = st
-        .query_map([cakupan], |r| {
+        .query_map(params![cakupan, list], |r| {
             Ok((r.get(0)?, [r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?], r.get(5)?))
         })
         .map_err(err)?
         .collect::<Result<_, _>>()
         .map_err(err)?;
 
-    let mut kepala: Vec<String> =
-        ["kode_wilayah", "nama_wilayah", "jenis_wilayah", "kecamatan", "periode"].map(String::from).to_vec();
+    // Kolom pengenal baris: lengkap untuk wilayah, kode dan nama untuk daftar lain, tidak ada
+    // untuk dataset tanpa acuan.
+    let pengenal: &[&str] = match list {
+        ref_list_service::WILAYAH => &["kode_wilayah", "nama_wilayah", "jenis_wilayah", "kecamatan"],
+        ref_list_service::TUNGGAL => &[],
+        _ => &["kode", "nama"],
+    };
+    let mut kepala: Vec<String> = pengenal.iter().map(|k| k.to_string()).collect();
+    kepala.push("periode".into());
     kepala.extend(variabel.iter().map(|v| v.1.clone()));
     let ada_wajib = variabel.iter().any(|v| v.2);
     let (mut wajib, mut terisi) = (0, 0);
@@ -214,7 +223,7 @@ fn tabel_data(conn: &Connection, dp: &DatasetPeriod) -> Result<Tabel, String> {
         if !masuk && !berdata.contains(&id) {
             continue;
         }
-        let mut b: Vec<Value> = info.into_iter().map(Value::from).collect();
+        let mut b: Vec<Value> = info.into_iter().take(pengenal.len()).map(Value::from).collect();
         b.push(json!(dp.period_value));
         for (vid, _, perlu) in &variabel {
             let (status, sel) = match nilai.remove(&(id, *vid)) {
@@ -256,7 +265,7 @@ fn pemeriksaan(conn: &Connection, dp: &DatasetPeriod) -> Result<Option<Pemeriksa
     let Some((run, ran_at)) = run else { return Ok(None) };
     let peringatan = conn
         .prepare(
-            "SELECT COALESCE(u.name, 'Semua wilayah'), i.message, COALESCE(i.note, '')
+            "SELECT COALESCE(u.name, 'Semua baris'), i.message, COALESCE(i.note, '')
              FROM validation_issue i LEFT JOIN ref_unit u ON u.id = i.unit_id
              WHERE i.run_id = ?1 ORDER BY i.id",
         )
@@ -540,8 +549,8 @@ fn lembar_portal(conn: &Connection, dp: &DatasetPeriod, m: &Metadata) -> Result<
             .prepare(
                 "SELECT COALESCE(u.code, ''), u.name, r.value_num, r.value_status
                  FROM indicator_result r JOIN ref_unit u ON u.id = r.region_id
-                 WHERE r.indicator_id = ?1 AND r.period_value = ?2 AND u.level IN ('kabupaten','kecamatan')
-                 ORDER BY u.level = 'kecamatan', COALESCE(u.code, ''), u.name",
+                 WHERE r.indicator_id = ?1 AND r.period_value = ?2 AND u.level IN ('kabupaten','kecamatan','total','item')
+                 ORDER BY u.level IN ('kecamatan','item'), COALESCE(u.code, ''), u.name",
             )
             .map_err(err)?
             .query_map(params![id, dp.period_value], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
@@ -552,7 +561,7 @@ fn lembar_portal(conn: &Connection, dp: &DatasetPeriod, m: &Metadata) -> Result<
             tulis(&p, kode, wilayah, n, &status);
         }
     }
-    if let Some((kab, nama_kab)) = dashboard_service::kabupaten(conn)? {
+    if let Some((kab, nama_kab)) = ref_list_service::total(conn, ref_list_service::acuan(conn, dp.dataset_id)?.0)? {
         let kode_kab: String = conn
             .query_row("SELECT COALESCE(code, '') FROM ref_unit WHERE id = ?1", [kab], |r| r.get(0))
             .map_err(err)?;
@@ -639,12 +648,16 @@ fn laporan(
 
     p.subjudul("4. Kepatuhan Standar Data");
     p.paragraf(&format!(
-        "Metadata wajib terisi untuk kegiatan, dataset, {} variabel, dan {} indikator. Klaster: {}. Jenis data: {}. \
-         Kode wilayah mengikuti kode Kementerian Dalam Negeri.",
+        "Metadata wajib terisi untuk kegiatan, dataset, {} variabel, dan {} indikator. Klaster: {}. Jenis data: {}.{}",
         m.variabel.len(),
         m.indikator.len(),
         ds("klaster"),
-        ds("jenis_data")
+        ds("jenis_data"),
+        if ref_list_service::acuan(conn, dp.dataset_id)?.0 == ref_list_service::WILAYAH {
+            " Kode wilayah mengikuti kode Kementerian Dalam Negeri."
+        } else {
+            ""
+        }
     ));
     let saran = ms::kelengkapan(conn, dp.dataset_id)?.saran;
     if !saran.is_empty() {

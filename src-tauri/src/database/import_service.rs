@@ -87,21 +87,33 @@ pub fn komit_impor(
     let mut skipped = 0i64;
     let mut berbeda = Vec::new();
     let now = now_iso();
+    let tipe: std::collections::HashMap<i64, String> = tx
+        .prepare("SELECT id, data_type FROM variable WHERE dataset_id=?1")
+        .and_then(|mut st| {
+            let rows = st.query_map([input.dataset_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect()
+        })
+        .map_err(|e| format!("Gagal membaca variabel: {e}"))?;
     for row in &input.rows {
-        let unit_name = row[&input.col_unit_wilayah].as_str().unwrap_or("");
+        let unit_name = &nama_baris(row, &input.col_unit_wilayah);
         let unit_id: i64 = tx.query_row(
             "SELECT unit_id FROM import_unit_match WHERE session_id=?1 AND source_name=?2",
             params![input.session_id, unit_name],
             |r| r.get(0),
-        ).map_err(|_| format!("Wilayah '{unit_name}' belum dipetakan ke master."))?;
-        for (col, variable_id, uom_id) in &input.col_variable_map {
+        ).map_err(|_| format!("'{unit_name}' belum cocok dengan daftar acuan dataset."))?;
+        for (col, variable_id, _uom_id) in &input.col_variable_map {
             let val = &row[col];
-            if val.is_null() { continue; }
-            let (value_status, value_num, value_text): (&str, Option<f64>, Option<String>) =
-                if let Some(n) = val.as_f64() { ("terisi", Some(n), None) }
-                // Teks disimpan apa adanya, tanpa tanda kutip JSON ("Mandiri", bukan "\"Mandiri\"").
-                else if let Some(t) = val.as_str() { ("terisi", None, Some(t.to_string())) }
-                else { ("terisi", None, Some(val.to_string())) };
+            if val.is_null() || val.as_str().is_some_and(|t| t.trim().is_empty()) { continue; }
+            // Angka di kolom teks (misalnya golongan atau kode) tetap teks. Teks disimpan apa
+            // adanya, tanpa tanda kutip JSON ("Mandiri", bukan "\"Mandiri\"").
+            let teks = tipe.get(variable_id).is_some_and(|t| !matches!(t.as_str(), "integer" | "decimal"));
+            let (value_status, value_num, value_text): (&str, Option<f64>, Option<String>) = match val {
+                Value::Number(n) if !teks => ("terisi", n.as_f64(), None),
+                Value::String(t) => ("terisi", None, Some(t.clone())),
+                Value::Number(n) => ("terisi", None, Some(angka_teks(n))),
+                Value::Bool(b) => ("terisi", None, Some(if *b { "Ya" } else { "Tidak" }.into())),
+                lain => ("terisi", None, Some(lain.to_string())),
+            };
             let existing: Option<(Option<f64>, Option<String>)> = tx.query_row(
                 "SELECT value_num, COALESCE(value_text, value_date) FROM observation WHERE dataset_id=?1 AND variable_id=?2 AND unit_id=?3 AND period_value=?4 AND dimension_value_id=0",
                 params![input.dataset_id, variable_id, unit_id, input.period_value],
@@ -165,6 +177,24 @@ pub struct NilaiBerbeda {
     pub lama: Option<String>,
     pub value_num: Option<f64>,
     pub value_text: Option<String>,
+}
+
+/// 12.0 dari Excel ditulis "12", bukan "12.0".
+fn angka_teks(n: &serde_json::Number) -> String {
+    match n.as_f64() {
+        Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{f:.0}"),
+        _ => n.to_string(),
+    }
+}
+
+/// Nama di kolom acuan. Sel berisi angka (misalnya kode) dibaca sebagai teks; kosong untuk
+/// dataset tanpa acuan, yang tidak punya kolom nama.
+pub(crate) fn nama_baris(row: &Value, kolom: &str) -> String {
+    match &row[kolom] {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => angka_teks(n),
+        _ => String::new(),
+    }
 }
 
 // ============================================================

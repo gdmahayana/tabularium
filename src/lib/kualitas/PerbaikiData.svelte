@@ -118,15 +118,15 @@
 		<input
 			type="search"
 			bind:value={cari}
-			placeholder="Cari wilayah"
-			aria-label="Cari wilayah"
+			placeholder="Cari baris"
+			aria-label="Cari baris"
 			class="border rounded px-2 py-1.5 w-64 bg-white"
 			style="border-color:var(--border)"
 		/>
 		<label class="flex items-center gap-2">
 			<input type="checkbox" bind:checked={hanyaTemuan} /> Hanya yang punya temuan
 		</label>
-		<span style="color:var(--muted)">{tampil.length} wilayah</span>
+		<span style="color:var(--muted)">{tampil.length} baris</span>
 	</div>
 	<div
 		class="border rounded-lg overflow-auto max-h-[60vh] bg-white"
@@ -138,7 +138,7 @@
 					<th
 						scope="col"
 						class="sticky top-0 left-0 z-20 text-left px-3 py-2 font-medium border-b"
-						style="background:var(--bg);border-color:var(--border)">Wilayah</th
+						style="background:var(--bg);border-color:var(--border)">Baris</th
 					>
 					{#each tabel.variabel as v (v.id)}
 						<th

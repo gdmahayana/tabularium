@@ -141,7 +141,7 @@
       <div class="mt-3 flex flex-wrap gap-4 text-sm" style="color:var(--muted)">
         {#if dataset.domain}<span>Domain: <strong>{dataset.domain}</strong></span>{/if}
         <span>Periode: <strong>{label('tipe_periode', dataset.period_type)}</strong></span>
-        {#if dataset.grain_desc}<span>Grain: <strong>{dataset.grain_desc}</strong></span>{/if}
+        {#if dataset.grain_desc}<span>Satu baris: <strong>{dataset.grain_desc}</strong></span>{/if}
         {#if dataset.owner}<span>PJ: <strong>{dataset.owner}</strong></span>{/if}
       </div>
     </div>
@@ -314,7 +314,7 @@
       {:else if !obs || obs.baris.length === 0}
         <div class="rounded-lg border p-8 text-center" style="border-color:var(--border)">
           <p class="text-sm" style="color:var(--muted)">
-            Belum ada data. Impor data lewat menu Pengumpulan Data.
+            Belum ada data. Impor atau isi langsung lewat menu <a href="/pengumpulan" class="underline">Template dan Impor</a>.
           </p>
         </div>
       {:else}
@@ -322,8 +322,8 @@
           <table class="w-full text-sm">
             <thead style="background:var(--surface)">
               <tr>
-                <th class="text-left px-4 py-2.5 font-medium sticky left-0" style="background:var(--surface)">Wilayah</th>
-                <th class="text-left px-4 py-2.5 font-medium text-xs" style="color:var(--muted)">Tingkat</th>
+                <th class="text-left px-4 py-2.5 font-medium sticky left-0" style="background:var(--surface)">{dataset.list_kind === 'umum' ? dataset.list_name : dataset.list_kind === 'tunggal' ? 'Data' : 'Wilayah'}</th>
+                {#if dataset.list_kind === 'wilayah'}<th class="text-left px-4 py-2.5 font-medium text-xs" style="color:var(--muted)">Tingkat</th>{/if}
                 {#each obs.variabel as v}
                   <th class="text-right px-4 py-2.5 font-medium">{v.name}</th>
                 {/each}
@@ -336,7 +336,7 @@
                   <td class="px-4 py-2 sticky left-0 {baris.unit_level === 'kabupaten' ? 'bg-blue-50' : baris.unit_level === 'kecamatan' ? 'bg-gray-50' : 'bg-white'}">
                     {baris.unit_name}
                   </td>
-                  <td class="px-4 py-2 text-xs" style="color:var(--muted)">{label('tingkat_wilayah', String(baris.unit_level))}</td>
+                  {#if dataset?.list_kind === 'wilayah'}<td class="px-4 py-2 text-xs" style="color:var(--muted)">{label('tingkat_wilayah', String(baris.unit_level))}</td>{/if}
                   {#each obs.variabel as v}
                     <td class="px-4 py-2 text-right font-mono text-xs">
                       {#if baris[v.code] === null || baris[v.code] === undefined}
@@ -354,7 +354,7 @@
           </table>
         </div>
         <p class="mt-2 text-xs" style="color:var(--muted)">
-          — berarti belum ada nilai untuk wilayah itu. <em>Kosong</em>, <em>Tidak berlaku</em>, dan <em>Tidak diketahui</em> adalah keterangan yang diisi; 0 adalah nilai nol sebenarnya.
+          — berarti belum ada nilai untuk baris itu. <em>Kosong</em>, <em>Tidak berlaku</em>, dan <em>Tidak diketahui</em> adalah keterangan yang diisi; 0 adalah nilai nol sebenarnya.
         </p>
       {/if}
 

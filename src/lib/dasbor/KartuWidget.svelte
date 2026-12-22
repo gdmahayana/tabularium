@@ -5,7 +5,13 @@
 	import type { DataWidget } from '#lib/api';
 	import GrafikBatang from './GrafikBatang.svelte';
 	import GrafikTren from './GrafikTren.svelte';
-	import { barisTabel, formatNilai, judulWidget, teksPerubahan } from '#lib/format-dasbor';
+	import {
+		barisTabel,
+		kolomBaris,
+		formatNilai,
+		judulWidget,
+		teksPerubahan
+	} from '#lib/format-dasbor';
 
 	let {
 		w,
@@ -37,7 +43,7 @@
 		}
 	);
 	const judul = $derived(judulWidget(w, period));
-	const nilaiKab = $derived(w.kabupaten?.nilai[0] ?? null);
+	const nilaiKab = $derived(w.total?.nilai[0] ?? null);
 	const perubahan = $derived(
 		teksPerubahan(nilaiKab, w.sebelumnya?.nilai[0] ?? null, w.periode_sebelumnya, ind)
 	);
@@ -88,9 +94,9 @@
 			<GrafikBatang
 				{judul}
 				{ind}
-				baris={w.kecamatan.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
+				baris={w.rincian.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
 				rujukan={nilaiKab}
-				labelRujukan="Kabupaten"
+				labelRujukan={w.rincian_label === 'kecamatan' ? 'Kabupaten' : (w.total?.name ?? '')}
 			/>
 		{:else if w.widget.kind === 'tren'}
 			<GrafikTren {judul} {ind} titik={w.tren[0] ?? []} aktif={period} />
@@ -99,7 +105,7 @@
 				<table class="w-full text-sm">
 					<thead style="background:var(--bg)">
 						<tr>
-							<th scope="col" class="text-left font-medium px-3 py-2">Wilayah</th>
+							<th scope="col" class="text-left font-medium px-3 py-2">{kolomBaris(w)}</th>
 							{#each w.indikator as i (i.id)}
 								<th scope="col" class="text-right font-medium px-3 py-2"
 									>{i.name}{i.unit ? ` (${i.unit})` : ''}</th

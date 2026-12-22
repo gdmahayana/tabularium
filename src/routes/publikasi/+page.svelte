@@ -20,6 +20,7 @@
 	import GrafikTren from '#lib/dasbor/GrafikTren.svelte';
 	import {
 		barisTabel,
+		kolomBaris,
 		csvWidget,
 		formatNilai,
 		htmlWidget,
@@ -60,6 +61,7 @@
 		(data?.widgets ?? []).filter((w) => ids.includes(w.widget.id) && !w.boleh_publikasi)
 	);
 	const kartu = $derived(widgets.filter((w) => w.widget.kind === 'kartu'));
+	const adaWilayah = $derived(widgets.some((w) => w.rincian_label === 'kecamatan'));
 	const lain = $derived(widgets.filter((w) => w.widget.kind !== 'kartu'));
 	const sumber = $derived([...new Set(widgets.flatMap((w) => w.sumber))]);
 	const status = $derived([...new Set(widgets.map((w) => label('status_dataset', w.status)))]);
@@ -109,9 +111,9 @@
 	function kartuTeks(w: DataWidget) {
 		const ind = w.indikator[0] ?? { measure: null, unit: null };
 		return {
-			nilai: formatNilai(w.kabupaten?.nilai[0] ?? null, ind),
+			nilai: formatNilai(w.total?.nilai[0] ?? null, ind),
 			ubah: teksPerubahan(
-				w.kabupaten?.nilai[0] ?? null,
+				w.total?.nilai[0] ?? null,
 				w.sebelumnya?.nilai[0] ?? null,
 				w.periode_sebelumnya,
 				ind
@@ -281,8 +283,9 @@
 			<div class="eyebrow">Statistik Sektoral</div>
 			<h1>{judul}</h1>
 			<p class="sub">
-				Periode data: {periode}{pembanding ? `, dibandingkan ${pembanding}` : ''} · Wilayah: Kabupaten
-				{data.kabupaten ?? ''}
+				Periode data: {periode}{pembanding ? `, dibandingkan ${pembanding}` : ''}{adaWilayah
+					? ` · Wilayah: Kabupaten ${data.kabupaten ?? ''}`
+					: ''}
 			</p>
 
 			{#if kartu.length > 0}
@@ -306,9 +309,9 @@
 						<GrafikBatang
 							judul={judulWidget(w, periode)}
 							{ind}
-							baris={w.kecamatan.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
-							rujukan={w.kabupaten?.nilai[0] ?? null}
-							labelRujukan="Kabupaten"
+							baris={w.rincian.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
+							rujukan={w.total?.nilai[0] ?? null}
+							labelRujukan={w.rincian_label === 'kecamatan' ? 'Kabupaten' : (w.total?.name ?? '')}
 							lebar={680}
 						/>
 					{:else if w.widget.kind === 'tren'}
@@ -324,7 +327,7 @@
 						<table class="tbl">
 							<thead>
 								<tr>
-									<th scope="col" class="kiri">Wilayah</th>
+									<th scope="col" class="kiri">{kolomBaris(w)}</th>
 									{#each w.indikator as i (i.id)}<th scope="col"
 											>{i.name}{i.unit ? ` (${i.unit})` : ''}</th
 										>{/each}

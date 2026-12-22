@@ -11,12 +11,17 @@ def _generate_template(params):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = dataset_name[:31]
-    info_cols = ["unit_wilayah", "period_value"] if period_value else ["unit_wilayah"]
+    # Dataset tanpa acuan tidak punya kolom nama; kolom periodenya selalu ada.
+    with_unit = params.get("with_unit", True)
+    info = [("unit_wilayah", "Nama")] if with_unit else []
+    if period_value or not with_unit:
+        info.append(("period_value", "Periode"))
+    info_cols = [code for code, _ in info]
     var_cols = [c["code"] for c in columns]
     all_cols = info_cols + var_cols
-    label_cols = (["Nama Wilayah", "Periode"] if period_value else ["Nama Wilayah"])
+    label_cols = [name for _, name in info]
     label_cols += [c["name"] for c in columns]
-    unit_cols = ["", ""] if period_value else [""]
+    unit_cols = [""] * len(info)
     unit_cols += [c.get("unit", "") for c in columns]
     blue = PatternFill("solid", fgColor="4472C4")
     grey = PatternFill("solid", fgColor="D9D9D9")
@@ -34,9 +39,12 @@ def _generate_template(params):
     for col, code in enumerate(all_cols, 1):
         c = ws.cell(row=3, column=col, value=code)
         c.font = Font(italic=True, color="808080")
+    units = (params.get("units") or []) if with_unit else []
+    for row, unit in enumerate(units, 4):
+        ws.cell(row=row, column=1, value=unit)
     if period_value:
-        for row in range(4, 20):
-            ws.cell(row=row, column=2, value=period_value)
+        for row in range(4, 4 + (len(units) or (16 if with_unit else 1))):
+            ws.cell(row=row, column=len(info), value=period_value)
     ws.column_dimensions["A"].width = 25
     for i in range(2, len(all_cols) + 1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 18

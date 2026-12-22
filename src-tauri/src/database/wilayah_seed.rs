@@ -225,7 +225,7 @@ const OLEH: &str = "sistem";
 
 fn id_dari_kode(tx: &Transaction, kode: &str) -> Result<Option<i64>, String> {
     tx.query_row(
-        "SELECT id FROM ref_unit WHERE code=?1 AND valid_from IS NULL",
+        "SELECT id FROM ref_unit WHERE list_id=1 AND code=?1 AND valid_from IS NULL",
         [kode],
         |r| r.get(0),
     )

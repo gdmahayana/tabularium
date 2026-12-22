@@ -27,7 +27,9 @@ export const LABEL = {
 		kabupaten: 'Kabupaten',
 		kecamatan: 'Kecamatan',
 		desa: 'Desa',
-		kelurahan: 'Kelurahan'
+		kelurahan: 'Kelurahan',
+		item: 'Baris',
+		total: 'Total'
 	},
 	tipe_data: {
 		integer: 'Bilangan bulat',
