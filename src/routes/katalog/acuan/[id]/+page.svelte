@@ -1,18 +1,26 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-<!-- Daftar acuan: apa yang bisa diwakili baris dataset (docs/spec/daftar-acuan.md). -->
+<!-- Satu daftar acuan, misalnya wilayah atau OPD (docs/spec/daftar-acuan.md). -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import LencanaAcuan from '#lib/acuan/LencanaAcuan.svelte';
+	import { untrack } from 'svelte';
 	import { save } from '@tauri-apps/plugin-dialog';
 	import { api, type BarisKelola, type DaftarAcuan } from '#lib/api';
-	import { pilihanTujuan, saringBaris, tampilKode } from '#lib/format-acuan';
+	import {
+		acuanBerisi,
+		pilihanTujuan,
+		ringkasAcuan,
+		saringBaris,
+		tampilKode
+	} from '#lib/format-acuan';
 	import { label } from '#lib/labels';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
-	import DialogBaru from '#lib/acuan/DialogBaru.svelte';
 	import DialogPerbarui from '#lib/acuan/DialogPerbarui.svelte';
 
 	let semua = $state<DaftarAcuan[]>([]);
-	let dipilih = $state(0);
+	const dipilih = $derived(Number(page.params.id));
 	let isi = $state<BarisKelola[]>([]);
 	let tujuan = $state<{ id: number; label: string }[]>([]);
 	let memuat = $state(true);
@@ -22,7 +30,6 @@
 	let pesan = $state('');
 	let galat = $state('');
 
-	let dlgBaru = $state(false);
 	let dlgPerbarui = $state(false);
 	let dlgAktif = $state(false);
 	let dlgHapus = $state(false);
@@ -37,11 +44,7 @@
 	let fGalat = $state('');
 	let proses = $state(false);
 
-	// Yang ditampilkan: daftar buatan sendiri dan wilayah yang sudah berisi.
-	const daftar = $derived(
-		semua.filter((d) => d.kind === 'umum' || (d.kind === 'wilayah' && d.kecamatan > 0))
-	);
-	const d = $derived(daftar.find((x) => x.id === dipilih) ?? null);
+	const d = $derived(acuanBerisi(semua).find((x) => x.id === dipilih) ?? null);
 	const wilayah = $derived(d?.kind === 'wilayah');
 	const pilihan = $derived(d ? pilihanTujuan(semua, d.id) : []);
 	const nilaiTujuan = $derived(d?.link_list_id ? `${d.link_list_id}:${d.link_level}` : '');
@@ -51,26 +54,25 @@
 	const tampil = $derived(saringBaris(isi, cari, nonaktif, belumTerhubung && !!d?.link_list_id));
 	const jumlahNonaktif = $derived(isi.filter((w) => w.valid_to).length);
 
-	async function muat(id = dipilih) {
+	async function muat() {
+		const id = dipilih;
 		try {
-			semua = await api.acuan.daftar();
-			dipilih = daftar.find((x) => x.id === id)?.id ?? daftar[0]?.id ?? 0;
-			[isi, tujuan] = dipilih
-				? await Promise.all([api.acuan.isi(dipilih), api.acuan.pilihanHubungan(dipilih)])
-				: [[], []];
+			const hasil = await Promise.all([
+				api.acuan.daftar(),
+				api.acuan.isi(id),
+				api.acuan.pilihanHubungan(id)
+			]);
+			// Pengguna bisa sudah berpindah ke daftar lain selama dimuat.
+			if (id === dipilih) [semua, isi, tujuan] = hasil;
 		} catch (e) {
 			galat = String(e);
 		} finally {
 			memuat = false;
 		}
 	}
-	onMount(() => muat());
-
-	async function pindah(id: number) {
-		cari = pesan = galat = '';
-		nonaktif = belumTerhubung = false;
-		await muat(id);
-	}
+	$effect(() => {
+		if (dipilih) untrack(muat);
+	});
 
 	/** Jalankan perubahan, lalu muat ulang. Galat ditulis di halaman. */
 	async function jalankan(kerja: () => Promise<unknown>, hasil: string) {
@@ -177,37 +179,23 @@
 </script>
 
 <div class="p-6 max-w-[1040px] flex flex-col gap-4">
-	<div class="flex flex-wrap items-start justify-between gap-4">
-		<div>
-			<h1 class="text-xl font-semibold">Daftar Acuan</h1>
+	<div>
+		<a href="/katalog" class="text-sm" style="color:var(--muted)">← Katalog Data</a>
+		{#if d}
+			<h1 class="text-xl font-semibold mt-2 flex items-center gap-2">{d.name} <LencanaAcuan /></h1>
 			<p class="text-sm mt-1" style="color:var(--muted)">
-				Baris yang dipakai bersama oleh dataset, seperti OPD, sekolah, atau wilayah.
+				{ringkasAcuan(d)}. Perubahan di sini berlaku di semua dataset yang memakainya.
 			</p>
-		</div>
-		<Button varian={daftar.length ? 'kedua' : 'utama'} onclick={() => (dlgBaru = true)}
-			>Daftar baru</Button
-		>
+		{/if}
 	</div>
 
 	{#if pesan}<p role="status" class="text-sm" style="color:var(--success)">{pesan}</p>{/if}
 	{#if galat}<p role="alert" class="text-sm" style="color:var(--danger)">{galat}</p>{/if}
 
 	{#if !memuat && !d}
-		<div class="rounded-lg border p-8 text-center text-sm" style="border-color:var(--border)">
-			Belum ada daftar. Buat daftar sendiri, atau ambil wilayah dari rujukan nasional.
-		</div>
+		<p class="text-sm">Daftar ini tidak ditemukan. Mungkin sudah dihapus.</p>
 	{:else if d}
 		<div class="flex flex-wrap items-end gap-3 text-sm">
-			<label class="flex flex-col gap-1">
-				<span class="font-medium">Daftar</span>
-				<select
-					class="kotak min-w-56"
-					value={dipilih}
-					onchange={(e) => pindah(Number(e.currentTarget.value))}
-				>
-					{#each daftar as x (x.id)}<option value={x.id}>{x.name} ({x.jumlah})</option>{/each}
-				</select>
-			</label>
 			{#if !wilayah && pilihan.length > 0}
 				<label class="flex flex-col gap-1">
 					<span class="font-medium">Direkap per</span>
@@ -328,8 +316,6 @@
 	{/if}
 </div>
 
-<DialogBaru bind:terbuka={dlgBaru} onselesai={pindah} />
-
 <dialog
 	bind:this={dialogUbah}
 	aria-labelledby="judul-ubah-baris"
@@ -430,7 +416,10 @@
 	pesan="Daftar ini belum dipakai dataset mana pun. Semua barisnya ikut terhapus."
 	labelKonfirmasi="Hapus"
 	bahaya
-	onkonfirmasi={() => jalankan(() => api.acuan.hapus(dipilih), 'Daftar dihapus.')}
+	onkonfirmasi={async () => {
+		await api.acuan.hapus(dipilih);
+		await goto('/katalog');
+	}}
 />
 
 <style>

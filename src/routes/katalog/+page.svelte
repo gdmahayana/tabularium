@@ -3,6 +3,9 @@
   import { goto } from '$app/navigation';
   import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod, type DaftarAcuan } from '#lib/api';
   import { label } from '#lib/labels';
+  import { acuanBerisi, ringkasAcuan } from '#lib/format-acuan';
+  import DialogBaru from '#lib/acuan/DialogBaru.svelte';
+  import LencanaAcuan from '#lib/acuan/LencanaAcuan.svelte';
   import StatusBadge from '#lib/ui/StatusBadge.svelte';
 
   let datasets = $state<Dataset[]>([]);
@@ -11,6 +14,7 @@
   let loading  = $state(true);
   let error    = $state('');
   let tampil_form = $state(false);
+  let dlg_acuan = $state(false);
 
   // Form buat dataset
   let form = $state<BuatDatasetInput>({
@@ -29,6 +33,7 @@
   let sebutan_baris = $state('');
   let nama_daftar = $state('');
   let isi_daftar = $state('');
+  const daftar_berisi = $derived(acuanBerisi(daftar_acuan));
   const umum = $derived(daftar_acuan.filter((d) => d.kind === 'umum'));
   const wilayah = $derived(daftar_acuan.filter((d) => d.kind === 'wilayah' && d.jumlah > 0));
 
@@ -109,13 +114,22 @@
 <div class="p-6">
   <div class="flex items-center justify-between mb-6">
     <h1 class="text-xl font-semibold">Katalog Data</h1>
-    <button
-      onclick={() => tampil_form = !tampil_form}
-      class="px-3 py-1.5 rounded-md text-sm text-white transition-colors"
-      style="background:var(--primary)"
-    >
-      + Dataset Baru
-    </button>
+    <div class="flex gap-2">
+      <button
+        onclick={() => dlg_acuan = true}
+        class="px-3 py-1.5 rounded-md text-sm border bg-white"
+        style="border-color:var(--border)"
+      >
+        + Daftar Acuan Baru
+      </button>
+      <button
+        onclick={() => tampil_form = !tampil_form}
+        class="px-3 py-1.5 rounded-md text-sm text-white transition-colors"
+        style="background:var(--primary)"
+      >
+        + Dataset Baru
+      </button>
+    </div>
   </div>
 
   <!-- Form buat dataset -->
@@ -185,7 +199,7 @@
                 <option value="desa:{d.id}">Desa atau kelurahan{wilayah.length > 1 ? `, ${d.name}` : ''}</option>
                 <option value="kecamatan:{d.id}">Kecamatan{wilayah.length > 1 ? `, ${d.name}` : ''}</option>
               {:else}
-                <option disabled>Belum ada. Ambil dulu di menu Daftar acuan.</option>
+                <option disabled>Belum ada. Ambil dulu lewat tombol Daftar Acuan Baru.</option>
               {/each}
             </optgroup>
             <optgroup label="Daftar buatan sendiri">
@@ -254,14 +268,14 @@
     </div>
   {/if}
 
-  <!-- Daftar dataset -->
+  <!-- Semua data: dataset, lalu daftar acuan yang dipakai barisnya -->
   {#if loading}
     <p class="text-sm" style="color:var(--muted)">Memuat...</p>
   {:else if error}
     <p class="text-sm text-red-600">{error}</p>
-  {:else if datasets.length === 0}
+  {:else if datasets.length === 0 && daftar_berisi.length === 0}
     <div class="rounded-lg border p-8 text-center" style="border-color:var(--border)">
-      <p class="text-sm" style="color:var(--muted)">Belum ada dataset. Buat dataset pertama.</p>
+      <p class="text-sm" style="color:var(--muted)">Belum ada data. Buat dataset pertama, atau ambil daftar wilayah dari rujukan nasional lewat Daftar Acuan Baru.</p>
     </div>
   {:else}
     <div class="rounded-lg border overflow-hidden" style="border-color:var(--border)">
@@ -279,7 +293,7 @@
             <tr class="border-t hover:bg-gray-50 cursor-pointer transition-colors"
                 style="border-color:var(--border)"
                 onclick={() => goto(`/katalog/${d.id}`)}>
-              <td class="px-4 py-2.5 font-medium">{d.name}</td>
+              <td class="px-4 py-2.5 font-medium"><a href="/katalog/{d.id}">{d.name}</a></td>
               <td class="px-4 py-2.5" style="color:var(--muted)">{d.row_kind === 'bebas' ? d.grain_desc ?? 'Baris bebas' : d.list_kind === 'umum' ? d.list_name : d.list_kind === 'tunggal' ? 'Nilai keseluruhan' : label('tingkat_wilayah', d.row_level)}</td>
               <td class="px-4 py-2.5" style="color:var(--muted)">{label('tipe_periode', d.period_type)}</td>
               <td class="px-4 py-2.5">
@@ -292,8 +306,18 @@
               </td>
             </tr>
           {/each}
+          {#each daftar_berisi as d (d.id)}
+            <tr class="border-t hover:bg-gray-50 cursor-pointer transition-colors"
+                style="border-color:var(--border)"
+                onclick={() => goto(`/katalog/acuan/${d.id}`)}>
+              <td class="px-4 py-2.5 font-medium"><a href="/katalog/acuan/{d.id}" class="mr-2">{d.name}</a><LencanaAcuan /></td>
+              <td class="px-4 py-2.5" style="color:var(--muted)" colspan="3">{ringkasAcuan(d)}</td>
+            </tr>
+          {/each}
         </tbody>
       </table>
     </div>
   {/if}
 </div>
+
+<DialogBaru bind:terbuka={dlg_acuan} onselesai={(id) => goto(`/katalog/acuan/${id}`)} />

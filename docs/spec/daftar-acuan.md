@@ -1,8 +1,13 @@
 # Spesifikasi: mengelola daftar acuan
 
 - **Sumber:** rancangan data umum yang disetujui pengguna 22 Des 2026, Tahap 2
-- **Kode:** `ref_list_edit_service.rs`, `region_reference.rs`, migrasi 0015, halaman `/daftar`
+- **Kode:** `ref_list_edit_service.rs`, `region_reference.rs`, migrasi 0015, halaman `/katalog/acuan/[id]`
 - **Dasar:** `docs/spec/dataset-umum.md`, `docs/adr/0004-daftar-acuan.md`
+
+## Tempatnya di aplikasi
+
+Daftar acuan tampil di Katalog bersama dataset, dengan penanda "Acuan", jumlah baris, dan banyaknya dataset yang
+memakainya. Penyimpanannya tetap terpisah, karena daftar tidak punya periode dan dipakai bersama.
 
 ## Prinsip
 

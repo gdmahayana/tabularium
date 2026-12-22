@@ -11,7 +11,6 @@ Menu mengikuti empat tahap siklus Satu Data Daerah.
 | -------------- | ------------------------------------ | --------------------------------- |
 | (atas)         | Beranda                              | Ringkasan                         |
 | Perencanaan    | Katalog dan metadata                 | Katalog Data                      |
-| Perencanaan    | Daftar acuan                         | Daftar Acuan                      |
 | Perencanaan    | Kegiatan statistik (MS-Keg)          | sudah ada                         |
 | Perencanaan    | Indikator                            | Intelijen Statistik               |
 | Pengumpulan    | Template, Impor Excel, Input manual  | Pengumpulan Data                  |
@@ -22,6 +21,9 @@ Menu mengikuti empat tahap siklus Satu Data Daerah.
 | (bawah)        | Audit                                | Verifikasi & Audit (segera hadir) |
 | (bawah)        | Wilayah dan referensi                | baru (baca saja)                  |
 | (bawah)        | Cadangan dan pengaturan              | Pengaturan                        |
+
+Katalog memuat semua data. Daftar acuan, termasuk wilayah, tampil di sana dengan penanda "Acuan" dan dikelola dari
+halamannya sendiri (permintaan pengguna 22 Des 2026).
 
 Menu Integrasi Data dihapus. Item yang halamannya belum ada ditampilkan redup dengan keterangan tahap
 rilisnya, bukan halaman "segera hadir" kosong. Rute pengalih lama (`/impor`, `/indikator`, `/pemetaan`, `/sdi`) dihapus.
