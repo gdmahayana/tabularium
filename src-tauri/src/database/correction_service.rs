@@ -74,7 +74,7 @@ fn tanggal_sah(tx: &Transaction, t: &str) -> Result<bool, String> {
 }
 
 /// Periksa dan rapikan satu nilai sesuai tipe variabel. Nilai kosong tidak pernah menjadi nol.
-fn rapikan(
+pub(crate) fn rapikan(
     tx: &Transaction,
     i: &ItemPerbaikan,
     nama: &str,
@@ -328,12 +328,13 @@ pub fn tabel(conn: &Connection, dataset_id: i64, period: &str) -> Result<Value, 
                         WHEN 'desa' THEN u.level = 'desa' AND COALESCE(u.village_type, 'desa') = 'desa'
                         ELSE u.level = COALESCE(?1, '') END
              FROM ref_unit u LEFT JOIN ref_unit p ON p.id = u.parent_id
+             WHERE u.list_id = (SELECT list_id FROM dataset WHERE id = ?2)
              ORDER BY COALESCE(u.code, ''), u.name, u.id",
         )
         .map_err(err)?;
     let mut baris = Vec::new();
     let rows = st
-        .query_map([cakupan], |r| {
+        .query_map(params![cakupan, dataset_id], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,

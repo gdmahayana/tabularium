@@ -83,7 +83,7 @@
 				<table class="w-full">
 					<thead class="sticky top-0" style="background:var(--bg)">
 						<tr class="text-left">
-							<th scope="col" class="px-3 py-1.5 font-medium">Wilayah</th>
+							<th scope="col" class="px-3 py-1.5 font-medium">Baris</th>
 							<th scope="col" class="px-3 py-1.5 font-medium">Variabel</th>
 							<th scope="col" class="px-3 py-1.5 font-medium">Lama</th>
 							<th scope="col" class="px-3 py-1.5 font-medium">Baru</th>

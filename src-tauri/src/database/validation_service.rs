@@ -2,6 +2,7 @@
 //! Mesin validasi P0: completeness, validity, uniqueness, referential.
 //! Berjalan atas staging rows sebelum commit.
 
+use crate::database::{import_service::nama_baris, ref_list_service};
 use rusqlite::{params, Connection};
 use serde_json::Value;
 
@@ -31,7 +32,7 @@ pub fn jalankan_validasi(
 
     for (i, row) in rows.iter().enumerate() {
         let row_no = i as i64;
-        let unit_ref = row[col_unit_wilayah].as_str().map(|s| s.to_string());
+        let unit_ref = Some(nama_baris(row, col_unit_wilayah)).filter(|n| !n.is_empty());
 
         // 1. COMPLETENESS: kolom wajib tidak boleh kosong
         for (col, _var_id, _tipe) in col_variable_map {
@@ -53,6 +54,22 @@ pub fn jalankan_validasi(
         for (col, _var_id, tipe) in col_variable_map {
             let val = &row[col];
             if val.is_null() { continue; }
+            if tipe == "date" {
+                let sah: bool = conn
+                    .query_row("SELECT date(?1) IS ?1", [val.as_str().unwrap_or("")], |r| r.get(0))
+                    .map_err(|e| format!("Gagal memeriksa tanggal: {e}"))?;
+                if !sah && !val.as_str().is_some_and(|t| t.trim().is_empty()) {
+                    issues.push(Isu {
+                        row_no: Some(row_no),
+                        unit_ref: unit_ref.clone(),
+                        severity: "fail".into(),
+                        message: format!(
+                            "Baris {}: kolom '{}' harus berisi tanggal TTTT-BB-HH, misalnya 2026-12-21.",
+                            row_no + 1, col
+                        ),
+                    });
+                }
+            }
             if tipe == "integer" || tipe == "decimal" {
                 if val.as_f64().is_none() {
                     if let Some(s) = val.as_str() {
@@ -85,7 +102,7 @@ pub fn jalankan_validasi(
             }
         }
 
-        // 3. REFERENTIAL: nama wilayah harus cocok ke master
+        // 3. REFERENTIAL: nama harus cocok ke daftar acuan
         let cocok: Option<i64> = conn.query_row(
             "SELECT unit_id FROM import_unit_match WHERE session_id=?1 AND source_name=?2",
             params![session_id, unit_ref.as_deref().unwrap_or("")],
@@ -97,7 +114,7 @@ pub fn jalankan_validasi(
                 unit_ref: unit_ref.clone(),
                 severity: "fail".into(),
                 message: format!(
-                    "Baris {}: wilayah '{}' tidak ditemukan di master. Periksa ejaan atau tambahkan ke master wilayah.",
+                    "Baris {}: '{}' tidak cocok dengan satu baris di daftar acuan. Periksa ejaannya, atau tambahkan ke daftar bila memang baru.",
                     row_no + 1, unit_ref.as_deref().unwrap_or("(kosong)")
                 ),
             });
@@ -105,9 +122,24 @@ pub fn jalankan_validasi(
     }
 
     // 4. UNIQUENESS: tidak boleh ada duplikat (unit + periode + variabel)
+    let tunggal = ref_list_service::acuan(conn, dataset_id)?.0 == ref_list_service::TUNGGAL;
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (i, row) in rows.iter().enumerate() {
-        let unit = row[col_unit_wilayah].as_str().unwrap_or("");
+        let unit = nama_baris(row, col_unit_wilayah);
+        if tunggal {
+            if i > 0 {
+                issues.push(Isu {
+                    row_no: Some(i as i64),
+                    unit_ref: None,
+                    severity: "fail".into(),
+                    message: format!(
+                        "Baris {}: dataset tanpa acuan hanya punya satu baris untuk periode {period_value}.",
+                        i + 1
+                    ),
+                });
+            }
+            continue;
+        }
         for (col, var_id, _) in col_variable_map {
             let key = format!("{unit}|{period_value}|{var_id}");
             if seen.contains(&key) {
@@ -116,7 +148,7 @@ pub fn jalankan_validasi(
                     unit_ref: Some(unit.to_string()),
                     severity: "fail".into(),
                     message: format!(
-                        "Baris {}: duplikat — wilayah '{}' periode '{}' kolom '{}' sudah ada di baris sebelumnya.",
+                        "Baris {}: duplikat, '{}' periode '{}' kolom '{}' sudah ada di baris sebelumnya.",
                         i + 1, unit, period_value, col
                     ),
                 });

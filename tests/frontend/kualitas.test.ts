@@ -43,6 +43,9 @@ test('status nilai bisa diketik, dan galat isian ditolak', () => {
 	);
 	assert.ok('galat' in bacaIsian('abc', 'decimal'));
 	assert.ok('galat' in bacaIsian('1,5', 'integer'));
+	assert.ok('galat' in bacaIsian('21-12-2026', 'date'));
+	assert.ok('galat' in bacaIsian('2026-02-30', 'date'));
+	assert.ok(!('galat' in bacaIsian('2026-02-28', 'date')));
 	assert.deepEqual(bacaIsian('Maju', 'category'), {
 		value_status: 'terisi',
 		value_num: null,

@@ -6,7 +6,17 @@ use rusqlite::{params, Connection};
 use crate::database::{
     audit::{buat_batch, catat_audit, EntriAudit},
     models::{BuatDatasetInput, Dataset, UbahDatasetInput},
+    ref_list_service,
 };
+
+macro_rules! kolom_dataset {
+    () => {
+        "SELECT d.id,d.name,d.description,d.domain,d.grain_desc,d.period_type,d.owner,d.source,d.status,
+                d.created_at,d.updated_at,d.list_id,l.name,l.kind,d.row_level
+         FROM dataset d JOIN ref_list l ON l.id = d.list_id"
+    };
+}
+const KUERI_SATU: &str = concat!(kolom_dataset!(), " WHERE d.id=?1");
 
 fn baris_ke_dataset(r: &rusqlite::Row) -> rusqlite::Result<Dataset> {
     Ok(Dataset {
@@ -21,17 +31,23 @@ fn baris_ke_dataset(r: &rusqlite::Row) -> rusqlite::Result<Dataset> {
         status:      r.get(8)?,
         created_at:  r.get(9)?,
         updated_at:  r.get(10)?,
+        list_id:     r.get(11)?,
+        list_name:   r.get(12)?,
+        list_kind:   r.get(13)?,
+        row_level:   r.get(14)?,
     })
 }
 
 pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) -> Result<Dataset, String> {
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
+    let (list_id, row_level) =
+        ref_list_service::acuan_dataset(&tx, input.list_id, input.row_level.as_deref())?;
     let batch_id = buat_batch(&tx, "manual", Some("Buat dataset baru"), oleh)?;
     tx.execute(
-        "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source)
-         VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source, list_id, row_level)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![input.name, input.description, input.domain, input.grain_desc,
-                input.period_type, input.owner, input.source],
+                input.period_type, input.owner, input.source, list_id, row_level],
     ).map_err(|e| format!("Gagal menyimpan dataset: {e}"))?;
     let id = tx.last_insert_rowid();
     catat_audit(&tx, &EntriAudit {
@@ -41,8 +57,7 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
         batch_id: Some(batch_id), changed_by: oleh,
     })?;
     let dataset = tx.query_row(
-        "SELECT id,name,description,domain,grain_desc,period_type,owner,source,status,created_at,updated_at
-         FROM dataset WHERE id=?1",
+        KUERI_SATU,
         [id], baris_ke_dataset,
     ).map_err(|e| format!("Gagal membaca dataset setelah dibuat: {e}"))?;
     tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;
@@ -51,16 +66,14 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
 
 pub fn ambil_dataset(conn: &Connection, id: i64) -> Result<Dataset, String> {
     conn.query_row(
-        "SELECT id,name,description,domain,grain_desc,period_type,owner,source,status,created_at,updated_at
-         FROM dataset WHERE id=?1",
+        KUERI_SATU,
         [id], baris_ke_dataset,
     ).map_err(|e| format!("Dataset dengan id {id} tidak ditemukan: {e}"))
 }
 
 pub fn daftar_dataset(conn: &Connection) -> Result<Vec<Dataset>, String> {
     let mut stmt = conn.prepare(
-        "SELECT id,name,description,domain,grain_desc,period_type,owner,source,status,created_at,updated_at
-         FROM dataset ORDER BY name",
+        concat!(kolom_dataset!(), " ORDER BY d.name"),
     ).map_err(|e| format!("Gagal menyiapkan kueri dataset: {e}"))?;
     let rows = stmt.query_map([], baris_ke_dataset)
         .map_err(|e| format!("Gagal membaca daftar dataset: {e}"))?;
@@ -106,8 +119,7 @@ pub fn ubah_dataset(conn: &mut Connection, id: i64, input: UbahDatasetInput, ole
     ubah_field!(source,      "source",      lama.source.clone());
 
     let dataset = tx.query_row(
-        "SELECT id,name,description,domain,grain_desc,period_type,owner,source,status,created_at,updated_at
-         FROM dataset WHERE id=?1",
+        KUERI_SATU,
         [id], baris_ke_dataset,
     ).map_err(|e| format!("Gagal membaca dataset setelah diubah: {e}"))?;
     tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;
@@ -133,7 +145,7 @@ pub fn hapus_dataset(conn: &mut Connection, id: i64, oleh: &str) -> Result<(), S
 /// Bawaan jumlah baris (wilayah) yang ditampilkan di tab Data.
 pub const BATAS_BARIS_OBSERVASI: i64 = 1000;
 
-/// Data satu periode dalam bentuk lebar: satu baris per wilayah, satu kolom per variabel.
+/// Data satu periode dalam bentuk lebar: satu baris per baris acuan, satu kolom per variabel.
 /// Batas `limit` dihitung per baris wilayah, bukan per nilai, agar baris tidak terpotong
 /// di tengah. `total` = semua wilayah berdata; `ditampilkan` = baris yang dikirim.
 pub fn daftar_observasi(
@@ -253,7 +265,7 @@ mod tests {
             grain_desc: Some("Satu desa dalam satu tahun".into()),
             period_type: "tahunan".into(),
             owner: Some("DPMD".into()),
-            source: None,
+            ..Default::default()
         }
     }
 
@@ -364,9 +376,9 @@ mod tests {
     fn daftar_dataset_urut_nama() {
         let mut c = baru();
         buat_dataset(&mut c, BuatDatasetInput { name: "Zebra".into(), period_type: "tahunan".into(),
-            description: None, domain: None, grain_desc: None, owner: None, source: None }, "uji").unwrap();
+            ..Default::default() }, "uji").unwrap();
         buat_dataset(&mut c, BuatDatasetInput { name: "Apel".into(), period_type: "tahunan".into(),
-            description: None, domain: None, grain_desc: None, owner: None, source: None }, "uji").unwrap();
+            ..Default::default() }, "uji").unwrap();
         let list = daftar_dataset(&c).unwrap();
         assert_eq!(list[0].name, "Apel");
         assert_eq!(list[1].name, "Zebra");

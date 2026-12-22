@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod } from '#lib/api';
+  import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod, type DaftarAcuan } from '#lib/api';
   import { label } from '#lib/labels';
   import StatusBadge from '#lib/ui/StatusBadge.svelte';
 
@@ -15,10 +15,17 @@
   // Form buat dataset
   let form = $state<BuatDatasetInput>({
     name: '', description: '', domain: '',
-    grain_desc: '', period_type: 'tahunan', owner: '', source: '',
+    period_type: 'tahunan', owner: '', source: '',
   });
   let form_loading = $state(false);
   let form_error   = $state('');
+
+  // Apa yang diwakili satu baris: tingkat wilayah, daftar buatan sendiri, daftar baru, atau tanpa acuan.
+  let daftar_acuan = $state<DaftarAcuan[]>([]);
+  let acuan = $state('');
+  let nama_daftar = $state('');
+  let isi_daftar = $state('');
+  const umum = $derived(daftar_acuan.filter((d) => d.kind === 'umum'));
 
   const TIPE_PERIODE = [
     { value: 'tahunan',       label: 'Tahunan' },
@@ -32,7 +39,7 @@
   async function muat() {
     loading = true; error = '';
     try {
-      datasets = await api.dataset.daftar();
+      [datasets, daftar_acuan] = await Promise.all([api.dataset.daftar(), api.acuan.daftar()]);
       const ps = await Promise.all(datasets.map((d) => api.periode.daftar(d.id)));
       terbaru = Object.fromEntries(datasets.map((d, i) => [d.id, ps[i]?.[0]]));
     }
@@ -42,18 +49,31 @@
 
   async function simpan_dataset() {
     if (!form.name.trim()) { form_error = 'Nama dataset wajib diisi.'; return; }
+    if (!acuan) { form_error = 'Pilih apa yang diwakili satu baris.'; return; }
     form_loading = true; form_error = '';
     try {
+      const wilayah = acuan === 'desa' || acuan === 'kecamatan';
+      if (acuan === 'baru') {
+        // Daftar dan dataset disimpan terpisah: bila dataset gagal, daftarnya tetap terpilih.
+        const id_baru = await api.acuan.buat(nama_daftar, isi_daftar.split('\n'));
+        daftar_acuan = await api.acuan.daftar();
+        acuan = String(id_baru);
+      }
+      const list_id = wilayah ? 1 : acuan === 'tanpa' ? 0 : Number(acuan);
+      const sebutan = acuan === 'desa' ? 'desa atau kelurahan' : wilayah ? 'kecamatan' : umum.find((d) => d.id === list_id)?.name;
       await api.dataset.buat({
         ...form,
         description: form.description || undefined,
         domain:      form.domain      || undefined,
-        grain_desc:  form.grain_desc  || undefined,
+        grain_desc:  acuan === 'tanpa' ? 'Satu nilai keseluruhan per periode' : `Satu ${sebutan} per periode`,
+        list_id,
+        row_level:   wilayah ? acuan : undefined,
         owner:       form.owner       || undefined,
         source:      form.source      || undefined,
       });
       tampil_form = false;
-      form = { name: '', description: '', domain: '', grain_desc: '', period_type: 'tahunan', owner: '', source: '' };
+      acuan = ''; nama_daftar = ''; isi_daftar = '';
+      form = { name: '', description: '', domain: '', period_type: 'tahunan', owner: '', source: '' };
       await muat();
     } catch (e) { form_error = String(e); }
     finally { form_loading = false; }
@@ -106,10 +126,39 @@
           </select>
         </div>
         <div class="col-span-2">
-          <label class="block text-sm mb-1">Grain (apa yang diwakili satu baris)</label>
-          <input bind:value={form.grain_desc} class="w-full border rounded px-2 py-1.5 text-sm"
-                 style="border-color:var(--border)" placeholder="mis. Satu desa dalam satu tahun" />
+          <label for="acuan" class="block text-sm mb-1">Satu baris mewakili <span class="text-red-500">*</span></label>
+          <select id="acuan" bind:value={acuan} class="w-full border rounded px-2 py-1.5 text-sm"
+                  style="border-color:var(--border)">
+            <option value="" disabled>Pilih</option>
+            <optgroup label="Tanpa acuan">
+              <option value="tanpa">Satu nilai untuk semuanya, misalnya total anggaran</option>
+            </optgroup>
+            <optgroup label="Wilayah">
+              <option value="desa">Desa atau kelurahan</option>
+              <option value="kecamatan">Kecamatan</option>
+            </optgroup>
+            <optgroup label="Daftar buatan sendiri">
+              {#each umum as d (d.id)}<option value={String(d.id)}>{d.name} ({d.jumlah} baris)</option>{/each}
+              <option value="baru">Buat daftar baru, misalnya OPD, sekolah, atau pasar</option>
+            </optgroup>
+          </select>
         </div>
+        {#if acuan === 'baru'}
+          <div class="col-span-2 rounded border p-3 grid gap-3" style="border-color:var(--border)">
+            <div>
+              <label for="nama-daftar" class="block text-sm mb-1">Nama daftar <span class="text-red-500">*</span></label>
+              <input id="nama-daftar" bind:value={nama_daftar} class="w-full border rounded px-2 py-1.5 text-sm"
+                     style="border-color:var(--border)" placeholder="mis. OPD" />
+            </div>
+            <div>
+              <label for="isi-daftar" class="block text-sm mb-1">Isi daftar, satu nama per baris <span class="text-red-500">*</span></label>
+              <textarea id="isi-daftar" bind:value={isi_daftar} rows="5"
+                        class="w-full border rounded px-2 py-1.5 text-sm" style="border-color:var(--border)"
+                        placeholder={'Dinas Contoh A\nDinas Contoh B'}></textarea>
+              <p class="text-xs mt-1" style="color:var(--muted)">Bisa ditempel dari Excel. Daftar ini bisa dipakai dataset lain.</p>
+            </div>
+          </div>
+        {/if}
         <div>
           <label class="block text-sm mb-1">Penanggung Jawab</label>
           <input bind:value={form.owner} class="w-full border rounded px-2 py-1.5 text-sm"
@@ -156,7 +205,7 @@
         <thead style="background:#f3f4f6">
           <tr>
             <th class="text-left px-4 py-2 font-medium">Nama</th>
-            <th class="text-left px-4 py-2 font-medium">Domain</th>
+            <th class="text-left px-4 py-2 font-medium">Satu baris mewakili</th>
             <th class="text-left px-4 py-2 font-medium">Periode</th>
             <th class="text-left px-4 py-2 font-medium">Status periode terbaru</th>
           </tr>
@@ -167,7 +216,7 @@
                 style="border-color:var(--border)"
                 onclick={() => goto(`/katalog/${d.id}`)}>
               <td class="px-4 py-2.5 font-medium">{d.name}</td>
-              <td class="px-4 py-2.5" style="color:var(--muted)">{d.domain ?? '—'}</td>
+              <td class="px-4 py-2.5" style="color:var(--muted)">{d.list_kind === 'umum' ? d.list_name : d.list_kind === 'tunggal' ? 'Nilai keseluruhan' : label('tingkat_wilayah', d.row_level)}</td>
               <td class="px-4 py-2.5" style="color:var(--muted)">{label('tipe_periode', d.period_type)}</td>
               <td class="px-4 py-2.5">
                 {#if terbaru[d.id]}

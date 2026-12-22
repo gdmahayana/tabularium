@@ -41,7 +41,7 @@
 
   let ukuran = $state<PilihanMetadata[]>([]);
   const CARA: Record<string, string> = {
-    sum: 'jumlah nilai', count: 'banyaknya wilayah yang berisi', count_text: 'banyaknya wilayah dengan isian',
+    sum: 'jumlah nilai', count: 'banyaknya baris yang berisi', count_text: 'banyaknya baris dengan isian',
   };
 
   async function muat() {
@@ -107,7 +107,7 @@
       const p = periode[0]?.period_value;
       if (p) {
         const hasil = await api.indicator.hasil(id, p);
-        const kab = hasil.find(h => h.region_level === 'kabupaten');
+        const kab = hasil.find(h => h.region_level === 'kabupaten' || h.region_level === 'total');
         hasil_terakhir = { period: p, nilai: kab?.value_num ?? null, wilayah: kab?.region_name ?? '' };
       }
     }
@@ -274,7 +274,7 @@
             </div>
             <div class="rounded-md border px-4 py-2 min-w-[200px]" style="border-color:var(--border);background:var(--bg)">
               {#if hasil_terakhir}
-                <div class="text-xs" style="color:var(--muted)">Hasil terakhir, {hasil_terakhir.wilayah || 'kabupaten'} {hasil_terakhir.period}</div>
+                <div class="text-xs" style="color:var(--muted)">Hasil terakhir, {hasil_terakhir.wilayah || ''} {hasil_terakhir.period}</div>
                 <div class="text-xl font-bold tabular-nums">{formatNilai(hasil_terakhir.nilai, { measure: ms.measure, unit: sel.unit })}</div>
               {:else}
                 <div class="text-xs" style="color:var(--muted)">Belum ada hasil</div>
@@ -409,8 +409,8 @@
               <select bind:value={v.aggregate} aria-label="Cara hitung"
                 class="border rounded px-2 py-1 text-xs" style="border-color:var(--border)">
                 <option value="sum">Jumlahkan nilai</option>
-                <option value="count">Hitung wilayah yang berisi</option>
-                <option value="count_text">Hitung wilayah dengan teks…</option>
+                <option value="count">Hitung baris yang berisi</option>
+                <option value="count_text">Hitung baris dengan teks…</option>
               </select>
               {#if v.aggregate === 'count_text'}
                 <input bind:value={v.filter_text} placeholder="mis. Mandiri" aria-label="Teks yang dihitung"

@@ -67,6 +67,11 @@ export function bacaIsian(teks: string, tipe: string): NilaiIsian | { galat: str
 		if (kode !== 'terisi' && t.toLowerCase() === nama.toLowerCase())
 			return tanpa(kode as StatusNilai);
 	}
+	if (tipe === 'date') {
+		const d = /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(`${t}T00:00:00Z`) : null;
+		if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t)
+			return { galat: 'Tulis TTTT-BB-HH, misalnya 2026-12-21' };
+	}
 	if (!numerik(tipe)) return { value_status: 'terisi', value_num: null, value_text: t };
 	const n = bacaAngka(t);
 	if (n === null) return { galat: 'Bukan angka' };

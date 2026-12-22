@@ -191,7 +191,7 @@ mod tests {
     fn dataset(c: &mut Connection) -> i64 {
         buat_dataset(c, BuatDatasetInput {
             name: "PKK".into(), period_type: "tahunan".into(),
-            description: None, domain: None, grain_desc: None, owner: None, source: None,
+            ..Default::default()
         }, "uji").unwrap().id
     }
 

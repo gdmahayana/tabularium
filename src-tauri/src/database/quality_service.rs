@@ -10,7 +10,7 @@
 //! AREA BERISIKO: menentukan boleh tidaknya data keluar dari status draf.
 use crate::database::audit::{catat_audit, EntriAudit};
 use crate::database::dataset_period_service::{self, DatasetPeriod};
-use crate::database::{indeks_desa, indicator_service, metadata_service};
+use crate::database::{indeks_desa, indicator_service, metadata_service, ref_list_service};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -225,15 +225,17 @@ fn baca_variabel(conn: &Connection, dataset_id: i64) -> Result<Vec<Var>, String>
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-fn baca_unit(conn: &Connection) -> Result<Vec<Unit>, String> {
+/// Baris daftar acuan yang dipakai dataset ini.
+fn baca_unit(conn: &Connection, dataset_id: i64) -> Result<Vec<Unit>, String> {
     let mut st = conn
         .prepare(
             "SELECT id, name, level, parent_id, village_type, valid_to IS NULL
-             FROM ref_unit ORDER BY COALESCE(code, ''), name, id",
+             FROM ref_unit WHERE list_id = (SELECT list_id FROM dataset WHERE id = ?1)
+             ORDER BY COALESCE(code, ''), name, id",
         )
         .map_err(err)?;
     let rows = st
-        .query_map([], |r| {
+        .query_map([dataset_id], |r| {
             Ok(Unit {
                 id: r.get(0)?,
                 name: r.get(1)?,
@@ -341,6 +343,8 @@ fn uraikan<T: serde::de::DeserializeOwned>(params: &Value) -> Result<T, String> 
 fn nama_tingkat(t: &str) -> &str {
     match t {
         "desa_kelurahan" => "desa dan kelurahan",
+        "item" => "baris",
+        "total" => "keseluruhan",
         t => t,
     }
 }
@@ -356,7 +360,11 @@ fn judul(conn: &Connection, dataset_id: i64, kind: &str, variable_id: Option<i64
         None => String::new(),
     };
     Ok(Some(match kind {
-        "completeness" => format!("{utama} terisi di semua wilayah"),
+        "completeness" => match ref_list_service::acuan(conn, dataset_id)?.0 {
+            ref_list_service::WILAYAH => format!("{utama} terisi di semua wilayah"),
+            ref_list_service::TUNGGAL => format!("{utama} terisi"),
+            _ => format!("{utama} terisi di semua baris"),
+        },
         "validity" => {
             let b: ParamValidity = uraikan(p)?;
             match (b.min, b.max) {
@@ -483,7 +491,7 @@ pub fn pastikan_aturan_standar(tx: &Transaction, dataset_id: i64, oleh: &str) ->
         .query_row(
             "SELECT u.level FROM observation o JOIN ref_unit u ON u.id = o.unit_id
              WHERE o.dataset_id = ?1
-             ORDER BY CASE u.level WHEN 'desa' THEN 0 WHEN 'kecamatan' THEN 1
+             ORDER BY CASE u.level WHEN 'desa' THEN 0 WHEN 'item' THEN 0 WHEN 'kecamatan' THEN 1
                                    WHEN 'kabupaten' THEN 2 ELSE 3 END LIMIT 1",
             [dataset_id],
             |r| r.get(0),
@@ -569,8 +577,8 @@ fn periksa_isian_aturan(conn: &Connection, i: &AturanInput) -> Result<(), String
         }
         "coverage" => {
             let p: ParamCoverage = uraikan(&i.params)?;
-            if !matches!(p.units.as_str(), "desa_kelurahan" | "desa" | "kecamatan" | "kabupaten" | "provinsi") {
-                return Err("Cakupan wilayah tidak dikenal.".into());
+            if !matches!(p.units.as_str(), "desa_kelurahan" | "desa" | "kecamatan" | "kabupaten" | "provinsi" | "item" | "total") {
+                return Err("Cakupan data tidak dikenal.".into());
             }
         }
         "sum_equals" => {
@@ -597,12 +605,18 @@ fn periksa_isian_aturan(conn: &Connection, i: &AturanInput) -> Result<(), String
             if p.left == p.right {
                 return Err("Pilih dua data yang berbeda untuk dibandingkan.".into());
             }
-            if !matches!(p.level.as_str(), "desa" | "kecamatan" | "kabupaten") {
-                return Err("Pilih tingkat wilayah untuk perbandingan.".into());
+            if !matches!(p.level.as_str(), "desa" | "kecamatan" | "kabupaten" | "item" | "total") {
+                return Err("Pilih tingkat perbandingannya.".into());
             }
             for o in [&p.left, &p.right] {
                 nama_operan(conn, o, i.dataset_id)?
                     .ok_or("Data pembanding tidak ditemukan atau sudah diarsipkan.")?;
+                if let Operan::Variable { id } = o {
+                    let ds = nama_variabel(conn, *id)?.map_or(i.dataset_id, |v| v.1);
+                    if ref_list_service::acuan(conn, ds)?.0 != ref_list_service::acuan(conn, i.dataset_id)?.0 {
+                        return Err("Kedua data harus memakai daftar acuan yang sama supaya barisnya bisa dibandingkan.".into());
+                    }
+                }
             }
             toleransi(p.tolerance)?;
         }
@@ -807,7 +821,7 @@ fn jalankan(k: &mut Konteks, a: &Aturan, cakupan: Option<&str>) -> Result<(), St
             let Some(v) = a.variable_id.and_then(|id| k.var(id)) else { return Ok(()) };
             let (vid, nama) = (v.id, v.name.clone());
             // Wilayah tanpa data sama sekali sudah dilaporkan aturan cakupan.
-            let peringkat = |l: &str| match l { "desa" => 0, "kecamatan" => 1, "kabupaten" => 2, _ => 3 };
+            let peringkat = |l: &str| match l { "desa" | "item" => 0, "kecamatan" => 1, "kabupaten" => 2, _ => 3 };
             let terendah = berdata.iter().filter_map(|id| k.unit(*id)).map(|u| peringkat(&u.level)).min();
             let diperiksa: Vec<i64> = berdata
                 .iter()
@@ -1048,7 +1062,7 @@ pub fn periksa_tx(tx: &Transaction, dp: &DatasetPeriod, oleh: &str) -> Result<Ha
         dataset_id: dp.dataset_id,
         period: &dp.period_value,
         vars: baca_variabel(tx, dp.dataset_id)?,
-        units: baca_unit(tx)?,
+        units: baca_unit(tx, dp.dataset_id)?,
         data,
         temuan: Vec::new(),
     };
@@ -1217,10 +1231,15 @@ pub fn gerbang(tx: &Transaction, dp: &DatasetPeriod, oleh: &str) -> Result<(), S
 
 /// Cakupan wilayah aktif dataset ini (`units` dari aturan cakupan), bila ada.
 pub(crate) fn cakupan_dataset(conn: &Connection, dataset_id: i64) -> Result<Option<String>, String> {
-    Ok(daftar_aturan(conn, dataset_id)?
-        .into_iter()
-        .find(|a| a.kind == "coverage" && a.active)
-        .and_then(|a| a.params["units"].as_str().map(String::from)))
+    match daftar_aturan(conn, dataset_id)?.into_iter().find(|a| a.kind == "coverage") {
+        Some(a) if a.active => Ok(a.params["units"].as_str().map(String::from)),
+        Some(_) => Ok(None),
+        // Belum ada data, jadi aturannya belum dibuat: pakai tingkat baris dataset.
+        None => Ok(Some(match ref_list_service::acuan(conn, dataset_id)?.1.as_str() {
+            "desa" if !dataset_indeks_desa(conn, dataset_id)? => "desa_kelurahan".into(),
+            t => t.to_string(),
+        })),
+    }
 }
 
 #[cfg(test)]

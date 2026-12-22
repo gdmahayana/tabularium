@@ -1,11 +1,26 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-import re, pandas as pd
+import csv, datetime, io, pathlib, re
+import pandas as pd
 from openpyxl import load_workbook
 
-SKIP = re.compile(r"(subtotal|total|jumlah|rekapitulasi|sumber|keterangan)", re.IGNORECASE)
+SKIP = re.compile(r"(sub\s*total|total|jumlah|rekapitulasi|grand\s*total)\b", re.IGNORECASE)
+NOTE = re.compile(r"(sumber|keterangan|catatan)\b", re.IGNORECASE)
 
 def _is_skip(row):
-    return bool(SKIP.search(" ".join(str(v) for v in row if v is not None)))
+    """Baris jumlah atau catatan kaki. Hanya teks pertama yang diperiksa dan harus di awal kata,
+    supaya nama seperti Sumberejo atau Sumber Jaya dan isian teks biasa tidak ikut terbuang."""
+    filled = [str(v).strip() for v in row if v is not None and str(v).strip()]
+    first = next((v for v in filled if not v.replace(".", "").isdigit()), "")
+    if SKIP.match(first):
+        return True
+    # "Sumber: ..." atau catatan yang berdiri sendiri di barisnya.
+    return bool(NOTE.match(first)) and (len(filled) == 1 or ":" in first)
+
+def _cell(v):
+    """Tanggal menjadi teks TTTT-BB-HH; nilai lain apa adanya."""
+    if isinstance(v, datetime.datetime):
+        return v.date().isoformat()
+    return v.isoformat() if isinstance(v, datetime.date) else v
 
 def read_template_sheet(ws):
     """Baca sheet template TABULARIUM: baris 1=label, 2=satuan, 3=kode, 4+=data."""
@@ -14,7 +29,7 @@ def read_template_sheet(ws):
         return pd.DataFrame()
     codes = [str(v).strip() if v else f"col_{i}" for i, v in enumerate(rows[2])]
     data = [
-        list(r) for r in rows[3:]
+        [_cell(v) for v in r] for r in rows[3:]
         if any(v is not None for v in r) and not _is_skip(r)
     ]
     df = pd.DataFrame(data, columns=codes)
@@ -23,14 +38,13 @@ def read_template_sheet(ws):
 
 def read_messy_sheet(ws, min_text=3):
     """Fallback: baca sheet tidak terstruktur (bukan template TABULARIUM)."""
-    rows = list(ws.iter_rows(values_only=True))
+    return _read_messy_rows(list(ws.iter_rows(values_only=True)))
+
+def _read_messy_rows(rows):
+    if not rows:
+        return pd.DataFrame()
     best_i, best_score = 0, 0
-    SKIP_HEADER = re.compile(r"(subtotal|total|rekapitulasi|sumber|keterangan)", re.IGNORECASE)
     for i, row in enumerate(rows[:10]):
-        # untuk kandidat header: skip hanya baris judul/total, bukan nama kolom biasa
-        vals = " ".join(str(v) for v in row if v is not None)
-        if SKIP_HEADER.search(vals):
-            continue
         str_count = sum(1 for v in row if v is not None and isinstance(v, str) and v.strip())
         num_count = sum(1 for v in row if isinstance(v, (int, float)))
         # baris header biasanya lebih banyak teks daripada angka
@@ -54,7 +68,7 @@ def read_messy_sheet(ws, min_text=3):
             seen[nm] = 0
         hdr.append(nm)
     data = [
-        list(r) for r in rows[best_i + 1:]
+        [_cell(v) for v in r] for r in rows[best_i + 1:]
         if any(v is not None for v in r) and not _is_skip(r)
     ]
     return pd.DataFrame(data, columns=hdr).dropna(axis=1, how="all").reset_index(drop=True)
@@ -65,9 +79,39 @@ def _is_tabularium_template(ws):
     if len(rows) < 3:
         return False
     row3 = rows[2]
-    return row3[0] is not None and str(row3[0]).strip() == "unit_wilayah"
+    return row3[0] is not None and str(row3[0]).strip() in ("unit_wilayah", "period_value")
+
+PLAIN = re.compile(r"-?(0|[1-9]\d*)(\.\d+)?")
+INDONESIAN = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?")
+
+def _csv_value(text, delimiter):
+    """Angka CSV. Berkas berpemisah titik koma memakai koma desimal dan titik ribuan. Kode
+    berawalan nol tetap teks, dan sel kosong bukan nol."""
+    t = text.strip()
+    if not t:
+        return None
+    if delimiter == ";" and INDONESIAN.fullmatch(t) and not re.match(r"-?0\d", t):
+        t = t.replace(".", "").replace(",", ".")
+    if PLAIN.fullmatch(t):
+        return float(t) if "." in t else int(t)
+    return text.strip()
+
+def read_csv_file(path):
+    raw = pathlib.Path(path).read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252")
+    head = next((l for l in text.splitlines() if l.strip()), "")
+    delimiter = max(";,\t", key=head.count)
+    rows = [[_csv_value(v, delimiter) for v in r] for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
+    width = max((len(r) for r in rows), default=0)
+    rows = [r + [None] * (width - len(r)) for r in rows]
+    return {pathlib.Path(path).stem: _read_messy_rows(rows)}
 
 def read_excel_file(path, min_text=3):
+    if str(path).lower().endswith(".csv"):
+        return read_csv_file(path)
     wb = load_workbook(path, data_only=True)
     res = {}
     for name in wb.sheetnames:
