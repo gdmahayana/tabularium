@@ -44,7 +44,7 @@ export const MENU_UTAMA: KelompokMenu[] = [
 ];
 
 export const MENU_BAWAH: ItemMenu[] = [
-	{ label: 'Audit', tahap: 'Tahap 5' },
+	{ label: 'Riwayat perubahan', href: '/riwayat' },
 	{ label: 'Cadangan dan pengaturan', href: '/pengaturan' }
 ];
 

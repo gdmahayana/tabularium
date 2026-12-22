@@ -11,6 +11,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 - `perbaikan-data.md`: mengubah nilai tersimpan dengan alasan, jejak nilai lama, dan pembukaan revisi
 - `metadata.md`: MS-Keg, MS-Var, MS-Ind, kaidah nama, rujukan Daftar Data (KF-11 sampai KF-14)
 - `paket-serah-data.md`: isi paket, reprodusibilitas, profil isian portal DPMD (KF-05, KF-15, KF-16)
+- `riwayat-perubahan.md`: daftar perubahan semua data, saringan, PDF, dan perlindungan data pribadi (KF-18)
 - `navigasi-dan-tampilan.md`: susunan menu per siklus SDD dan fondasi komponen
 - `indeks-desa.md`: dataset bawaan Indeks Desa, ambang status desa, Persentase Desa Mandiri
 - `dasbor-dan-publikasi.md`: Beranda berwidget, halaman Indikator, publikasi PDF/PNG/CSV/HTML/XLSX untuk website

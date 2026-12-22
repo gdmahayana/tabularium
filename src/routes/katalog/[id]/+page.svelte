@@ -2,23 +2,23 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { afterNavigate, goto } from '$app/navigation';
-  import { api, type Dataset, type Variable, type BuatVariableInput, type EntriAuditLog,
+  import { api, type Dataset, type Variable, type BuatVariableInput,
            type MetadataVariabel } from '#lib/api';
   import Tabs from '#lib/ui/Tabs.svelte';
   import TabBaris from '#lib/baris/TabBaris.svelte';
   import TabKolom from '#lib/baris/TabKolom.svelte';
   import TabRekap from '#lib/baris/TabRekap.svelte';
+  import DaftarRiwayat from '#lib/riwayat/DaftarRiwayat.svelte';
   import StatusPeriode from '#lib/StatusPeriode.svelte';
   import TabMetadata from '#lib/metadata/TabMetadata.svelte';
   import DialogVariabel from '#lib/metadata/DialogVariabel.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import { label, adalahStatusNilaiKosong } from '#lib/labels';
-  import { formatAngka, formatWaktu } from '#lib/format';
+  import { formatAngka } from '#lib/format';
 
   const id = Number(page.params.id);
   let dataset   = $state<Dataset | null>(null);
   let variabel  = $state<Variable[]>([]);
-  let audit     = $state<EntriAuditLog[]>([]);
   type NamaTab = 'variabel' | 'kolom' | 'rekap' | 'metadata' | 'data' | 'status' | 'riwayat';
   const TAB_LANGSUNG: NamaTab[] = ['variabel', 'metadata', 'status'];
   const bebas = $derived(dataset?.row_kind === 'bebas');
@@ -57,10 +57,9 @@
   async function muat() {
     loading = true; error = '';
     try {
-      [dataset, variabel, audit] = await Promise.all([
+      [dataset, variabel] = await Promise.all([
         api.dataset.ambil(id),
         api.variable.daftar(id),
-        api.audit.log('dataset', id, 50),
       ]);
       if (dataset.row_kind === 'bebas' && tab === 'variabel') {
         const minta = page.url.searchParams.get('tab');
@@ -85,7 +84,6 @@
       form_var = { dataset_id: id, name: '', code: '', data_type: 'integer',
                    unit: '', concept: '', definition: '', is_required: false };
       variabel = await api.variable.daftar(id);
-      audit    = await api.audit.log('dataset', id, 50);
     } catch (e) { form_var_error = String(e); }
     finally { form_var_loading = false; }
   }
@@ -96,7 +94,7 @@
   }
 
   async function segarkan() {
-    [variabel, audit] = await Promise.all([api.variable.daftar(id), api.audit.log('dataset', id, 50)]);
+    variabel = await api.variable.daftar(id);
   }
 
   let arsip_target = $state<{ id: number; nama: string } | null>(null);
@@ -121,10 +119,6 @@
       catch (err) { error = String(err); }
       finally { obs_loading = false; }
     }
-  }
-
-  function format_tanggal(iso: string) {
-    return formatWaktu(iso);
   }
 
   onMount(muat);
@@ -191,7 +185,7 @@
 
     <!-- Tab: Status per periode -->
     {#if tab === 'status'}
-      <StatusPeriode datasetId={id} onberubah={async () => { audit = await api.audit.log('dataset', id, 50); }} />
+      <StatusPeriode datasetId={id} />
     {/if}
 
     <!-- Tab: Metadata -->
@@ -390,44 +384,7 @@
 
     <!-- Tab: Riwayat Perubahan -->
     {:else if tab === 'riwayat'}
-      {#if audit.length === 0}
-        <p class="text-sm" style="color:var(--muted)">Belum ada riwayat perubahan.</p>
-      {:else}
-        <div class="rounded-lg border overflow-hidden" style="border-color:var(--border)">
-          <table class="w-full text-sm">
-            <thead style="background:#f3f4f6">
-              <tr>
-                <th class="text-left px-4 py-2 font-medium">Waktu</th>
-                <th class="text-left px-4 py-2 font-medium">Aksi</th>
-                <th class="text-left px-4 py-2 font-medium">Kolom</th>
-                <th class="text-left px-4 py-2 font-medium">Sebelum</th>
-                <th class="text-left px-4 py-2 font-medium">Sesudah</th>
-                <th class="text-left px-4 py-2 font-medium">Oleh</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each audit as a}
-                <tr class="border-t" style="border-color:var(--border)">
-                  <td class="px-4 py-2.5 whitespace-nowrap" style="color:var(--muted)">{format_tanggal(a.changed_at)}</td>
-                  <td class="px-4 py-2.5">
-                    <span class="px-1.5 py-0.5 rounded text-xs
-                      {a.action === 'create' ? 'bg-green-100 text-green-700' :
-                       a.action === 'delete'  ? 'bg-red-100 text-red-700' :
-                       a.action === 'archive' ? 'bg-orange-100 text-orange-700' :
-                       'bg-blue-100 text-blue-700'}">
-                      {label('aksi_audit', a.action)}
-                    </span>
-                  </td>
-                  <td class="px-4 py-2.5 text-xs" style="color:var(--muted)" title={a.field ?? ''}>{label('kolom_audit', a.field)}</td>
-                  <td class="px-4 py-2.5 max-w-32 truncate" style="color:var(--muted)" title={a.old_value ?? ''}>{a.old_value ?? '—'}</td>
-                  <td class="px-4 py-2.5 max-w-32 truncate" title={a.new_value ?? ''}>{a.new_value ?? '—'}</td>
-                  <td class="px-4 py-2.5" style="color:var(--muted)">{a.changed_by}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
+      <DaftarRiwayat saringan={{ dataset_id: id, jenis: '', dari: null, sampai: null }} />
     {/if}
   </div>
 {/if}

@@ -20,7 +20,7 @@ use crate::database::{
     dataset_service,
     migrations,
     models::{
-        BuatDatasetInput, Dataset, EntriAuditLog, Label,
+        BuatDatasetInput, Dataset, Label,
         RefUnit, UbahDatasetInput, BuatVariableInput, Variable, UbahVariableInput,
     },
     unit_service,
@@ -41,6 +41,7 @@ use crate::database::{
     ref_list_edit_service::{self, BarisInput, BarisKelola, Beda},
     region_reference,
     personal_service::{self, HasilHapusOrang},
+    history_service::{self, HalamanRiwayat, Rincian, SaringanRiwayat, ZonaWaktu},
     recap_service::{self, Rekap, RekapInput},
     record_column_service::{self, Kolom, KolomInput},
     record_service::{self, BerkasInput, HalamanBaris, HasilBanding, HasilImpor, PilihanImpor},
@@ -239,37 +240,39 @@ pub fn cmd_impor_wilayah_csv(
 // AUDIT
 // ============================================================
 
+/// Riwayat perubahan per peristiwa, terbaru dulu. `sebelum` untuk memuat halaman berikutnya.
 #[tauri::command]
-pub fn cmd_audit_log(
+pub fn cmd_riwayat_perubahan(
     state: State<DbState>,
-    entity_type: String,
-    entity_id: i64,
-    limit: Option<i64>,
-) -> Result<Vec<EntriAuditLog>, String> {
+    saringan: SaringanRiwayat,
+    sebelum: Option<i64>,
+) -> Result<HalamanRiwayat, String> {
     let conn = kunci!(state);
-    let limit = limit.unwrap_or(100);
-    let mut stmt = conn.prepare(
-        "SELECT id,entity_type,entity_id,action,field,old_value,new_value,reason,changed_by,changed_at
-         FROM audit_log WHERE entity_type=?1 AND entity_id=?2
-         ORDER BY changed_at DESC LIMIT ?3",
-    ).map_err(|e| format!("Gagal menyiapkan kueri audit: {e}"))?;
-    let rows = stmt.query_map(
-        rusqlite::params![entity_type, entity_id, limit],
-        |r| Ok(EntriAuditLog {
-            id:          r.get(0)?,
-            entity_type: r.get(1)?,
-            entity_id:   r.get(2)?,
-            action:      r.get(3)?,
-            field:       r.get(4)?,
-            old_value:   r.get(5)?,
-            new_value:   r.get(6)?,
-            reason:      r.get(7)?,
-            changed_by:  r.get(8)?,
-            changed_at:  r.get(9)?,
-        }),
-    ).map_err(|e| format!("Gagal membaca audit log: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Gagal membaca audit log: {e}"))
+    history_service::daftar(&conn, &saringan, sebelum, 50)
+}
+
+#[tauri::command]
+pub fn cmd_rincian_perubahan(state: State<DbState>, id_awal: i64, id: i64, kunci: String) -> Result<Rincian, String> {
+    let conn = kunci!(state);
+    history_service::rincian(&conn, id_awal, id, &kunci)
+}
+
+/// Mengembalikan jumlah perubahan yang tercetak.
+#[tauri::command]
+pub fn cmd_cetak_riwayat(
+    state: State<DbState>,
+    saringan: SaringanRiwayat,
+    keterangan: Vec<(String, String)>,
+    zona: ZonaWaktu,
+    path: String,
+) -> Result<usize, String> {
+    let (isi, n) = {
+        let conn = kunci!(state);
+        history_service::cetak(&conn, &saringan, &keterangan, &zona)?
+    };
+    std::fs::write(&path, isi)
+        .map_err(|e| format!("PDF tidak dapat disimpan: {e}. Tutup berkasnya bila sedang dibuka, atau pilih folder lain."))?;
+    Ok(n)
 }
 
 // ============================================================
@@ -392,7 +395,9 @@ pub fn daftarkan(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         cmd_daftar_unit,
         cmd_daftar_anak_unit,
         cmd_impor_wilayah_csv,
-        cmd_audit_log,
+        cmd_riwayat_perubahan,
+        cmd_rincian_perubahan,
+        cmd_cetak_riwayat,
         cmd_daftar_label,
         cmd_tambah_label_dataset,
         cmd_hapus_label_dataset,

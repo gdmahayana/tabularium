@@ -213,9 +213,9 @@ pub fn undo_batch(
         Some(&format!("Undo batch {batch_id}")), oleh)?;
     // Ambil semua observasi yang dibuat oleh batch ini
     let mut stmt = tx.prepare(
-        "SELECT entity_id FROM audit_log WHERE batch_id=?1 AND entity_type='observation' AND action='create'"
+        "SELECT entity_id, dataset_id FROM audit_log WHERE batch_id=?1 AND entity_type='observation' AND action='create'"
     ).map_err(|e| format!("Gagal menyiapkan undo: {e}"))?;
-    let ids: Vec<i64> = stmt.query_map([batch_id], |r| r.get(0))
+    let ids: Vec<(i64, Option<i64>)> = stmt.query_map([batch_id], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(|e| format!("Gagal membaca audit untuk undo: {e}"))?
         .filter_map(|r| r.ok()).collect();
     drop(stmt);
@@ -236,10 +236,10 @@ pub fn undo_batch(
             dps::kembalikan_ke_draf(&tx, *dataset_id, period, "Impor dibatalkan.", oleh)?;
         }
     }
-    for obs_id in &ids {
+    for (obs_id, dataset_id) in &ids {
         catat_audit(&tx, &EntriAudit {
             entity_type: "observation", entity_id: *obs_id,
-            dataset_id: None,
+            dataset_id: *dataset_id,
             action: "delete", field: None, old_value: None, new_value: None,
             reason: Some(&format!("undo batch {batch_id}")),
             batch_id: Some(undo_batch_id), changed_by: oleh,
