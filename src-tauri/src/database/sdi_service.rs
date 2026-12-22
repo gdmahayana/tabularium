@@ -196,7 +196,8 @@ pub(crate) fn nilai_variabel(
                  WHERE variable_id = ?2
                    AND period_value = ?3
                    AND value_status = 'terisi'
-                   AND unit_id IN (SELECT id FROM sub)",
+                   AND (unit_id IN (SELECT id FROM sub)
+                        OR unit_id IN (SELECT id FROM ref_unit WHERE link_unit_id IN (SELECT id FROM sub)))",
                 params![region, id, period_value],
                 |r| r.get(0),
             )

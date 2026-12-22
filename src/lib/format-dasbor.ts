@@ -81,6 +81,16 @@ function perRincian(w: DataWidget): string {
 	return w.rincian_label ? ` per ${w.rincian_label}` : '';
 }
 
+/** Nama daerah ("Kabupaten X") bila totalnya sebuah kabupaten/kota; null untuk daftar lain. */
+export function daerahWidget(w: DataWidget): string | null {
+	return w.total && /^(Kabupaten|Kota) /.test(w.total.name) ? w.total.name : null;
+}
+
+/** Label garis rujukan di grafik batang: "Kabupaten", "Kota", atau nama totalnya. */
+export function labelTotal(w: DataWidget): string {
+	return daerahWidget(w)?.split(' ')[0] ?? w.total?.name ?? '';
+}
+
 /** Judul kolom nama baris pada tabel dan berkas ekspor. */
 export function kolomBaris(w: DataWidget): string {
 	return w.rincian_label === 'kecamatan' ? 'Wilayah' : (w.rincian_label ?? 'Data');

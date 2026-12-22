@@ -23,6 +23,10 @@ pub mod correction_service;
 pub mod metadata_service;
 pub mod package_service;
 pub mod ref_list_service;
+pub mod ref_list_edit_service;
+pub mod region_reference;
 pub mod entry_service;
 #[cfg(test)]
 mod dataset_umum_tests;
+#[cfg(test)]
+mod daftar_acuan_tests;

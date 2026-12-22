@@ -522,7 +522,8 @@ pub(crate) fn hitung_wilayah(
                    AND period_value = ?3
                    AND dimension_value_id = 0
                    AND value_status = 'terisi'
-                   AND unit_id IN (SELECT id FROM sub)",
+                   AND (unit_id IN (SELECT id FROM sub)
+                        OR unit_id IN (SELECT id FROM ref_unit WHERE link_unit_id IN (SELECT id FROM sub)))",
                 params![
                     region,
                     v.variable_id,
@@ -564,10 +565,13 @@ pub fn hitung(
     }
     let mut st = conn
         .prepare(
-            "SELECT id FROM ref_unit WHERE list_id IN (
-                 SELECT d.list_id FROM indicator_variable iv
+            "WITH dipakai(id, tujuan) AS (
+                 SELECT l.id, l.link_list_id FROM indicator_variable iv
                  JOIN variable v ON v.id = iv.variable_id JOIN dataset d ON d.id = v.dataset_id
+                 JOIN ref_list l ON l.id = d.list_id
                  WHERE iv.indicator_id = ?1)
+             SELECT id FROM ref_unit
+             WHERE list_id IN (SELECT id FROM dipakai UNION SELECT tujuan FROM dipakai)
              ORDER BY id",
         )
         .map_err(err)?;
@@ -577,6 +581,13 @@ pub fn hitung(
         .collect::<Result<Vec<i64>, _>>()
         .map_err(err)?;
     let tx = conn.unchecked_transaction().map_err(err)?;
+    // Baris yang tidak lagi terkait, misalnya sesudah hubungan daftar dilepas, tidak boleh
+    // meninggalkan hasil lama.
+    tx.execute(
+        "DELETE FROM indicator_result WHERE indicator_id = ?1 AND period_value = ?2",
+        params![indicator_id, period],
+    )
+    .map_err(err)?;
     for region in &regions {
         let (nilai, status) = hitung_wilayah(&tx, &ind, *region, period)?;
         tx.execute(

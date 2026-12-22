@@ -5,7 +5,7 @@
 	import type { DataBeranda } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
-	import { judulWidget } from '#lib/format-dasbor';
+	import { daerahWidget, judulWidget } from '#lib/format-dasbor';
 
 	let {
 		terbuka = $bindable(false),
@@ -18,6 +18,8 @@
 	let judul = $state('');
 	let lampiran = $state(true);
 
+	const daerah = $derived(data.widgets.map(daerahWidget).find((d) => d) ?? null);
+
 	$effect(() => {
 		if (!dialog) return;
 		if (terbuka && !dialog.open) {
@@ -25,7 +27,7 @@
 			const nama =
 				data.widgets.find((w) => w.boleh_publikasi)?.indikator[0]?.name ?? 'Statistik Sektoral';
 			judul =
-				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? 'Statistik Sektoral DPMD')}${data.widgets.some((w) => w.rincian_label === 'kecamatan') ? ` Kabupaten ${data.kabupaten ?? ''}` : ''} Tahun ${data.period ?? ''}`.replace(
+				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? 'Statistik Sektoral DPMD')}${daerah ? ` ${daerah}` : ''} Tahun ${data.period ?? ''}`.replace(
 					/\s+/g,
 					' '
 				);

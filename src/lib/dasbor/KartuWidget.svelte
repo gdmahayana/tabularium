@@ -8,6 +8,7 @@
 	import {
 		barisTabel,
 		kolomBaris,
+		labelTotal,
 		formatNilai,
 		judulWidget,
 		teksPerubahan
@@ -96,7 +97,7 @@
 				{ind}
 				baris={w.rincian.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
 				rujukan={nilaiKab}
-				labelRujukan={w.rincian_label === 'kecamatan' ? 'Kabupaten' : (w.total?.name ?? '')}
+				labelRujukan={labelTotal(w)}
 			/>
 		{:else if w.widget.kind === 'tren'}
 			<GrafikTren {judul} {ind} titik={w.tren[0] ?? []} aktif={period} />

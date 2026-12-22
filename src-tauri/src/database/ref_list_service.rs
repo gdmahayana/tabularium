@@ -23,6 +23,15 @@ pub struct DaftarAcuan {
     pub kind: String,
     /// Banyaknya baris yang masih berlaku (tanpa baris total).
     pub jumlah: i64,
+    /// Banyaknya kecamatan (daftar wilayah saja).
+    pub kecamatan: i64,
+    /// Daftar tujuan dan tingkat barisnya, bila daftar ini dihubungkan.
+    pub link_list_id: Option<i64>,
+    pub link_level: Option<String>,
+    /// Baris yang belum dihubungkan (selalu 0 bila daftarnya tidak dihubungkan).
+    pub belum_terhubung: i64,
+    /// Dataset yang memakai daftar ini.
+    pub dataset: i64,
 }
 
 /// Satu baris yang bisa diisi di sebuah dataset.
@@ -53,19 +62,36 @@ pub fn daftar(conn: &Connection) -> Result<Vec<DaftarAcuan>, String> {
     conn.prepare(
         "SELECT l.id, l.name, l.kind,
                 (SELECT count(*) FROM ref_unit u
-                 WHERE u.list_id = l.id AND u.level IN ('desa','item') AND u.valid_to IS NULL)
+                 WHERE u.list_id = l.id AND u.level IN ('desa','item') AND u.valid_to IS NULL),
+                (SELECT count(*) FROM ref_unit u
+                 WHERE u.list_id = l.id AND u.level = 'kecamatan' AND u.valid_to IS NULL),
+                l.link_list_id, l.link_level,
+                (SELECT count(*) FROM ref_unit u
+                 WHERE u.list_id = l.id AND u.level = 'item' AND u.valid_to IS NULL
+                   AND u.link_unit_id IS NULL AND l.link_list_id IS NOT NULL),
+                (SELECT count(*) FROM dataset d WHERE d.list_id = l.id)
          FROM ref_list l ORDER BY l.kind = 'umum', l.name",
     )
     .map_err(err)?
     .query_map([], |r| {
-        Ok(DaftarAcuan { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, jumlah: r.get(3)? })
+        Ok(DaftarAcuan {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            kind: r.get(2)?,
+            jumlah: r.get(3)?,
+            kecamatan: r.get(4)?,
+            link_list_id: r.get(5)?,
+            link_level: r.get(6)?,
+            belum_terhubung: r.get(7)?,
+            dataset: r.get(8)?,
+        })
     })
     .map_err(err)?
     .collect::<Result<_, _>>()
     .map_err(err)
 }
 
-fn jenis(conn: &Connection, list_id: i64) -> Result<String, String> {
+pub fn jenis(conn: &Connection, list_id: i64) -> Result<String, String> {
     conn.query_row("SELECT kind FROM ref_list WHERE id = ?1", [list_id], |r| r.get(0))
         .optional()
         .map_err(err)?
@@ -91,7 +117,7 @@ pub fn acuan_dataset(
 }
 
 /// Huruf dan angka saja, huruf kecil: "Dinas  Kesehatan" sama dengan "dinas kesehatan".
-fn padat(t: &str) -> String {
+pub(crate) fn padat(t: &str) -> String {
     t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
@@ -215,6 +241,20 @@ pub fn total(conn: &Connection, list_id: i64) -> Result<Option<(i64, String)>, S
     .map_err(err)
 }
 
+/// "Kabupaten X" atau "Kota X" untuk total daftar wilayah; daftar lain memakai namanya apa adanya.
+pub fn nama_lengkap(conn: &Connection, unit: i64, nama: &str) -> Result<String, String> {
+    let (level, kode): (String, Option<String>) = conn
+        .query_row("SELECT level, code FROM ref_unit WHERE id = ?1", [unit], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(err)?;
+    if level != "kabupaten" || nama.starts_with("Kabupaten ") || nama.starts_with("Kota ") {
+        return Ok(nama.to_string());
+    }
+    // Kode kota Kemendagri memakai angka 71 ke atas.
+    let angka: String = kode.unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
+    let kota = angka.as_bytes().get(2).is_some_and(|b| *b >= b'7');
+    Ok(format!("{} {nama}", if kota { "Kota" } else { "Kabupaten" }))
+}
+
 /// Baris tepat di bawah total: kecamatan untuk wilayah, setiap baris untuk daftar umum.
 pub fn rincian(conn: &Connection, total: i64) -> Result<Vec<(i64, String)>, String> {
     conn.prepare(
@@ -229,12 +269,14 @@ pub fn rincian(conn: &Connection, total: i64) -> Result<Vec<(i64, String)>, Stri
 }
 
 /// Daftar yang dipakai variabel pembangun indikator. Yang pertama menentukan rinciannya; daftar
-/// tanpa acuan selalu terakhir karena hanya punya total.
+/// tanpa acuan selalu terakhir karena hanya punya total, dan daftar yang dihubungkan sesudah
+/// daftar tujuannya karena bisa direkap menurut tujuannya.
 pub fn acuan_indikator(conn: &Connection, indicator_id: i64) -> Result<Vec<i64>, String> {
     conn.prepare(
         "SELECT DISTINCT d.list_id FROM indicator_variable iv
          JOIN variable v ON v.id = iv.variable_id JOIN dataset d ON d.id = v.dataset_id
-         WHERE iv.indicator_id = ?1 ORDER BY d.list_id = 0, d.list_id",
+         JOIN ref_list l ON l.id = d.list_id
+         WHERE iv.indicator_id = ?1 ORDER BY d.list_id = 0, l.link_list_id IS NOT NULL, d.list_id",
     )
     .map_err(err)?
     .query_map([indicator_id], |r| r.get(0))
@@ -244,8 +286,9 @@ pub fn acuan_indikator(conn: &Connection, indicator_id: i64) -> Result<Vec<i64>,
 }
 
 /// Baris di daftar `tujuan` yang setara dengan `unit`: dirinya sendiri bila daftarnya sama, atau
-/// total daftar itu bila `unit` juga sebuah total. Selain itu tidak ada padanannya, sehingga
-/// misalnya pegawai per OPD tidak pernah tercampur dengan penduduk per kecamatan.
+/// total daftar itu bila `unit` juga sebuah total. Bila daftar `tujuan` dihubungkan ke daftar
+/// `unit`, padanannya `unit` itu sendiri: nilainya rekap semua baris yang terhubung ke sana. Selain
+/// itu tidak ada, sehingga pegawai per OPD tidak pernah tercampur dengan penduduk per kecamatan.
 pub fn setara(conn: &Connection, unit: i64, tujuan: i64) -> Result<Option<i64>, String> {
     let asal: Option<i64> = conn
         .query_row("SELECT list_id FROM ref_unit WHERE id = ?1", [unit], |r| r.get(0))
@@ -254,13 +297,30 @@ pub fn setara(conn: &Connection, unit: i64, tujuan: i64) -> Result<Option<i64>, 
     match asal {
         Some(l) if l == tujuan => Ok(Some(unit)),
         Some(l) if total(conn, l)?.is_some_and(|t| t.0 == unit) => Ok(total(conn, tujuan)?.map(|t| t.0)),
+        Some(l) if tujuan_hubungan(conn, tujuan)?.is_some_and(|t| t.0 == l) => Ok(Some(unit)),
         _ => Ok(None),
     }
+}
+
+/// Daftar tujuan dan tingkat barisnya, bila daftar ini dihubungkan.
+pub fn tujuan_hubungan(conn: &Connection, list_id: i64) -> Result<Option<(i64, String)>, String> {
+    conn.query_row(
+        "SELECT link_list_id, link_level FROM ref_list WHERE id = ?1 AND link_list_id IS NOT NULL",
+        [list_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()
+    .map_err(err)
 }
 
 /// Baris yang masih berlaku dan bisa diisi di dataset ini, urut kode lalu nama.
 pub fn baris_dataset(conn: &Connection, dataset_id: i64) -> Result<Vec<BarisAcuan>, String> {
     let (list, level) = acuan(conn, dataset_id)?;
+    baris_tingkat(conn, list, &level)
+}
+
+/// Baris satu tingkat di sebuah daftar yang masih berlaku, urut kode lalu nama.
+pub fn baris_tingkat(conn: &Connection, list: i64, level: &str) -> Result<Vec<BarisAcuan>, String> {
     let mut hasil: Vec<BarisAcuan> = conn
         .prepare(
             "SELECT u.id, u.code, u.name, CASE WHEN u.level = 'desa' THEN p.name END
@@ -311,11 +371,15 @@ fn pisah_induk(nama: &str) -> Option<(&str, &str)> {
     Some((desa.trim(), tanpa_sebutan(kec.trim().trim_end_matches(')'))))
 }
 
-/// Cocokkan nama (atau kode) di berkas ke baris dataset. Nama yang cocok dengan lebih dari satu
-/// baris, atau hanya mirip, tidak dipilihkan supaya data tidak masuk ke baris yang salah.
+/// Cocokkan nama (atau kode) di berkas ke baris dataset.
 pub fn cocokkan(conn: &Connection, dataset_id: i64, nama: &[String]) -> Result<Vec<Cocok>, String> {
-    let list = acuan(conn, dataset_id)?.0;
-    let baris = baris_dataset(conn, dataset_id)?;
+    let kind = jenis(conn, acuan(conn, dataset_id)?.0)?;
+    Ok(cocok_baris(&baris_dataset(conn, dataset_id)?, &kind, nama))
+}
+
+/// Nama yang cocok dengan lebih dari satu baris, atau hanya mirip, tidak dipilihkan supaya data
+/// tidak masuk ke baris yang salah.
+pub fn cocok_baris(baris: &[BarisAcuan], kind: &str, nama: &[String]) -> Vec<Cocok> {
     let satu = |f: &dyn Fn(&BarisAcuan) -> bool| {
         let mut c = baris.iter().filter(|u| f(u));
         c.next().filter(|_| c.next().is_none())
@@ -329,7 +393,7 @@ pub fn cocokkan(conn: &Connection, dataset_id: i64, nama: &[String]) -> Result<V
         satu(&|u| u.code.as_deref().is_some_and(|k| k == n || k == angka))
             .or_else(|| satu(&|u| padat(&u.name) == polos))
             .or_else(|| {
-                if list != WILAYAH {
+                if kind != "wilayah" {
                     return None;
                 }
                 let tanpa = padat(tanpa_sebutan(n));
@@ -342,13 +406,12 @@ pub fn cocokkan(conn: &Connection, dataset_id: i64, nama: &[String]) -> Result<V
                 })
             })
     };
-    Ok(nama
-        .iter()
+    nama.iter()
         .map(|asli| {
             let n = asli.trim();
             let persis = satu(&|u| u.name.trim().to_lowercase() == n.to_lowercase());
             // Dataset tanpa acuan hanya punya satu baris, apa pun isi berkasnya.
-            let ketemu = if list == TUNGGAL { baris.first() } else { persis.or_else(|| cari(n)) };
+            let ketemu = if kind == "tunggal" { baris.first() } else { persis.or_else(|| cari(n)) };
             Cocok {
                 source_name: asli.clone(),
                 unit_id: ketemu.map(|u| u.id),
@@ -361,7 +424,7 @@ pub fn cocokkan(conn: &Connection, dataset_id: i64, nama: &[String]) -> Result<V
                 .into(),
             }
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]

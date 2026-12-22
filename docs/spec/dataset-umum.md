@@ -45,8 +45,7 @@ folder cadangan; bila salinan gagal, database tidak disentuh. Isi semua tabel di
 
 ## Batas Tahap 1
 
-- Satu daftar hanya satu tingkat. Mengganti nama, menonaktifkan, dan memperbarui daftar dari Excel ada di Tahap 2.
-- Rujukan wilayah bawaan masih Karangasem; rujukan nasional ada di Tahap 2.
+- Satu daftar buatan hanya satu tingkat; pengelompokannya lewat hubungan ke daftar lain (`daftar-acuan.md`).
 - Data yang barisnya bebas (daftar aset) ada di Tahap 3, dan data per orang di Tahap 4 setelah perlindungan data
   pribadi siap. Sampai saat itu yang dicatat rekapnya saja.
 - Berkas dengan judul kolom bertingkat atau periode yang berjajar ke samping harus dirapikan dulu.

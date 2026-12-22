@@ -11,6 +11,7 @@ Menu mengikuti empat tahap siklus Satu Data Daerah.
 | -------------- | ------------------------------------ | --------------------------------- |
 | (atas)         | Beranda                              | Ringkasan                         |
 | Perencanaan    | Katalog dan metadata                 | Katalog Data                      |
+| Perencanaan    | Daftar acuan                         | Daftar Acuan                      |
 | Perencanaan    | Kegiatan statistik (MS-Keg)          | sudah ada                         |
 | Perencanaan    | Indikator                            | Intelijen Statistik               |
 | Pengumpulan    | Template, Impor Excel, Input manual  | Pengumpulan Data                  |

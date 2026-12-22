@@ -97,7 +97,6 @@ pub struct KesiapanDataset {
 pub struct DataBeranda {
     pub periode: Vec<String>,
     pub period: Option<String>,
-    pub kabupaten: Option<String>,
     pub widgets: Vec<DataWidget>,
     pub kesiapan: Vec<KesiapanDataset>,
 }
@@ -397,7 +396,14 @@ fn data_widget(
     }
     .unwrap_or(ref_list_service::WILAYAH);
     let total = ref_list_service::total(conn, list)?;
-    let kec = match &total {
+    // Daftar yang dihubungkan dirinci menurut daftar tujuannya: sekolah per kecamatan.
+    let tujuan = ref_list_service::tujuan_hubungan(conn, list)?.map(|t| t.0);
+    let list_rinci = tujuan.unwrap_or(list);
+    let induk_rinci = match tujuan {
+        Some(t) => ref_list_service::total(conn, t)?,
+        None => total.clone(),
+    };
+    let kec = match &induk_rinci {
         Some((id, _)) => ref_list_service::rincian(conn, *id)?,
         None => vec![],
     };
@@ -408,12 +414,15 @@ fn data_widget(
             None => Ok(Some(region)),
         }
     };
-    let nama_total = |n: &str| if list == ref_list_service::WILAYAH { format!("Kabupaten {n}") } else { n.to_string() };
-    let rincian_label = match list {
-        ref_list_service::WILAYAH => Some("kecamatan".to_string()),
-        ref_list_service::TUNGGAL => None,
-        l => Some(
-            conn.query_row("SELECT name FROM ref_list WHERE id = ?1", [l], |r| r.get(0))
+    let nama_total = match &total {
+        Some((id, n)) => ref_list_service::nama_lengkap(conn, *id, n)?,
+        None => String::new(),
+    };
+    let rincian_label = match ref_list_service::jenis(conn, list_rinci)?.as_str() {
+        "wilayah" => Some("kecamatan".to_string()),
+        "tunggal" => None,
+        _ => Some(
+            conn.query_row("SELECT name FROM ref_list WHERE id = ?1", [list_rinci], |r| r.get(0))
                 .map_err(err)?,
         ),
     };
@@ -437,10 +446,10 @@ fn data_widget(
     };
     let (mut total_baris, mut sebelumnya, mut rincian_baris) = (None, None, Vec::new());
     let mut periode_lalu = None;
-    if let (Some(p), Some((kid, knama))) = (period, &total) {
-        total_baris = Some(baris(*kid, &nama_total(knama), p, true)?);
+    if let (Some(p), Some((kid, _))) = (period, &total) {
+        total_baris = Some(baris(*kid, &nama_total, p, true)?);
         if let Some(pl) = periode_sebelumnya(p).filter(|pl| periode.contains(pl)) {
-            sebelumnya = Some(baris(*kid, &nama_total(knama), &pl, false)?);
+            sebelumnya = Some(baris(*kid, &nama_total, &pl, false)?);
             periode_lalu = Some(pl);
         }
         for (id, nama) in &kec {
@@ -464,6 +473,12 @@ fn data_widget(
     };
     let mut sumber = Vec::new();
     let mut temuan = Vec::new();
+    if let Some(l) = ref_list_service::daftar(conn)?.into_iter().find(|l| l.id == list && l.belum_terhubung > 0) {
+        temuan.push(format!(
+            "{} baris di daftar {} belum dihubungkan, jadi hanya terhitung di totalnya.",
+            l.belum_terhubung, l.name
+        ));
+    }
     for d in &ds {
         let (nama, src): (String, Option<String>) = conn
             .query_row("SELECT name, source FROM dataset WHERE id = ?1", [d], |r| {
@@ -520,7 +535,6 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
         Some(p) => Some(p.to_string()),
         None => periode.last().cloned(),
     };
-    let kab = ref_list_service::total(conn, ref_list_service::WILAYAH)?;
     let mut hasil = Vec::new();
     for w in widgets {
         hasil.push(data_widget(conn, w, pilih.as_deref(), &periode)?);
@@ -539,7 +553,11 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
         if let Some(p) = &pilih {
             status = status_periode(conn, &[id], p)?;
             diimpor_pada = terakhir_diimpor(conn, &[id], p)?;
-            if let (true, Some((kid, _))) = (name == indeks_desa::NAMA_DATASET, &kab) {
+            let kab = match name == indeks_desa::NAMA_DATASET {
+                true => ref_list_service::total(conn, ref_list_service::acuan(conn, id)?.0)?,
+                false => None,
+            };
+            if let Some((kid, _)) = &kab {
                 if let Ok(t) = indeks_desa::periksa_status(conn, id, p, *kid) {
                     if !t.is_empty() {
                         temuan.push(format!(
@@ -559,7 +577,6 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
     Ok(DataBeranda {
         periode,
         period: pilih,
-        kabupaten: kab.map(|k| k.1),
         widgets: hasil,
         kesiapan,
     })

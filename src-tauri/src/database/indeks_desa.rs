@@ -18,6 +18,7 @@ use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
 use crate::database::indicator_service::{
     self, IndicatorInput, IndicatorMetadata, IndicatorVariabel,
 };
+use crate::database::{dashboard_service, ref_list_service};
 use crate::database::metadata_service::{self, simpan_kegiatan_tx, Kegiatan};
 use std::collections::HashMap;
 
@@ -158,6 +159,55 @@ pub fn kenali_status<'a>(daftar: &'a [StatusDesa], teks: &str) -> Option<&'a Sta
 /// variabel yang belum ada ditambahkan, yang sudah ada tidak diubah.
 /// Bila pengguna sudah punya dataset lain bernama "Indeks Desa", dataset itu tidak disentuh.
 pub fn pastikan_dataset(conn: &mut Connection, oleh: &str) -> Result<i64, String> {
+    pastikan_dataset_di(conn, ref_list_service::WILAYAH, oleh)
+}
+
+/// Apakah dataset bawaan ini sudah dipasang di database.
+pub fn terpasang(conn: &Connection) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM app_config c JOIN dataset d ON d.id = CAST(c.value AS INTEGER) WHERE c.key = ?1)",
+        [KUNCI_DATASET],
+        |r| r.get(0),
+    )
+    .map_err(err)
+}
+
+/// Lengkapi dataset bawaan yang sudah dipasang; tidak melakukan apa pun bila belum.
+pub fn perbarui(conn: &mut Connection, oleh: &str) -> Result<(), String> {
+    if !terpasang(conn)? {
+        return Ok(());
+    }
+    let id = pastikan_dataset(conn, oleh)?;
+    let n = pastikan_indikator(conn, id)?;
+    if n > 0 {
+        eprintln!("Indikator Indeks Desa didaftarkan: {n}");
+    }
+    pastikan_metadata(conn, id, oleh)?;
+    Ok(())
+}
+
+/// Pasang dataset Indeks Desa untuk satu daftar wilayah, lengkap dengan indikator, metadata, dan
+/// isi dasbornya. Isian yang sudah ada tidak ditimpa.
+pub fn pasang(conn: &mut Connection, list_id: i64, oleh: &str) -> Result<i64, String> {
+    if ref_list_service::jenis(conn, list_id)? != "wilayah" || ref_list_service::total(conn, list_id)?.is_none() {
+        return Err("Indeks Desa membutuhkan daftar wilayah yang sudah berisi desa.".into());
+    }
+    let id = pastikan_dataset_di(conn, list_id, oleh)?;
+    pastikan_indikator(conn, id)?;
+    pastikan_metadata(conn, id, oleh)?;
+    dashboard_service::pastikan_bawaan(conn)?;
+    Ok(id)
+}
+
+/// "Kabupaten X" atau "Kota X" dari daftar wilayah dataset ini.
+fn nama_daerah(conn: &Connection, dataset_id: i64) -> Result<String, String> {
+    match ref_list_service::total(conn, ref_list_service::acuan(conn, dataset_id)?.0)? {
+        Some((id, nama)) => ref_list_service::nama_lengkap(conn, id, &nama),
+        None => Ok("Kabupaten/Kota".into()),
+    }
+}
+
+fn pastikan_dataset_di(conn: &mut Connection, list_id: i64, oleh: &str) -> Result<i64, String> {
     let tx = conn
         .transaction()
         .map_err(|e| format!("Gagal memulai transaksi Indeks Desa: {e}"))?;
@@ -206,8 +256,8 @@ pub fn pastikan_dataset(conn: &mut Connection, oleh: &str) -> Result<i64, String
             }
             let b = ambil_batch(&tx)?;
             tx.execute(
-                "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source)
-                 VALUES (?1, ?2, ?3, ?4, 'tahunan', ?5, ?6)",
+                "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source, list_id)
+                 VALUES (?1, ?2, ?3, ?4, 'tahunan', ?5, ?6, ?7)",
                 params![
                     NAMA_DATASET,
                     "Skor enam dimensi, nilai, dan status kemajuan dan kemandirian desa \
@@ -216,6 +266,7 @@ pub fn pastikan_dataset(conn: &mut Connection, oleh: &str) -> Result<i64, String
                     "1 desa per tahun",
                     "Kementerian Desa dan Pembangunan Daerah Tertinggal",
                     SUMBER,
+                    list_id,
                 ],
             )
             .map_err(|e| format!("Gagal membuat dataset Indeks Desa: {e}"))?;
@@ -480,6 +531,8 @@ pub fn pastikan_metadata(conn: &mut Connection, dataset_id: i64, oleh: &str) -> 
         return Ok(false);
     }
     let s = |t: &str| Some(t.to_string());
+    let daerah = nama_daerah(conn, dataset_id)?;
+    let instansi = format!("{DPMD} {daerah}");
     let tx = conn.transaction().map_err(err)?;
     let judul = "Kompilasi Status Kemajuan dan Kemandirian Desa";
     let ada: Option<i64> = tx
@@ -493,14 +546,14 @@ pub fn pastikan_metadata(conn: &mut Connection, dataset_id: i64, oleh: &str) -> 
             &Kegiatan {
                 title: judul.into(),
                 collection_way: s("kompilasi"),
-                organizer: s(DPMD),
-                responsible_unit: s(DPMD),
+                organizer: s(&instansi),
+                responsible_unit: s(&instansi),
                 objective: s("Menyediakan data status kemajuan dan kemandirian desa sebagai dasar \
                     perencanaan dan evaluasi pembangunan desa."),
                 schedule: s("Setelah Keputusan Menteri tentang Status Kemajuan dan Kemandirian Desa \
                     tahun berjalan ditetapkan"),
                 frequency: s("Tahunan"),
-                coverage_area: s("Kabupaten Karangasem, seluruh desa"),
+                coverage_area: s(&format!("{daerah}, seluruh desa")),
                 collection_method: s("Pengumpulan data sekunder"),
                 collection_tool: s("Lampiran Keputusan Menteri, disalin ke template Excel"),
                 observation_unit: s("Desa"),
@@ -516,7 +569,7 @@ pub fn pastikan_metadata(conn: &mut Connection, dataset_id: i64, oleh: &str) -> 
     m.access_class = s("terbuka");
     m.data_kind = s("statistik");
     m.primary_producer = s("Kementerian Desa dan Pembangunan Daerah Tertinggal, dari isian pemerintah desa");
-    m.compiler = s(DPMD);
+    m.compiler = s(&instansi);
     m.collection_time = s("Setelah Keputusan Menteri tahun berjalan ditetapkan");
     m.update_schedule = s("Tahunan");
     metadata_service::simpan_dataset_tx(&tx, &m, oleh)?;
@@ -536,7 +589,7 @@ pub fn pastikan_metadata(conn: &mut Connection, dataset_id: i64, oleh: &str) -> 
 
 const DASAR_HUKUM: &str = "Permendesa PDTT 9/2024 tentang Indeks Desa (Pasal 26); \
     Kepmendesa PDT 343/2025 dan 728/2026 tentang Status Kemajuan dan Kemandirian Desa";
-const DPMD: &str = "Dinas Pemberdayaan Masyarakat dan Desa Kabupaten Karangasem";
+const DPMD: &str = "Dinas Pemberdayaan Masyarakat dan Desa";
 const KEGIATAN: &str = "Kompilasi produk administrasi: Status Kemajuan dan Kemandirian Desa \
     (lampiran Kepmendesa PDT, tahunan)";
 const PENYAJIAN: &str = "Kabupaten, kecamatan; tahunan";
@@ -596,6 +649,7 @@ pub fn daftar_indikator_bawaan(
     conn: &Connection,
     dataset_id: i64,
 ) -> Result<Vec<IndikatorBawaan>, String> {
+    let daerah = nama_daerah(conn, dataset_id)?;
     let mut st = conn
         .prepare("SELECT code, id FROM variable WHERE dataset_id = ?1 AND archived_at IS NULL")
         .map_err(err)?;
@@ -655,7 +709,7 @@ pub fn daftar_indikator_bawaan(
         );
         if s.code == "mandiri" {
             m.legal_basis = Some(format!(
-                "{DASAR_HUKUM}; indikator RPJMD Kabupaten Karangasem"
+                "{DASAR_HUKUM}; indikator RPJMD {daerah}"
             ));
         }
         hasil.push(IndikatorBawaan {

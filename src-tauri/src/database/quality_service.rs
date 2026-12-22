@@ -360,9 +360,9 @@ fn judul(conn: &Connection, dataset_id: i64, kind: &str, variable_id: Option<i64
         None => String::new(),
     };
     Ok(Some(match kind {
-        "completeness" => match ref_list_service::acuan(conn, dataset_id)?.0 {
-            ref_list_service::WILAYAH => format!("{utama} terisi di semua wilayah"),
-            ref_list_service::TUNGGAL => format!("{utama} terisi"),
+        "completeness" => match ref_list_service::jenis(conn, ref_list_service::acuan(conn, dataset_id)?.0)?.as_str() {
+            "wilayah" => format!("{utama} terisi di semua wilayah"),
+            "tunggal" => format!("{utama} terisi"),
             _ => format!("{utama} terisi di semua baris"),
         },
         "validity" => {

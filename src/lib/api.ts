@@ -32,6 +32,53 @@ export interface DaftarAcuan {
   name: string;
   kind: JenisAcuan;
   jumlah: number;
+  kecamatan: number;
+  link_list_id: number | null;
+  link_level: 'kecamatan' | 'desa' | 'item' | null;
+  belum_terhubung: number;
+  /** Banyaknya dataset yang memakai daftar ini. */
+  dataset: number;
+}
+
+export interface BarisKelola {
+  id: number;
+  kode: string | null;
+  nama: string;
+  jenis: 'kecamatan' | 'desa' | 'kelurahan' | 'item';
+  kecamatan: string | null;
+  hubungan_id: number | null;
+  hubungan: string | null;
+  valid_to: string | null;
+}
+
+export interface BarisAcuanInput {
+  list_id: number;
+  id: number | null;
+  kode: string;
+  nama: string;
+  hubungan_id: number | null;
+  alasan: string;
+}
+
+export interface BedaAcuan {
+  kunci: string;
+  jenis: 'baru' | 'ubah' | 'aktif' | 'hilang';
+  level: string;
+  kode: string | null;
+  nama: string;
+  hubungan: string | null;
+  kode_lama: string | null;
+  nama_lama: string | null;
+  hubungan_lama: string | null;
+  punya_data: boolean;
+}
+
+export interface PilihanRujukan {
+  kode: string;
+  nama: string;
+  kecamatan: number;
+  desa: number;
+  kelurahan: number;
 }
 
 export interface CocokAcuan {
@@ -457,7 +504,6 @@ export interface KesiapanDataset {
 export interface DataBeranda {
   periode: string[];
   period: string | null;
-  kabupaten: string | null;
   widgets: DataWidget[];
   kesiapan: KesiapanDataset[];
 }
@@ -850,6 +896,20 @@ export const api = {
     buat:        (name: string, items: string[])    => invoke<number>('cmd_buat_acuan', { name, items }),
     tambahBaris: (listId: number, items: string[])  => invoke<number>('cmd_tambah_baris_acuan', { listId, items }),
     cocokkan:    (datasetId: number, names: string[]) => invoke<CocokAcuan[]>('cmd_match_units', { datasetId, names }),
+    isi:         (listId: number)                   => invoke<BarisKelola[]>('cmd_isi_acuan', { listId }),
+    pilihanHubungan: (listId: number)               => invoke<{ id: number; label: string }[]>('cmd_pilihan_hubungan', { listId }),
+    simpanBaris: (input: BarisAcuanInput)           => invoke<void>('cmd_simpan_baris_acuan', { input }),
+    aturAktif:   (id: number, aktif: boolean, alasan: string) => invoke<void>('cmd_atur_baris_acuan_aktif', { id, aktif, alasan }),
+    gantiNama:   (listId: number, name: string)     => invoke<void>('cmd_ganti_nama_acuan', { listId, name }),
+    hapus:       (listId: number)                   => invoke<void>('cmd_hapus_acuan', { listId }),
+    aturTujuan:  (listId: number, tujuanId: number | null, tingkat: string | null) =>
+      invoke<void>('cmd_atur_tujuan_acuan', { listId, tujuanId, tingkat }),
+    banding:     (listId: number, berkas: string | null) => invoke<BedaAcuan[]>('cmd_banding_acuan', { listId, berkas }),
+    terapkan:    (listId: number, berkas: string | null, pilihan: string[], alasan: string) =>
+      invoke<number>('cmd_terapkan_acuan', { listId, berkas, pilihan, alasan }),
+    ekspor:      (listId: number, path: string)     => invoke<void>('cmd_ekspor_acuan', { listId, path }),
+    pilihanRujukan: (induk: string | null)          => invoke<PilihanRujukan[]>('cmd_pilihan_rujukan', { induk }),
+    pasangRujukan:  (kode: string)                  => invoke<number>('cmd_pasang_rujukan', { kode }),
   },
   /** Nilai baru yang diketik langsung; nilai yang sudah ada diubah lewat perbaikan data. */
   isiLangsung: (dataset_id: number, period_value: string, items: ItemPerbaikan[]) =>
@@ -873,6 +933,8 @@ export const api = {
       invoke<number>('cmd_undo_batch', { batchId }),
   },
   indeksDesa: {
+    terpasang: ()               => invoke<boolean>('cmd_indeks_desa_terpasang'),
+    pasang:    (listId: number) => invoke<number>('cmd_pasang_indeks_desa', { listId }),
     daftarStatus:   () => invoke<StatusDesa[]>('cmd_daftar_status_desa'),
     siapkanDataset: () => invoke<number>('cmd_siapkan_dataset_indeks_desa'),
     ringkasan:      (datasetId: number, period: string, regionId: number) =>

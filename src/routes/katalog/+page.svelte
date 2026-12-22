@@ -26,6 +26,17 @@
   let nama_daftar = $state('');
   let isi_daftar = $state('');
   const umum = $derived(daftar_acuan.filter((d) => d.kind === 'umum'));
+  const wilayah = $derived(daftar_acuan.filter((d) => d.kind === 'wilayah' && d.jumlah > 0));
+
+  // Dataset Indeks Desa siap pakai: ditawarkan sampai dipasang.
+  let ada_indeks = $state(true);
+  let memasang = $state(false);
+  async function pasang_indeks(list_id: number) {
+    memasang = true; error = '';
+    try { await api.indeksDesa.pasang(list_id); await muat(); }
+    catch (e) { error = String(e); }
+    finally { memasang = false; }
+  }
 
   const TIPE_PERIODE = [
     { value: 'tahunan',       label: 'Tahunan' },
@@ -40,6 +51,7 @@
     loading = true; error = '';
     try {
       [datasets, daftar_acuan] = await Promise.all([api.dataset.daftar(), api.acuan.daftar()]);
+      ada_indeks = await api.indeksDesa.terpasang();
       const ps = await Promise.all(datasets.map((d) => api.periode.daftar(d.id)));
       terbaru = Object.fromEntries(datasets.map((d, i) => [d.id, ps[i]?.[0]]));
     }
@@ -52,22 +64,23 @@
     if (!acuan) { form_error = 'Pilih apa yang diwakili satu baris.'; return; }
     form_loading = true; form_error = '';
     try {
-      const wilayah = acuan === 'desa' || acuan === 'kecamatan';
       if (acuan === 'baru') {
         // Daftar dan dataset disimpan terpisah: bila dataset gagal, daftarnya tetap terpilih.
         const id_baru = await api.acuan.buat(nama_daftar, isi_daftar.split('\n'));
         daftar_acuan = await api.acuan.daftar();
         acuan = String(id_baru);
       }
-      const list_id = wilayah ? 1 : acuan === 'tanpa' ? 0 : Number(acuan);
-      const sebutan = acuan === 'desa' ? 'desa atau kelurahan' : wilayah ? 'kecamatan' : umum.find((d) => d.id === list_id)?.name;
+      // Pilihan wilayah berbentuk "desa:1": tingkat baris dan id daftarnya.
+      const [tingkat, id_wilayah] = acuan.includes(':') ? acuan.split(':') : [undefined, undefined];
+      const list_id = acuan === 'tanpa' ? 0 : Number(id_wilayah ?? acuan);
+      const sebutan = tingkat === 'desa' ? 'desa atau kelurahan' : (tingkat ?? umum.find((d) => d.id === list_id)?.name);
       await api.dataset.buat({
         ...form,
         description: form.description || undefined,
         domain:      form.domain      || undefined,
         grain_desc:  acuan === 'tanpa' ? 'Satu nilai keseluruhan per periode' : `Satu ${sebutan} per periode`,
         list_id,
-        row_level:   wilayah ? acuan : undefined,
+        row_level:   tingkat,
         owner:       form.owner       || undefined,
         source:      form.source      || undefined,
       });
@@ -134,8 +147,12 @@
               <option value="tanpa">Satu nilai untuk semuanya, misalnya total anggaran</option>
             </optgroup>
             <optgroup label="Wilayah">
-              <option value="desa">Desa atau kelurahan</option>
-              <option value="kecamatan">Kecamatan</option>
+              {#each wilayah as d (d.id)}
+                <option value="desa:{d.id}">Desa atau kelurahan{wilayah.length > 1 ? `, ${d.name}` : ''}</option>
+                <option value="kecamatan:{d.id}">Kecamatan{wilayah.length > 1 ? `, ${d.name}` : ''}</option>
+              {:else}
+                <option disabled>Belum ada. Ambil dulu di menu Daftar acuan.</option>
+              {/each}
             </optgroup>
             <optgroup label="Daftar buatan sendiri">
               {#each umum as d (d.id)}<option value={String(d.id)}>{d.name} ({d.jumlah} baris)</option>{/each}
@@ -187,6 +204,19 @@
           Batal
         </button>
       </div>
+    </div>
+  {/if}
+
+  {#if !loading && !ada_indeks && wilayah.length > 0}
+    <div class="mb-4 rounded-lg border p-3 flex flex-wrap items-center gap-3 text-sm"
+         style="border-color:var(--border);background:var(--surface)">
+      <span class="grow">Dataset <b>Indeks Desa</b> siap pakai, lengkap dengan indikator dan dasbornya.</span>
+      {#each wilayah as d (d.id)}
+        <button onclick={() => pasang_indeks(d.id)} disabled={memasang}
+                class="px-3 py-1.5 rounded border disabled:opacity-50" style="border-color:var(--border)">
+          Pasang{wilayah.length > 1 ? ` untuk ${d.name}` : ''}
+        </button>
+      {/each}
     </div>
   {/if}
 
