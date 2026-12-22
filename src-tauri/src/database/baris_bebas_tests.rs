@@ -289,6 +289,20 @@ fn tanpa_pengenal_dan_tanpa_rincian() {
 }
 
 #[test]
+fn kolom_yang_diarsipkan_tidak_membuat_baris_ganda() {
+    let mut u = uji();
+    u.awal();
+    let (ds, reg) = (u.ds, u.k[0]);
+    assert!(kolom::arsipkan(&mut u.c, reg, "uji").unwrap_err().contains("pengenal"));
+    pengenal(&mut u.c, ds, reg, false).unwrap();
+    kolom::arsipkan(&mut u.c, reg, "uji").unwrap();
+    let mut b = u.berkas("2025", vec![b("", "Gedung", "Dinas A", "Rusak berat", json!(723_000_000))]);
+    b.peta.remove(0);
+    let h = rs::banding(&u.c, &b).unwrap();
+    assert_eq!((h.baru, h.sama, h.jumlah_hilang), (0, 1, 2));
+}
+
+#[test]
 fn pemeriksaan_merangkum_per_kolom() {
     let mut u = uji();
     u.awal();

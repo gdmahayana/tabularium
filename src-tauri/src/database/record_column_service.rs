@@ -354,13 +354,13 @@ pub fn arsipkan(conn: &mut Connection, id: i64, oleh: &str) -> Result<(), String
     if k.peran("group") {
         return Err(format!("Kolom {} menentukan rincian rekap, jadi tidak bisa diarsipkan.", k.name));
     }
+    if k.peran("key") {
+        return Err(format!("{} menjadi pengenal baris. Lepas dulu lewat Ubah, lalu arsipkan.", k.name));
+    }
     if let Some(r) = kolom_dipakai_rekap(&tx, id)? {
         return Err(format!("Kolom {} dipakai rekap {r}. Arsipkan rekapnya dulu.", k.name));
     }
     let batch = buat_batch(&tx, "manual", Some("Arsipkan kolom"), oleh)?;
-    if k.peran("key") {
-        atur_pengenal(&tx, ds, id, false)?;
-    }
     tx.execute("UPDATE record_column SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?1", [id])
         .map_err(err)?;
     catat(&tx, id, ds, "archive", Some(&k.name), None, batch, oleh)?;

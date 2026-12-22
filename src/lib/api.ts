@@ -48,6 +48,8 @@ export interface KolomInput {
   id?: number;
   dataset_id: number;
   name: string;
+  /** Nama kolom di berkas; bawaannya dari nama. */
+  code?: string;
   definition?: string | null;
   data_type: string;
   unit?: string | null;

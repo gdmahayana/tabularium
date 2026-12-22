@@ -38,9 +38,7 @@
 	const dijumlah = $derived(angka.find((k) => String(k.id) === f.jumlahkan));
 	const disaring = $derived(penyaring.find((k) => String(k.id) === f.saring));
 	const hitungan = $derived(rekap.find((r) => r.measure === 'count' && !r.filter_column_id));
-	const dasar = $derived(
-		dijumlah ? `Total ${dijumlah.name.toLowerCase()}` : (hitungan?.name ?? 'Jumlah baris')
-	);
+	const dasar = $derived(dijumlah ? `Total ${dijumlah.name}` : (hitungan?.name ?? 'Jumlah baris'));
 	const semua = $derived(f.nilai === '*');
 	const usulan = $derived(
 		namaRekap(

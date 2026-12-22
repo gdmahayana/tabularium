@@ -47,6 +47,23 @@ export function tampilSel(k: Pick<Kolom, 'data_type' | 'name'>, v: BarisData['se
 	return formatAngka(v);
 }
 
+/** Teks nilai dari backend, ditulis seperti di tabel. */
+export function tampilTeks(
+	k: Pick<Kolom, 'data_type' | 'name'> | undefined,
+	t: string | null
+): string {
+	if (t === null) return 'kosong';
+	return k && numerik(k) && t !== '' && !Number.isNaN(Number(t)) ? tampilSel(k, Number(t)) : t;
+}
+
+/** "Nilai Perolehan (Rp)" menjadi nama dan satuannya. Hanya untuk kolom angka. */
+export function pisahSatuan(judul: string, tipe: string): { name: string; unit: string | null } {
+	const m = /^(.+?)\s*\(([^()]{1,20})\)$/.exec(judul.trim());
+	return m && numerik({ data_type: tipe as Kolom['data_type'] })
+		? { name: m[1], unit: m[2].trim() }
+		: { name: judul, unit: null };
+}
+
 /** Judul kolom yang biasanya memuat data pribadi. Perlindungannya belum tersedia di aplikasi. */
 export const mungkinPribadi = (judul: string): boolean =>
 	/\b(nik|nip|ktp|npwp|no(mor)?\.? (kk|hp|telepon|telp|rekening)|tanggal lahir|tgl\.? lahir|agama)\b/i.test(
@@ -73,6 +90,17 @@ export function usulkanTujuan(
 	kolom: Kolom[]
 ): Tujuan[] {
 	const terpeta = petakanOtomatis(kolomBerkas, kolom);
+	// Judul seperti "OPD Pemilik" cukup untuk mengusulkan kolom rincian OPD.
+	const rincian = kolom.find((k) => k.role === 'group');
+	if (rincian && !Object.values(terpeta).includes(rincian.id)) {
+		const sebutan = rincian.name.toLowerCase().split(' atau ');
+		const mirip = kolomBerkas.find(
+			(k) =>
+				!terpeta[k] &&
+				sebutan.some((n) => ` ${(judul[k] ?? k).toLowerCase()} `.includes(` ${n.trim()} `))
+		);
+		if (mirip) terpeta[mirip] = rincian.id;
+	}
 	const pertama = kolom.every((k) => k.role === 'group');
 	return kolomBerkas.map((k, i) => {
 		const nama = judul[k] ?? k;

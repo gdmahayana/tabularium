@@ -9,6 +9,8 @@ import {
 	miripPengenal,
 	mungkinPribadi,
 	namaRekap,
+	pisahSatuan,
+	tampilTeks,
 	periksaTujuan,
 	pilihanTipe,
 	tampilSel,
@@ -59,6 +61,13 @@ test('impor pertama membuat kolom, sesudahnya hanya yang dikenal', () => {
 		'7',
 		'abaikan'
 	]);
+	const pemilik = usulkanTujuan(
+		['opd_pemilik'],
+		{ opd_pemilik: 'OPD Pemilik' },
+		[],
+		[kolom(7, 'OPD', 'group')]
+	);
+	assert.equal(pemilik[0].ke, '7');
 });
 
 test('kolom rincian dan pengenal wajib dipasangkan, dan tidak boleh dobel', () => {
@@ -99,4 +108,18 @@ test('tahun tidak diberi pemisah ribuan dan kosong bukan nol', () => {
 		namaRekap('Jumlah barang', { kolom: 'Kondisi', isi: 'Rusak berat' }),
 		'Jumlah barang, kondisi Rusak berat'
 	);
+});
+
+test('satuan di judul kolom angka dipisahkan', () => {
+	assert.deepEqual(pisahSatuan('Nilai Perolehan (Rp)', 'integer'), {
+		name: 'Nilai Perolehan',
+		unit: 'Rp'
+	});
+	assert.deepEqual(pisahSatuan('Merek (jika ada)', 'text'), {
+		name: 'Merek (jika ada)',
+		unit: null
+	});
+	assert.equal(tampilTeks({ data_type: 'decimal', name: 'Nilai' }, '1500000'), '1.500.000');
+	assert.equal(tampilTeks({ data_type: 'text', name: 'Kode' }, '0150'), '0150');
+	assert.equal(tampilTeks(undefined, null), 'kosong');
 });

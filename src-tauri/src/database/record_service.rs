@@ -273,6 +273,7 @@ fn rencanakan(conn: &Connection, i: &BerkasInput, kolom: &[Kolom], ada: &[Baris]
         }
     }
 
+    let terpasang: HashSet<String> = peta.iter().map(|p| p.1.kunci()).collect();
     let mut r = Rencana::default();
     let mut pembaca = Pembaca::baru(conn, kolom)?;
     let mut menurut_key: HashMap<String, usize> = HashMap::new();
@@ -282,7 +283,13 @@ fn rencanakan(conn: &Connection, i: &BerkasInput, kolom: &[Kolom], ada: &[Baris]
             Some(k) => {
                 menurut_key.insert(k.to_lowercase(), n);
             }
-            None => menurut_isi.entry(sidik(&b.isi)).or_default().push(n),
+            // Hanya kolom yang ada di berkas yang bisa dibandingkan; kolom yang diarsipkan atau
+            // tidak dipasangkan tidak membuat baris lama tampak baru.
+            None => {
+                let mut isi = b.isi.clone();
+                isi.retain(|k, _| terpasang.contains(k));
+                menurut_isi.entry(sidik(&isi)).or_default().push(n);
+            }
         }
     }
     let mut dipakai: HashSet<usize> = HashSet::new();
@@ -353,7 +360,7 @@ pub(crate) fn sebutan(kolom: &[Kolom], p: &Penampil, b: &Baris) -> String {
         return k.clone();
     }
     let isi: Vec<String> = kolom.iter().filter_map(|k| p.teks(k, &b.isi)).take(3).collect();
-    if isi.is_empty() { format!("baris {}", b.id) } else { isi.join(", ") }
+    if isi.is_empty() { format!("baris {}", b.id) } else { isi.join(" / ") }
 }
 
 /// Pratinjau impor: apa yang akan berubah, tanpa menulis apa pun.

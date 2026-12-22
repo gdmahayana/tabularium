@@ -1384,7 +1384,10 @@ pub fn cmd_daftar_rekap(state: State<DbState>, dataset_id: i64) -> Result<Vec<Re
 pub fn cmd_buat_rekap(state: State<DbState>, input: RekapInput) -> Result<Vec<String>, String> {
     let mut conn = kunci!(state);
     let dilewati = recap_service::buat(&mut conn, &input, PENGGUNA)?;
-    hitung_ulang(&conn);
+    // Indikator baru belum punya hasil, jadi dihitung untuk setiap periode.
+    for p in dataset_period_service::daftar(&conn, input.dataset_id)? {
+        hitung_sesudah_baris(&conn, input.dataset_id, &p.period_value);
+    }
     Ok(dilewati)
 }
 
@@ -1506,7 +1509,12 @@ pub fn cmd_pindah_status_periode(
     input: PindahStatusInput,
 ) -> Result<DatasetPeriod, String> {
     let mut conn = kunci!(state);
-    dataset_period_service::pindah(&mut conn, &input, PENGGUNA)
+    let hasil = dataset_period_service::pindah(&mut conn, &input, PENGGUNA)?;
+    // Kembali ke draf bisa mengisi rekap yang dibuat selagi periode ini terkunci.
+    if input.to_status == "draf" && record_column_service::bebas(&conn, input.dataset_id)? {
+        hitung_sesudah_baris(&conn, input.dataset_id, &input.period_value);
+    }
+    Ok(hasil)
 }
 
 // ============================================================

@@ -13,6 +13,8 @@
 	} from '#lib/api';
 	import {
 		bisaPengenal,
+		pisahSatuan,
+		tampilTeks,
 		miripPengenal,
 		mungkinPribadi,
 		periksaTujuan,
@@ -180,7 +182,9 @@
 				const id = await api.baris.simpanKolom(
 					baru.map((t) => ({
 						dataset_id: dataset.id,
-						name: t.nama,
+						// Kode mengikuti berkas, jadi impor berikutnya terpasang sendiri.
+						code: t.kolom,
+						...pisahSatuan(t.nama, t.tipe),
 						is_key: t.kolom === pengenal,
 						...uraiTipe(t.tipe)
 					}))
@@ -256,11 +260,6 @@
 	}
 </script>
 
-{#if galat}
-	<p class="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700" role="alert">
-		{galat}
-	</p>
-{/if}
 {#if pesan}<p class="mb-4 text-sm text-green-700" role="status">{pesan}</p>{/if}
 
 {#if langkah === 'kolom'}
@@ -300,7 +299,7 @@
 							bind:value={periode}
 							aria-label="Periode semua baris"
 							placeholder={contohPeriode(dataset.period_type)}
-							class="kotak w-32"
+							class="kotak periode"
 						/>
 					{/if}
 				</div>
@@ -387,6 +386,9 @@
 				>
 			{/if}
 		</h2>
+		{#if namaBaru.length}
+			<p>Baris dengan nama yang belum dikenal belum dihitung di atas.</p>
+		{/if}
 		{#if total.galat}
 			<div class="rounded border p-3 bg-red-50 text-red-800" style="border-color:#fecaca">
 				<p class="font-medium">Perbaiki {total.galat} baris ini di berkas, lalu impor lagi:</p>
@@ -427,7 +429,10 @@
 						<li>
 							<span class="font-medium">{b.sebutan}:</span>
 							{b.beda
-								.map((x) => `${x.kolom} ${x.lama ?? 'kosong'} menjadi ${x.baru ?? 'kosong'}`)
+								.map((x) => {
+									const k = kolom.find((k) => k.name === x.kolom);
+									return `${x.kolom} ${tampilTeks(k, x.lama)} menjadi ${tampilTeks(k, x.baru)}`;
+								})
 								.join('; ')}
 						</li>
 					{/each}
@@ -508,6 +513,13 @@
 	</div>
 {/if}
 
+<!-- Di dekat tombol, supaya terlihat walau daftar kolomnya panjang. -->
+{#if galat}
+	<p class="mt-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700" role="alert">
+		{galat}
+	</p>
+{/if}
+
 <ConfirmDialog
 	bind:terbuka={dlgBatal}
 	judul="Batalkan impor?"
@@ -524,6 +536,9 @@
 		border-radius: 0.25rem;
 		padding: 0.375rem 0.5rem;
 		background: #fff;
+	}
+	.periode {
+		width: 8rem;
 	}
 	.tautan {
 		padding: 0.375rem 0.75rem;

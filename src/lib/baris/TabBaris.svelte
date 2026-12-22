@@ -115,12 +115,7 @@
 {#if galat}<p class="text-sm text-red-700 mb-3" role="alert">{galat}</p>{/if}
 {#if pesan}<p class="text-sm text-green-700 mb-3" role="status">{pesan}</p>{/if}
 
-{#if hal && hal.kolom.length === 0}
-	<EmptyState judul="Belum ada kolom dan baris">
-		<a class="underline" href="/pengumpulan?dataset={dataset.id}">Impor berkas Excel atau CSV</a>.
-		Kolomnya dibuat dari judul di berkas.
-	</EmptyState>
-{:else if hal}
+{#if hal}
 	<div class="flex flex-wrap items-center gap-2 mb-3 text-sm">
 		{#if !tanpaPeriode && daftarPeriode.length}
 			<select
@@ -178,8 +173,13 @@
 		</form>
 	{/if}
 
-	{#if hal.baris.length === 0}
-		<EmptyState judul={cari.trim() ? 'Tidak ada baris yang cocok' : 'Belum ada baris'} />
+	{#if hal.total === 0}
+		<EmptyState judul="Belum ada baris">
+			<a class="underline" href="/pengumpulan?dataset={dataset.id}">Impor berkas Excel atau CSV</a>.
+			Kolomnya bisa dibuat dari judul di berkas.
+		</EmptyState>
+	{:else if hal.baris.length === 0}
+		<EmptyState judul="Tidak ada baris yang cocok" />
 	{:else}
 		<div
 			class="border rounded-lg overflow-auto bg-white max-h-[65vh]"
