@@ -29,7 +29,7 @@ const LANGKAH: Record<string, Langkah[]> = {
 			ke: 'disetujui',
 			label: 'Catat persetujuan',
 			keterangan:
-				'Sekretaris DPMD sebagai Walidata Pendukung menyetujui data ini. Catat nama, jabatan, tanggal, dan rujukan buktinya.',
+				'Sekretaris instansi sebagai Walidata Pendukung menyetujui data ini. Catat nama, jabatan, tanggal, dan rujukan buktinya.',
 			isian: ['peninjau', 'tanggal', 'bukti']
 		},
 		{

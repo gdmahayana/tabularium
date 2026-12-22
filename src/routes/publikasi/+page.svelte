@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
-  Pratinjau publikasi website DPMD: tata letak cetak A4 dengan kop, untuk disimpan sebagai PDF
+  Pratinjau publikasi website instansi: tata letak cetak A4 dengan kop, untuk disimpan sebagai PDF
   lewat jendela cetak, plus berkas pendamping (Excel, CSV, PNG, tabel HTML).
   Hanya widget yang datanya disetujui Walidata Pendukung atau lebih yang ditampilkan (KF-05).
 -->
@@ -30,7 +30,8 @@
 	} from '#lib/format-dasbor';
 	import { label } from '#lib/labels';
 	import { svgKePng } from '#lib/png';
-	import { bacaKop, simpanKop, KOP_BAWAAN, type Kop } from '#lib/kop';
+	import { daerah } from '#lib/daerah.svelte';
+	import { bacaKop, simpanKop, kopBawaan, type Kop } from '#lib/kop';
 
 	const q = page.url.searchParams;
 	const periode = q.get('periode') ?? '';
@@ -38,14 +39,16 @@
 		.split(',')
 		.map(Number)
 		.filter((n) => n > 0);
-	let judul = $state(q.get('judul') ?? 'Statistik Sektoral DPMD');
+	let judul = $state(
+		q.get('judul') ?? `Statistik Sektoral ${daerah.profil?.singkatan ?? ''}`.trim()
+	);
 	const lampiran = q.get('lampiran') !== '0';
 
 	let data = $state<DataBeranda | null>(null);
 	let galat = $state('');
 	let pesan = $state('');
 	let proses = $state(false);
-	let kop = $state<Kop>({ ...KOP_BAWAAN });
+	let kop = $state<Kop>(kopBawaan(daerah.profil));
 	let meta = $state<{ ind: Indicator; ms: IndicatorMetadata | null }[]>([]);
 	let opsi = $state({ xlsx: true, csv: true, png: true, html: true });
 
@@ -78,7 +81,7 @@
 	});
 
 	onMount(async () => {
-		kop = bacaKop();
+		kop = bacaKop(kopBawaan(daerah.profil));
 		try {
 			data = await api.beranda.data(periode);
 			if (lampiran) {
@@ -281,8 +284,8 @@
 			<div class="eyebrow">Statistik Sektoral</div>
 			<h1>{judul}</h1>
 			<p class="sub">
-				Periode data: {periode}{pembanding ? `, dibandingkan ${pembanding}` : ''} · Wilayah: Kabupaten
-				{data.kabupaten ?? ''}
+				Periode data: {periode}{pembanding ? `, dibandingkan ${pembanding}` : ''} · Wilayah: {data.kabupaten ??
+					''}
 			</p>
 
 			{#if kartu.length > 0}
@@ -308,7 +311,7 @@
 							{ind}
 							baris={w.kecamatan.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
 							rujukan={w.kabupaten?.nilai[0] ?? null}
-							labelRujukan="Kabupaten"
+							labelRujukan={w.kabupaten?.name.split(' ')[0] ?? 'Kabupaten'}
 							lebar={680}
 						/>
 					{:else if w.widget.kind === 'tren'}

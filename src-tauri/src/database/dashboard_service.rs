@@ -3,7 +3,7 @@
 //! Spesifikasi: `docs/spec/dasbor-dan-publikasi.md`. Hanya membaca hasil indikator; widget
 //! adalah pengaturan tampilan, bukan data statistik, jadi tidak lewat audit.
 use crate::database::dataset_period_service::{boleh_dipublikasikan, peringkat, URUTAN_STATUS};
-use crate::database::{indeks_desa, indicator_service, metadata_service};
+use crate::database::{indeks_desa, indicator_service, metadata_service, wilayah_service};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -313,17 +313,9 @@ pub(crate) fn dataset_indikator(conn: &Connection, id: i64) -> Result<Vec<i64>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(err)
 }
 
-/// Kabupaten utama: kabupaten pertama menurut kode (Karangasem, 5107).
+/// Daerah yang dikelola: (id, "Kabupaten X" atau "Kota X").
 pub(crate) fn kabupaten(conn: &Connection) -> Result<Option<(i64, String)>, String> {
-    conn.query_row(
-        "SELECT id, name FROM ref_unit
-         WHERE level = 'kabupaten' AND valid_to IS NULL
-         ORDER BY code IS NULL, code, id LIMIT 1",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .optional()
-    .map_err(err)
+    Ok(wilayah_service::utama(conn)?.map(|u| (u.id, wilayah_service::nama_lengkap(u.kode.as_deref(), &u.nama))))
 }
 
 fn kecamatan(conn: &Connection, kab: i64) -> Result<Vec<(i64, String)>, String> {

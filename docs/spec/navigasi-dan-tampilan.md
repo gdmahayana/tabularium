@@ -19,7 +19,7 @@ Menu mengikuti empat tahap siklus Satu Data Daerah.
 | Penyebarluasan | Paket serah data                     | sudah ada                         |
 | Penyebarluasan | Lembar Input SDI, Registri pengajuan | Lembar Input SDI                  |
 | (bawah)        | Audit                                | Verifikasi & Audit (segera hadir) |
-| (bawah)        | Wilayah dan referensi                | baru (baca saja)                  |
+| (bawah)        | Wilayah                              | baru, `wilayah.md`                |
 | (bawah)        | Cadangan dan pengaturan              | Pengaturan                        |
 
 Menu Integrasi Data dihapus. Item yang halamannya belum ada ditampilkan redup dengan keterangan tahap

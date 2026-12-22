@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Persetujuan: status pemeriksaan setiap dataset per periode di satu tempat (KF-01..KF-03). -->
 <script lang="ts">
+	import { daerah } from '#lib/daerah.svelte';
 	import { onMount } from 'svelte';
 	import { api, type Dataset } from '#lib/api';
 	import StatusPeriode from '#lib/StatusPeriode.svelte';
@@ -20,8 +21,9 @@
 	<div>
 		<h1 class="text-xl font-semibold">Persetujuan</h1>
 		<p class="text-sm mt-1" style="color:var(--muted)">
-			Tandai data yang sudah diperiksa, catat persetujuan Sekretaris DPMD sebagai Walidata
-			Pendukung, lalu catat penyerahan ke Walidata. Setiap langkah tercatat di riwayat dan audit.
+			Tandai data yang sudah diperiksa, catat persetujuan Sekretaris {daerah.profil?.singkatan ??
+				'instansi'} sebagai Walidata Pendukung, lalu catat penyerahan ke Walidata. Setiap langkah tercatat
+			di riwayat dan audit.
 		</p>
 	</div>
 	{#if galat}<p class="text-sm text-red-700" role="alert">{galat}</p>{/if}

@@ -552,14 +552,12 @@ fn lembar_portal(conn: &Connection, dp: &DatasetPeriod, m: &Metadata) -> Result<
             tulis(&p, kode, wilayah, n, &status);
         }
     }
-    if let Some((kab, nama_kab)) = dashboard_service::kabupaten(conn)? {
-        let kode_kab: String = conn
-            .query_row("SELECT COALESCE(code, '') FROM ref_unit WHERE id = ?1", [kab], |r| r.get(0))
-            .map_err(err)?;
+    if let Some(kab) = crate::database::wilayah_service::utama(conn)? {
+        let kode_kab = kab.kode.unwrap_or_default();
         for v in ms::daftar_variabel(conn, dp.dataset_id)?.iter().filter(|v| v.is_public) {
             if let Some(p) = peta("variable", &v.code)? {
-                let (n, status, _) = sdi_service::nilai_variabel(conn, &v.code, &dp.period_value, kab)?;
-                tulis(&p, kode_kab.clone(), nama_kab.clone(), n, &status);
+                let (n, status, _) = sdi_service::nilai_variabel(conn, &v.code, &dp.period_value, kab.id)?;
+                tulis(&p, kode_kab.clone(), kab.nama.clone(), n, &status);
             }
         }
     }

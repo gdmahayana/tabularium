@@ -12,7 +12,8 @@
 	} from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import Isian from '#lib/ui/Isian.svelte';
-	import { rapikan, tautanKekurangan, usulanProdusen } from '#lib/format-metadata';
+	import { daerah } from '#lib/daerah.svelte';
+	import { namaInstansi, rapikan, tautanKekurangan, usulanProdusen } from '#lib/format-metadata';
 
 	let { datasetId, onberubah }: { datasetId: number; onberubah?: () => void } = $props();
 
@@ -46,7 +47,7 @@
 	/** Isi produsen dan pengompilasi hanya bila masih kosong; pengguna tetap yang menyimpan. */
 	function usulkan() {
 		if (!m) return;
-		const u = usulanProdusen(m.source);
+		const u = usulanProdusen(m.source, namaInstansi(daerah.profil));
 		if (!u) return;
 		m.primary_producer ||= u.primary_producer;
 		m.compiler ||= u.compiler;

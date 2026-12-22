@@ -37,7 +37,8 @@ use crate::database::{
     metadata_service::{self, Kegiatan, Kelengkapan, MetadataDataset, MetadataVariabel, Pilihan},
     package_service::{self, HasilPaket, PeriodePaket},
     correction_service::{self, HasilPerbaikan, Perbaikan, PerbaikanInput},
-    wilayah_seed,
+    wilayah_lama,
+    wilayah_service::{self, Baris, Beda, Cocok, Pilihan as PilihanDaerah, Profil, WilayahInput, WilayahTersimpan},
 };
 
 // ============================================================
@@ -59,32 +60,23 @@ impl DbState {
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| "tabularium-sidecar".to_string());
         let sidecar = Sidecar::spawn(&sidecar_exe).ok();
-        // Data wilayah Karangasem (kode Kemendagri 51.07): tambah yang belum ada dan
-        // perbaiki data bawaan lama berkode 5108. Gagal tidak menghalangi aplikasi dibuka.
-        match wilayah_seed::pastikan_wilayah_karangasem(&mut conn) {
-            Ok(l) if l != wilayah_seed::LaporanWilayah::default() => eprintln!("Wilayah Karangasem: {l:?}"),
-            Ok(_) => {}
-            Err(e) => eprintln!("Data wilayah Karangasem tidak dapat disiapkan: {e}"),
-        }
-        // Dataset bawaan Indeks Desa (definisi saja; nilainya diimpor pengguna).
-        match indeks_desa::pastikan_dataset(&mut conn, "sistem")
-            .and_then(|id| indeks_desa::pastikan_indikator(&conn, id))
-        {
-            Ok(0) => {}
-            Ok(n) => eprintln!("Indikator Indeks Desa didaftarkan: {n}"),
-            Err(e) => eprintln!("Dataset atau indikator Indeks Desa tidak dapat disiapkan: {e}"),
-        }
-        if let Err(e) = indeks_desa::pastikan_dataset(&mut conn, "sistem")
-            .and_then(|id| indeks_desa::pastikan_metadata(&mut conn, id, "sistem"))
-        {
-            eprintln!("Metadata Indeks Desa tidak dapat disiapkan: {e}");
-        }
-        // Isi awal dasbor Beranda (sekali saja).
-        if let Err(e) = dashboard_service::pastikan_bawaan(&conn) {
-            eprintln!("Widget bawaan Beranda tidak dapat disiapkan: {e}");
+        // Gagal menyiapkan isian bawaan tidak menghalangi aplikasi dibuka.
+        if let Err(e) = siapkan(&mut conn) {
+            eprintln!("Isian bawaan tidak dapat disiapkan: {e}");
         }
         Ok(Self { conn: Mutex::new(conn), db_path, backup_dir, sidecar })
     }
+}
+
+/// Persiapan setiap kali database dibuka: perbaiki wilayah bawaan versi lama, catat daerahnya,
+/// lalu siapkan dataset dan dasbor bawaan bila daerah sudah ada.
+fn siapkan(conn: &mut Connection) -> Result<(), String> {
+    let l = wilayah_lama::perbaiki(conn)?;
+    if l != wilayah_lama::LaporanWilayah::default() {
+        eprintln!("Wilayah bawaan lama diperbaiki: {l:?}");
+    }
+    wilayah_service::catat_daerah_lama(conn)?;
+    indeks_desa::siapkan_bawaan(conn, "sistem")
 }
 
 // ============================================================
@@ -222,16 +214,132 @@ pub fn cmd_daftar_anak_unit(
     unit_service::daftar_anak(&conn, parent_id)
 }
 
+/// Daerah yang dikelola; `null` bila belum dipilih.
 #[tauri::command]
-pub fn cmd_impor_wilayah_csv(
+pub fn cmd_profil_daerah(state: State<DbState>) -> Result<Option<Profil>, String> {
+    let conn = kunci!(state);
+    wilayah_service::profil(&conn)
+}
+
+/// Provinsi (`induk` kosong) atau kabupaten/kota di rujukan nasional.
+#[tauri::command]
+pub fn cmd_pilihan_daerah(induk: Option<String>) -> Vec<PilihanDaerah> {
+    wilayah_service::pilihan_daerah(induk.as_deref())
+}
+
+/// Baris wilayah dan nama sumbernya: berkas pengguna, atau rujukan nasional bila tanpa berkas.
+fn baca_wilayah(state: &DbState, kode_kab: Option<&str>, berkas: Option<&str>) -> Result<(Vec<Baris>, String), String> {
+    let Some(path) = berkas else {
+        let baris = wilayah_service::baris_rujukan(kode_kab.unwrap_or(""));
+        if baris.is_empty() {
+            return Err("Daerah ini tidak ada di rujukan nasional. Pakai berkas Excel atau CSV.".into());
+        }
+        return Ok((baris, wilayah_service::SUMBER_RUJUKAN.into()));
+    };
+    let p = std::path::Path::new(path);
+    let nama = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let tabel = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
+        let isi = std::fs::read(p).map_err(|e| format!("Gagal membuka {nama}: {e}"))?;
+        wilayah_service::tabel_dari_csv(&String::from_utf8_lossy(&isi))
+    } else {
+        let sc = state.sidecar.as_ref().ok_or("Sidecar tidak tersedia. Simpan berkas sebagai CSV lalu coba lagi.")?;
+        let lembar = sc.call("inspect_file", json!({ "path": path }))?;
+        let cocok = lembar.as_object().into_iter().flatten().find(|(_, l)| {
+            let kolom: Vec<&str> = l["columns"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            wilayah_service::kolom_cocok(&kolom)
+        });
+        let (sheet, _) = cocok.ok_or("Tidak ada lembar dengan kolom Kode dan Nama di berkas ini.")?;
+        let hasil = sc.call("read_table", json!({ "path": path, "sheet": sheet, "out_dir": null }))?;
+        cmd_baca_jsonl(hasil["out_path"].as_str().unwrap_or("").to_string())?
+    };
+    Ok((wilayah_service::baris_dari_tabel(&tabel)?, format!("Berkas {nama}")))
+}
+
+/// Pilih daerah aplikasi (sekali di awal, atau diganti selama belum ada data), lalu siapkan
+/// dataset dan dasbor bawaannya.
+#[tauri::command]
+pub fn cmd_pilih_daerah(
     state: State<DbState>,
-    isi_csv: String,
-) -> Result<usize, String> {
-    let baris = unit_service::parse_csv_wilayah(&isi_csv)?;
-    let jumlah = baris.len();
+    kode: Option<String>,
+    berkas: Option<String>,
+    instansi: String,
+    singkatan: String,
+) -> Result<(), String> {
+    let (baris, sumber) = baca_wilayah(&state, kode.as_deref(), berkas.as_deref())?;
     let mut conn = kunci!(state);
-    unit_service::impor_wilayah(&mut conn, baris, PENGGUNA)?;
-    Ok(jumlah)
+    wilayah_service::simpan_instansi(&conn, &instansi, &singkatan)?;
+    wilayah_service::pilih_daerah(&mut conn, &baris, &sumber, PENGGUNA)?;
+    indeks_desa::siapkan_bawaan(&mut conn, "sistem")
+}
+
+#[tauri::command]
+pub fn cmd_simpan_instansi(state: State<DbState>, instansi: String, singkatan: String) -> Result<(), String> {
+    let conn = kunci!(state);
+    wilayah_service::simpan_instansi(&conn, &instansi, &singkatan)
+}
+
+#[tauri::command]
+pub fn cmd_daftar_wilayah(state: State<DbState>) -> Result<Vec<WilayahTersimpan>, String> {
+    let conn = kunci!(state);
+    wilayah_service::daftar(&conn)
+}
+
+fn kode_utama(state: &DbState) -> Result<Option<String>, String> {
+    let conn = kunci!(state);
+    Ok(wilayah_service::utama(&conn)?.and_then(|u| u.kode))
+}
+
+/// Perbedaan wilayah tersimpan dengan berkas, atau dengan rujukan nasional bila tanpa berkas.
+#[tauri::command]
+pub fn cmd_banding_wilayah(state: State<DbState>, berkas: Option<String>) -> Result<Vec<Beda>, String> {
+    let kode = kode_utama(&state)?;
+    let (baris, _) = baca_wilayah(&state, kode.as_deref(), berkas.as_deref())?;
+    let conn = kunci!(state);
+    wilayah_service::banding(&conn, &baris)
+}
+
+#[tauri::command]
+pub fn cmd_terapkan_wilayah(
+    state: State<DbState>,
+    berkas: Option<String>,
+    pilihan: Vec<String>,
+    alasan: String,
+) -> Result<usize, String> {
+    let kode = kode_utama(&state)?;
+    let (baris, sumber) = baca_wilayah(&state, kode.as_deref(), berkas.as_deref())?;
+    let mut conn = kunci!(state);
+    wilayah_service::terapkan(&mut conn, &baris, &pilihan, &sumber, &alasan, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_simpan_wilayah(state: State<DbState>, input: WilayahInput) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    wilayah_service::simpan(&mut conn, &input, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_atur_wilayah_aktif(state: State<DbState>, id: i64, aktif: bool, alasan: String) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    wilayah_service::atur_aktif(&mut conn, id, aktif, &alasan, PENGGUNA)
+}
+
+/// Simpan daftar wilayah ke Excel. Berkasnya bisa disunting lalu dipakai lagi untuk memperbarui.
+#[tauri::command]
+pub fn cmd_ekspor_wilayah(state: State<DbState>, path: String) -> Result<(), String> {
+    let (profil, daftar) = {
+        let conn = kunci!(state);
+        (wilayah_service::profil(&conn)?.ok_or("Pilih daerah dulu.")?, wilayah_service::daftar(&conn)?)
+    };
+    let mut rows = vec![json!([profil.kode, profil.nama_lengkap, "kabupaten/kota", ""])];
+    rows.extend(
+        daftar.iter().filter(|w| w.valid_to.is_none()).map(|w| json!([w.kode, w.nama, w.jenis, w.kecamatan])),
+    );
+    let sc = state.sidecar.as_ref().ok_or("Sidecar tidak tersedia. Ekspor Excel tidak dapat dijalankan.")?;
+    sc.call("write_xlsx", json!({
+        "out_path": path,
+        "sheets": [{ "name": "Wilayah", "columns": ["Kode", "Nama", "Tingkat", "Kecamatan"], "rows": rows }],
+    }))?;
+    Ok(())
 }
 
 // ============================================================
@@ -368,7 +476,8 @@ pub fn cmd_restore_backup(
     backup::restore_dari_backup(&backup_path, &state.db_path, &state.backup_dir)?;
     // Reload koneksi agar cache query Rust mengacu ke data yang baru.
     *conn = migrations::open_and_migrate(&state.db_path)?;
-    Ok(())
+    // Cadangan dari versi lama belum mencatat daerahnya.
+    siapkan(&mut conn)
 }
 
 // ============================================================
@@ -390,7 +499,6 @@ pub fn daftarkan(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         cmd_atur_urutan_variable,
         cmd_daftar_unit,
         cmd_daftar_anak_unit,
-        cmd_impor_wilayah_csv,
         cmd_audit_log,
         cmd_daftar_label,
         cmd_tambah_label_dataset,
@@ -1010,57 +1118,11 @@ pub fn cmd_baca_jsonl(path: String) -> Result<Vec<serde_json::Value>, String> {
     Ok(rows)
 }
 
+/// Cocokkan nama atau kode wilayah dari berkas ke desa dan kelurahan daerah ini.
 #[tauri::command]
-pub fn cmd_match_units(
-    state: State<DbState>,
-    names: Vec<String>,
-    units: Vec<serde_json::Value>,
-) -> Result<Vec<serde_json::Value>, String> {
-    // Cocokkan nama wilayah dari file ke unit wilayah di database.
-    // Strategi: exact match (case-insensitive) dulu, lalu fuzzy (contains).
-    use serde_json::json;
-    let mut hasil = vec![];
-    for name in &names {
-        let name_lower = name.trim().to_lowercase();
-        // Cari exact match
-        let exact = units.iter().find(|u| {
-            u["name"].as_str()
-                .map(|n| n.trim().to_lowercase() == name_lower)
-                .unwrap_or(false)
-        });
-        if let Some(u) = exact {
-            hasil.push(json!({
-                "source_name": name,
-                "unit_id": u["id"],
-                "unit_name": u["name"],
-                "match_kind": "persis",
-            }));
-            continue;
-        }
-        // Fuzzy: contains
-        let fuzzy = units.iter().find(|u| {
-            u["name"].as_str()
-                .map(|n| n.trim().to_lowercase().contains(&name_lower)
-                      || name_lower.contains(&n.trim().to_lowercase()))
-                .unwrap_or(false)
-        });
-        if let Some(u) = fuzzy {
-            hasil.push(json!({
-                "source_name": name,
-                "unit_id": u["id"],
-                "unit_name": u["name"],
-                "match_kind": "normalisasi",
-            }));
-        } else {
-            hasil.push(json!({
-                "source_name": name,
-                "unit_id": null,
-                "unit_name": null,
-                "match_kind": "tidak_cocok",
-            }));
-        }
-    }
-    Ok(hasil)
+pub fn cmd_match_units(state: State<DbState>, names: Vec<String>) -> Result<Vec<Cocok>, String> {
+    let conn = kunci!(state);
+    wilayah_service::cocokkan(&conn, &names)
 }
 
 // ============================================================
@@ -1112,6 +1174,12 @@ pub fn cmd_generate_template(
             .collect()
     };
 
+    // Nama wilayah sudah terisi, supaya ejaannya pasti cocok saat diimpor lagi.
+    let hanya_desa = quality_service::cakupan_dataset(&conn, dataset_id)?.as_deref() == Some("desa")
+        || quality_service::dataset_indeks_desa(&conn, dataset_id)?;
+    let wilayah: Vec<String> =
+        wilayah_service::nama_unik(&conn, hanya_desa)?.into_iter().map(|(_, n)| n).collect();
+
     let out_path = std::env::temp_dir()
         .join(format!("template_{}_{}.xlsx", dataset_id,
             period_value.as_deref().unwrap_or("kosong")));
@@ -1123,6 +1191,7 @@ pub fn cmd_generate_template(
         "dataset_name": dataset.0,
         "period_value": period_value.unwrap_or_default(),
         "columns": variabel,
+        "units": wilayah,
         "out_path": out_path.to_string_lossy(),
     })).map_err(|e| format!("Gagal membuat template: {e}"))?;
 

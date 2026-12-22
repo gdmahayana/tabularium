@@ -97,7 +97,7 @@ pub fn jalankan_validasi(
                 unit_ref: unit_ref.clone(),
                 severity: "fail".into(),
                 message: format!(
-                    "Baris {}: wilayah '{}' tidak ditemukan di master. Periksa ejaan atau tambahkan ke master wilayah.",
+                    "Baris {}: wilayah '{}' tidak cocok dengan satu desa atau kelurahan. Periksa ejaannya di halaman Wilayah. Bila nama itu dipakai dua desa, tulis kecamatannya, misalnya 'Sukamaju (Cikole)'.",
                     row_no + 1, unit_ref.as_deref().unwrap_or("(kosong)")
                 ),
             });

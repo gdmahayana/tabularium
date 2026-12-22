@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { daerah } from '#lib/daerah.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod } from '#lib/api';
@@ -113,7 +114,7 @@
         <div>
           <label class="block text-sm mb-1">Penanggung Jawab</label>
           <input bind:value={form.owner} class="w-full border rounded px-2 py-1.5 text-sm"
-                 style="border-color:var(--border)" placeholder="mis. DPMD" />
+                 style="border-color:var(--border)" placeholder={`mis. ${daerah.profil?.singkatan ?? 'DPMD'}`} />
         </div>
         <div>
           <label class="block text-sm mb-1">Sumber</label>

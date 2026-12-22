@@ -284,7 +284,7 @@ fn dalam_cakupan(u: &Unit, cakupan: &str) -> bool {
         }
 }
 
-fn dataset_indeks_desa(conn: &Connection, dataset_id: i64) -> Result<bool, String> {
+pub(crate) fn dataset_indeks_desa(conn: &Connection, dataset_id: i64) -> Result<bool, String> {
     let id: Option<String> = conn
         .query_row(
             "SELECT value FROM app_config WHERE key = ?1",

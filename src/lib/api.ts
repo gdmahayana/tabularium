@@ -87,6 +87,52 @@ export interface Label {
   description: string | null;
 }
 
+export interface ProfilDaerah {
+  id: number;
+  kode: string | null;
+  nama: string;
+  /** "Kabupaten X" atau "Kota X". */
+  nama_lengkap: string;
+  provinsi: string | null;
+  kecamatan: number;
+  desa: number;
+  kelurahan: number;
+  sumber: string | null;
+  instansi: string;
+  singkatan: string;
+  /** Daerah hanya bisa diganti selama belum ada data. */
+  bisa_diganti: boolean;
+}
+
+export interface PilihanDaerah {
+  kode: string;
+  nama: string;
+  kecamatan: number;
+  desa: number;
+  kelurahan: number;
+}
+
+export interface Wilayah {
+  id: number;
+  kode: string | null;
+  nama: string;
+  jenis: 'kecamatan' | 'desa' | 'kelurahan';
+  kecamatan: string;
+  /** Terisi bila wilayah tidak berlaku lagi. */
+  valid_to: string | null;
+}
+
+export interface BedaWilayah {
+  kunci: string;
+  jenis: 'baru' | 'aktif' | 'nama' | 'kode' | 'hilang';
+  level: string;
+  kode: string;
+  nama: string;
+  kode_lama: string | null;
+  nama_lama: string | null;
+  punya_data: boolean;
+}
+
 export interface RefUnit {
   id: number;
   code: string | null;
@@ -700,6 +746,26 @@ export const api = {
     hapusDataset:  (dataset_id: number, label_id: number) =>
       invoke<void>('cmd_hapus_label_dataset', { datasetId: dataset_id, labelId: label_id }),
     daftarDataset: (datasetId: number)            => invoke<Label[]>('cmd_label_dataset', { datasetId }),
+  },
+  daerah: {
+    profil:         ()                         => invoke<ProfilDaerah | null>('cmd_profil_daerah'),
+    pilihan:        (induk: string | null)     => invoke<PilihanDaerah[]>('cmd_pilihan_daerah', { induk }),
+    pilih:          (input: { kode: string | null; berkas: string | null; instansi: string; singkatan: string }) =>
+      invoke<void>('cmd_pilih_daerah', input),
+    simpanInstansi: (instansi: string, singkatan: string) =>
+      invoke<void>('cmd_simpan_instansi', { instansi, singkatan }),
+  },
+  wilayah: {
+    daftar:    ()                              => invoke<Wilayah[]>('cmd_daftar_wilayah'),
+    /** Tanpa berkas: dibandingkan dengan rujukan nasional bawaan aplikasi. */
+    banding:   (berkas: string | null)         => invoke<BedaWilayah[]>('cmd_banding_wilayah', { berkas }),
+    terapkan:  (berkas: string | null, pilihan: string[], alasan: string) =>
+      invoke<number>('cmd_terapkan_wilayah', { berkas, pilihan, alasan }),
+    simpan:    (input: { id: number | null; kode: string; nama: string; alasan: string }) =>
+      invoke<void>('cmd_simpan_wilayah', { input }),
+    aturAktif: (id: number, aktif: boolean, alasan: string) =>
+      invoke<void>('cmd_atur_wilayah_aktif', { id, aktif, alasan }),
+    ekspor:    (path: string)                  => invoke<void>('cmd_ekspor_wilayah', { path }),
   },
   unit: {
     daftar: (level: string)    => invoke<RefUnit[]>('cmd_daftar_unit', { level }),

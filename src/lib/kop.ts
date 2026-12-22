@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Kop surat publikasi. Ini pengaturan tampilan (bukan data statistik), disimpan di perangkat ini.
 
+import type { ProfilDaerah } from './api';
+
 export interface Kop {
 	baris1: string;
 	baris2: string;
@@ -13,20 +15,25 @@ export interface Kop {
 
 const KUNCI = 'tabularium.kop';
 
-export const KOP_BAWAAN: Kop = {
-	baris1: 'PEMERINTAH KABUPATEN KARANGASEM',
-	baris2: 'DINAS PEMBERDAYAAN MASYARAKAT DAN DESA',
-	alamat: '',
-	logo: '',
-	penerbit: 'DPMD Kabupaten Karangasem'
-};
+/** Kop awal menurut daerah dan instansi di halaman Wilayah, sebelum diubah pengguna. */
+export function kopBawaan(
+	p: Pick<ProfilDaerah, 'nama_lengkap' | 'instansi' | 'singkatan'> | null
+): Kop {
+	return {
+		baris1: p ? `PEMERINTAH ${p.nama_lengkap.toUpperCase()}` : '',
+		baris2: p?.instansi.toUpperCase() ?? '',
+		alamat: '',
+		logo: '',
+		penerbit: p ? `${p.singkatan} ${p.nama_lengkap}` : ''
+	};
+}
 
-export function bacaKop(): Kop {
+export function bacaKop(bawaan: Kop): Kop {
 	try {
 		const t = localStorage.getItem(KUNCI);
-		return t ? { ...KOP_BAWAAN, ...(JSON.parse(t) as Partial<Kop>) } : { ...KOP_BAWAAN };
+		return t ? { ...bawaan, ...(JSON.parse(t) as Partial<Kop>) } : { ...bawaan };
 	} catch {
-		return { ...KOP_BAWAAN };
+		return { ...bawaan };
 	}
 }
 

@@ -34,9 +34,9 @@ function widget(kind: DataWidget['widget']['kind']): DataWidget {
 				is_public: true
 			}
 		],
-		kabupaten: { region_id: 1, name: 'Contoh', nilai: [50] },
+		kabupaten: { region_id: 1, name: 'Kabupaten Contoh', nilai: [50] },
 		periode_sebelumnya: '2025',
-		sebelumnya: { region_id: 1, name: 'Contoh', nilai: [25] },
+		sebelumnya: { region_id: 1, name: 'Kabupaten Contoh', nilai: [25] },
 		kecamatan: [
 			{ region_id: 2, name: 'Kec "A"', nilai: [100] },
 			{ region_id: 3, name: 'Kec B', nilai: [null] }

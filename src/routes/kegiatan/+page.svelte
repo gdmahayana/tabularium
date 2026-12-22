@@ -8,6 +8,7 @@
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import Isian from '#lib/ui/Isian.svelte';
+	import { daerah } from '#lib/daerah.svelte';
 	import { kegiatanBaru, rapikan } from '#lib/format-metadata';
 
 	let daftar = $state<Kegiatan[]>([]);
@@ -68,7 +69,7 @@
 <div class="p-6 max-w-[1000px] flex flex-col gap-4">
 	<div class="flex items-center justify-between">
 		<h1 class="text-xl font-semibold">Kegiatan statistik</h1>
-		<Button varian="utama" onclick={() => buka(kegiatanBaru())}>Kegiatan baru</Button>
+		<Button varian="utama" onclick={() => buka(kegiatanBaru(daerah.profil))}>Kegiatan baru</Button>
 	</div>
 	{#if galat}<p class="text-sm text-red-700" role="alert">{galat}</p>{/if}
 	{#if memuat}

@@ -2,10 +2,18 @@
 import re, pandas as pd
 from openpyxl import load_workbook
 
-SKIP = re.compile(r"(subtotal|total|jumlah|rekapitulasi|sumber|keterangan)", re.IGNORECASE)
+SKIP = re.compile(r"(sub\s*total|total|jumlah|rekapitulasi|grand\s*total)\b", re.IGNORECASE)
+NOTE = re.compile(r"(sumber|keterangan|catatan)\b", re.IGNORECASE)
 
 def _is_skip(row):
-    return bool(SKIP.search(" ".join(str(v) for v in row if v is not None)))
+    """Baris jumlah atau catatan kaki. Hanya teks pertama yang diperiksa dan harus di awal kata,
+    supaya desa seperti Sumberejo atau Sumber Jaya dan isian teks biasa tidak ikut terbuang."""
+    filled = [str(v).strip() for v in row if v is not None and str(v).strip()]
+    first = next((v for v in filled if not v.replace(".", "").isdigit()), "")
+    if SKIP.match(first):
+        return True
+    # "Sumber: ..." atau catatan yang berdiri sendiri di barisnya.
+    return bool(NOTE.match(first)) and (len(filled) == 1 or ":" in first)
 
 def read_template_sheet(ws):
     """Baca sheet template TABULARIUM: baris 1=label, 2=satuan, 3=kode, 4+=data."""

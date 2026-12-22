@@ -34,8 +34,11 @@ def _generate_template(params):
     for col, code in enumerate(all_cols, 1):
         c = ws.cell(row=3, column=col, value=code)
         c.font = Font(italic=True, color="808080")
+    units = params.get("units") or []
+    for row, unit in enumerate(units, 4):
+        ws.cell(row=row, column=1, value=unit)
     if period_value:
-        for row in range(4, 20):
+        for row in range(4, 4 + (len(units) or 16)):
             ws.cell(row=row, column=2, value=period_value)
     ws.column_dimensions["A"].width = 25
     for i in range(2, len(all_cols) + 1):

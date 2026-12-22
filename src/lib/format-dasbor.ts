@@ -98,7 +98,7 @@ export function barisTabel(w: DataWidget): BarisTabel[] {
 		total: false
 	}));
 	if (w.kabupaten)
-		baris.push({ nama: `Kabupaten ${w.kabupaten.name}`, nilai: w.kabupaten.nilai, total: true });
+		baris.push({ nama: w.kabupaten.name, nilai: w.kabupaten.nilai, total: true });
 	return baris;
 }
 

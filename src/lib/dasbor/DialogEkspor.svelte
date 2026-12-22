@@ -3,6 +3,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import type { DataBeranda } from '#lib/api';
+	import { daerah } from '#lib/daerah.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
 	import { judulWidget } from '#lib/format-dasbor';
@@ -25,7 +26,7 @@
 			const nama =
 				data.widgets.find((w) => w.boleh_publikasi)?.indikator[0]?.name ?? 'Statistik Sektoral';
 			judul =
-				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? 'Statistik Sektoral DPMD')} Kabupaten ${data.kabupaten ?? ''} Tahun ${data.period ?? ''}`.replace(
+				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? `Statistik Sektoral ${daerah.profil?.singkatan ?? ''}`)} ${data.kabupaten ?? ''} Tahun ${data.period ?? ''}`.replace(
 					/\s+/g,
 					' '
 				);

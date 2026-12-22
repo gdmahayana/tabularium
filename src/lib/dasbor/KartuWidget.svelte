@@ -90,7 +90,7 @@
 				{ind}
 				baris={w.kecamatan.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
 				rujukan={nilaiKab}
-				labelRujukan="Kabupaten"
+				labelRujukan={w.kabupaten?.name.split(' ')[0] ?? 'Kabupaten'}
 			/>
 		{:else if w.widget.kind === 'tren'}
 			<GrafikTren {judul} {ind} titik={w.tren[0] ?? []} aktif={period} />

@@ -6,6 +6,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
 	import { langkahDari, type Langkah } from '#lib/status';
+	import { daerah } from '#lib/daerah.svelte';
 	import { label } from '#lib/labels';
 	import { formatWaktu } from '#lib/format';
 	import { tautanKualitas } from '#lib/format-kualitas';
@@ -22,7 +23,7 @@
 	let f = $state({
 		reason: '',
 		actor_name: '',
-		actor_position: 'Sekretaris DPMD',
+		actor_position: `Sekretaris ${daerah.profil?.singkatan ?? ''}`.trim(),
 		decided_at: '',
 		evidence_ref: ''
 	});
@@ -50,7 +51,7 @@
 		f = {
 			reason: '',
 			actor_name: '',
-			actor_position: 'Sekretaris DPMD',
+			actor_position: `Sekretaris ${daerah.profil?.singkatan ?? ''}`.trim(),
 			decided_at: hariIni(),
 			evidence_ref: ''
 		};

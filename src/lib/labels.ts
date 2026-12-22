@@ -87,7 +87,10 @@ export const LABEL = {
 		time_ref: 'Referensi waktu',
 		value_domain: 'Klasifikasi isian',
 		question_text: 'Kalimat pertanyaan',
-		is_public: 'Dapat diakses umum'
+		is_public: 'Dapat diakses umum',
+		parent_id: 'Wilayah induk',
+		village_type: 'Jenis desa',
+		valid_to: 'Berlaku sampai'
 	}
 } as const satisfies Record<string, Record<string, string>>;
 

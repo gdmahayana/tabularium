@@ -5,8 +5,9 @@ import { rapikan, tautanKekurangan, usulanProdusen } from '../../src/lib/format-
 
 test('sumber dari aplikasi desa mengusulkan pemerintah desa sebagai produsen', () => {
 	for (const s of ['Prodeskel', 'Siskeudes 2026', 'SID', 'Sistem Informasi Desa'])
-		assert.equal(usulanProdusen(s)?.primary_producer, 'Pemerintah desa', s);
-	for (const s of [null, '', 'Laporan bidang', 'Residu']) assert.equal(usulanProdusen(s), null);
+		assert.equal(usulanProdusen(s, 'Dinas Uji')?.primary_producer, 'Pemerintah desa', s);
+	for (const s of [null, '', 'Laporan bidang', 'Residu'])
+		assert.equal(usulanProdusen(s, 'Dinas Uji'), null);
 });
 
 test('isian yang dikosongkan menjadi null, nilai lain tetap', () => {
