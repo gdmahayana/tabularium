@@ -686,7 +686,14 @@ fn rencana(conn: &Connection, list: i64, baris: &[Baris]) -> Result<Vec<Rencana>
         id.map(|id| conn.query_row("SELECT name FROM ref_unit WHERE id = ?1", [id], |r| r.get(0)).map_err(err)).transpose()
     };
     let punya_data = |id: i64| -> Result<bool, String> {
-        conn.query_row("SELECT EXISTS (SELECT 1 FROM observation WHERE unit_id = ?1)", [id], |r| r.get(0)).map_err(err)
+        conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM observation WHERE unit_id = ?1)
+                 OR EXISTS (SELECT 1 FROM record_column k JOIN record r ON r.dataset_id = k.dataset_id
+                            WHERE k.data_type = 'list' AND json_extract(r.data_json, '$.\"' || k.id || '\"') = ?1)",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(err)
     };
     let mut hasil = Vec::new();
     for (b, p) in rapi.iter().zip(&pasangan) {
@@ -890,7 +897,8 @@ pub fn hapus(conn: &mut Connection, list: i64, oleh: &str) -> Result<(), String>
     let dipakai: bool = conn
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM dataset WHERE list_id = ?1)
-                 OR EXISTS (SELECT 1 FROM ref_list WHERE link_list_id = ?1)",
+                 OR EXISTS (SELECT 1 FROM ref_list WHERE link_list_id = ?1)
+                 OR EXISTS (SELECT 1 FROM record_column WHERE list_id = ?1)",
             [list],
             |r| r.get(0),
         )

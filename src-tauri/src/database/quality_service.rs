@@ -10,7 +10,9 @@
 //! AREA BERISIKO: menentukan boleh tidaknya data keluar dari status draf.
 use crate::database::audit::{catat_audit, EntriAudit};
 use crate::database::dataset_period_service::{self, DatasetPeriod};
-use crate::database::{indeks_desa, indicator_service, metadata_service, ref_list_service};
+use crate::database::{
+    indeks_desa, indicator_service, metadata_service, record_column_service, record_quality, record_service, ref_list_service,
+};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -349,8 +351,16 @@ fn nama_tingkat(t: &str) -> &str {
     }
 }
 
+/// Pemeriksaan isi baris bebas ditandai `{"baris": "<nama>"}` di isian aturannya.
+fn periksa_baris(p: &Value) -> Option<&str> {
+    p["baris"].as_str()
+}
+
 /// Judul aturan. `None` bila variabel yang dipakai sudah diarsipkan (aturan dilewati).
 fn judul(conn: &Connection, dataset_id: i64, kind: &str, variable_id: Option<i64>, p: &Value) -> Result<Option<String>, String> {
+    if let Some(nama) = periksa_baris(p) {
+        return Ok(record_quality::PEMERIKSAAN.iter().find(|x| x.0 == nama).map(|x| x.3.to_string()));
+    }
     let var = |id: i64| -> Result<Option<String>, String> { Ok(nama_variabel(conn, id)?.map(|v| v.0)) };
     let utama = match variable_id {
         Some(id) => match var(id)? {
@@ -498,7 +508,14 @@ pub fn pastikan_aturan_standar(tx: &Transaction, dataset_id: i64, oleh: &str) ->
         )
         .optional()
         .map_err(err)?;
-    if let Some(t) = terendah {
+    // Baris bebas tidak punya cakupan: kelompok tanpa baris belum tentu terlewat.
+    let bebas = record_column_service::bebas(tx, dataset_id)?;
+    if bebas {
+        for (nama, kind, severity, _) in record_quality::PEMERIKSAAN {
+            perlu.push((kind, None, json!({ "baris": nama }), severity));
+        }
+    }
+    if let Some(t) = terendah.filter(|_| !bebas) {
         let cakupan = match t.as_str() {
             "desa" if !indeks => "desa_kelurahan".to_string(),
             _ => t,
@@ -509,12 +526,14 @@ pub fn pastikan_aturan_standar(tx: &Transaction, dataset_id: i64, oleh: &str) ->
         perlu.push(("village_status", None, json!({}), "fail"));
     }
     for v in baca_variabel(tx, dataset_id)? {
-        perlu.push((
-            "completeness",
-            Some(v.id),
-            json!({}),
-            if v.is_required { "fail" } else { "warning" },
-        ));
+        if !bebas {
+            perlu.push((
+                "completeness",
+                Some(v.id),
+                json!({}),
+                if v.is_required { "fail" } else { "warning" },
+            ));
+        }
         if v.numerik() {
             let satuan = v.unit.as_deref().unwrap_or("").trim().to_lowercase();
             if matches!(satuan.as_str(), "persen" | "%" | "persentase") {
@@ -537,8 +556,9 @@ pub fn pastikan_aturan_standar(tx: &Transaction, dataset_id: i64, oleh: &str) ->
                  SELECT ?1, ?2, ?3, ?4, ?5, 'standar'
                  WHERE NOT EXISTS (SELECT 1 FROM validation_rule
                                    WHERE dataset_id = ?1 AND kind = ?2 AND variable_id IS ?3
-                                     AND origin = 'standar')",
-                params![dataset_id, kind, var, p.to_string(), severity],
+                                     AND origin = 'standar'
+                                     AND (?6 IS NULL OR json_extract(params_json, '$.baris') = ?6))",
+                params![dataset_id, kind, var, p.to_string(), severity, periksa_baris(&p)],
             )
             .map_err(err)?;
         if n > 0 {
@@ -552,6 +572,9 @@ pub fn pastikan_aturan_standar(tx: &Transaction, dataset_id: i64, oleh: &str) ->
 fn periksa_isian_aturan(conn: &Connection, i: &AturanInput) -> Result<(), String> {
     if !matches!(i.severity.as_str(), "warning" | "fail") {
         return Err("Tingkat aturan harus peringatan atau galat.".into());
+    }
+    if periksa_baris(&i.params).is_some() {
+        return Err("Aturan ini hanya bisa dinyalakan atau dimatikan.".into());
     }
     let milik = |id: i64| -> Result<(), String> {
         match nama_variabel(conn, id)? {
@@ -785,6 +808,12 @@ impl Konteks<'_> {
 }
 
 fn jalankan(k: &mut Konteks, a: &Aturan, cakupan: Option<&str>) -> Result<(), String> {
+    if let Some(nama) = periksa_baris(&a.params) {
+        for pesan in record_quality::periksa(k.conn, k.dataset_id, k.period, nama)? {
+            k.catat(a, &a.severity, None, &[], pesan);
+        }
+        return Ok(());
+    }
     let berdata = k.unit_berdata();
     match a.kind.as_str() {
         "coverage" => {
@@ -1056,7 +1085,7 @@ fn silang(k: &mut Konteks, a: &Aturan) -> Result<(), String> {
 pub fn periksa_tx(tx: &Transaction, dp: &DatasetPeriod, oleh: &str) -> Result<HasilPeriksa, String> {
     pastikan_aturan_standar(tx, dp.dataset_id, oleh)?;
     let data = baca_data(tx, "dataset_id", dp.dataset_id, &dp.period_value)?;
-    let ada_data = !data.is_empty();
+    let ada_data = !data.is_empty() || record_service::ada_baris(tx, dp.dataset_id, &dp.period_value)?;
     let mut k = Konteks {
         conn: tx,
         dataset_id: dp.dataset_id,

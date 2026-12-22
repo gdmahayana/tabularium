@@ -95,3 +95,17 @@ def test_tanggal_dibaca_sebagai_tanggal(tmp_path):
     wb.save(p)
     df = list(read_excel_file(str(p)).values())[0]
     assert df["diresmikan"][0] == "2024-05-17"
+
+
+def test_baris_yang_dilewati_disebutkan_dan_bisa_diikutkan(tmp_path):
+    """'Total Station' adalah nama barang. Operator harus tahu barisnya dilewati."""
+    from tabularium_sidecar.handlers import dispatch
+    f = tmp_path / "aset.csv"
+    f.write_text("Daftar aset;;\nNama Barang;Nilai Perolehan (Rp);Kondisi\nMeja;10;Baik\n;;\nTotal Station;20;Baik\nLemari;5;Baik\nJumlah;35;\n", encoding="utf-8")
+    info = dispatch("inspect_file", {"path": str(f)})["aset"]
+    assert info["labels"] == {"nama_barang": "Nama Barang", "nilai_perolehan_rp": "Nilai Perolehan (Rp)", "kondisi": "Kondisi"}
+    assert info["skipped"] == ["Total Station 20 Baik", "Jumlah 35"]
+    hasil = dispatch("read_table", {"path": str(f), "sheet": "aset", "out_dir": str(tmp_path)})
+    assert hasil["row_numbers"] == [3, 6]
+    hasil = dispatch("read_table", {"path": str(f), "sheet": "aset", "out_dir": str(tmp_path), "keep_skipped": True})
+    assert hasil["row_numbers"] == [3, 5, 6, 7] and hasil["skipped"] == []

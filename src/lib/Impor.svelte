@@ -3,20 +3,22 @@
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
   import { api } from "#lib/api";
-  import type { Dataset, HasilKomit, Variable } from "#lib/api";
+  import type { Dataset, HasilKomit, InfoSheet, Variable } from "#lib/api";
   import { bagiPeriode, namaBaris, nomorBerkas, petakanOtomatis, type BarisBerkas } from "#lib/impor-bantu";
   import { periksaPeriode, contohPeriode } from "#lib/periode";
   import { tampilNilai, tautanKualitas, type Perubahan } from "#lib/format-kualitas";
+  import { page } from "$app/state";
+  import ImporBaris from "#lib/baris/ImporBaris.svelte";
   import DialogPerbaikan from "#lib/kualitas/DialogPerbaikan.svelte";
 
   // --- State wizard ---
-  type Langkah = "pilih_file" | "petakan" | "validasi" | "konfirmasi" | "selesai";
+  type Langkah = "pilih_file" | "baris" | "petakan" | "validasi" | "konfirmasi" | "selesai";
   let langkah = $state<Langkah>("pilih_file");
 
   let filePath = $state("");
   let sheetList = $state<string[]>([]);
   let sheetPilih = $state("");
-  let infoFile = $state<Record<string, { columns: string[]; preview: Record<string,unknown>[] }>>({});
+  let infoFile = $state<Record<string, InfoSheet>>({});
   let preview = $state<Record<string,unknown>[]>([]);
   let kolomFile = $state<string[]>([]);
 
@@ -52,7 +54,11 @@
   const colMap = $derived(Object.entries(pemetaan).filter(([k, v]) => v > 0 && k !== kolomWilayah && k !== kolomPeriode));
 
   onMount(async () => {
-    try { datasets = await api.dataset.daftar(); } catch (e) { error = String(e); }
+    try {
+      datasets = await api.dataset.daftar();
+      const minta = Number(page.url.searchParams.get("dataset"));
+      if (datasets.some(d => d.id === minta)) datasetId = tmpl_dataset_id = minta;
+    } catch (e) { error = String(e); }
   });
 
   // --- Langkah 1: pilih file ---
@@ -82,6 +88,7 @@
   async function lanjutKePetakan() {
     if (!filePath || !sheetPilih || !datasetId) { error = "Pilih file, sheet, dan dataset."; return; }
     error = "";
+    if (datasetPilih?.row_kind === "bebas") { langkah = "baris"; return; }
     try { variables = await api.variable.daftar(datasetId); }
     catch (e) { error = String(e); return; }
     if (!variables.length) { error = "Dataset ini belum punya variabel. Tambahkan dulu di Katalog Data."; return; }
@@ -316,6 +323,9 @@
             </table>
           </div>
         {/if}
+        {#if datasetPilih?.row_kind !== "bebas" && infoFile[sheetPilih]?.skipped.length}
+          <p class="text-xs" style="color:var(--muted)">Dikira baris jumlah atau catatan, jadi tidak ikut dibaca: {infoFile[sheetPilih].skipped.join("; ")}</p>
+        {/if}
         <button onclick={lanjutKePetakan}
           class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
           Lanjut →
@@ -323,6 +333,17 @@
       {/if}
       {#if loading}<p class="text-sm text-gray-400">Membaca file...</p>{/if}
     </div>
+
+  <!-- Baris bebas punya langkahnya sendiri -->
+  {:else if langkah === "baris" && datasetPilih}
+    <ImporBaris
+      dataset={datasetPilih}
+      path={filePath}
+      sheet={sheetPilih}
+      judul={infoFile[sheetPilih]?.labels ?? {}}
+      dilewati={infoFile[sheetPilih]?.skipped ?? []}
+      onkembali={() => langkah = "pilih_file"}
+    />
 
   <!-- Langkah 2: Petakan Kolom -->
   {:else if langkah === "petakan"}

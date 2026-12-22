@@ -69,7 +69,8 @@ pub fn daftar(conn: &Connection) -> Result<Vec<DaftarAcuan>, String> {
                 (SELECT count(*) FROM ref_unit u
                  WHERE u.list_id = l.id AND u.level = 'item' AND u.valid_to IS NULL
                    AND u.link_unit_id IS NULL AND l.link_list_id IS NOT NULL),
-                (SELECT count(*) FROM dataset d WHERE d.list_id = l.id)
+                (SELECT count(*) FROM dataset d WHERE d.list_id = l.id
+                    OR d.id IN (SELECT c.dataset_id FROM record_column c WHERE c.list_id = l.id))
          FROM ref_list l ORDER BY l.kind = 'umum', l.name",
     )
     .map_err(err)?

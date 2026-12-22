@@ -23,6 +23,9 @@
   // Apa yang diwakili satu baris: tingkat wilayah, daftar buatan sendiri, daftar baru, atau tanpa acuan.
   let daftar_acuan = $state<DaftarAcuan[]>([]);
   let acuan = $state('');
+  // Baris bebas: satu baris satu barang atau kegiatan; `acuan` lalu berarti rincian rekapnya.
+  let bebas = $state(false);
+  let sebutan_baris = $state('');
   let nama_daftar = $state('');
   let isi_daftar = $state('');
   const umum = $derived(daftar_acuan.filter((d) => d.kind === 'umum'));
@@ -61,7 +64,8 @@
 
   async function simpan_dataset() {
     if (!form.name.trim()) { form_error = 'Nama dataset wajib diisi.'; return; }
-    if (!acuan) { form_error = 'Pilih apa yang diwakili satu baris.'; return; }
+    if (!acuan) { form_error = bebas ? 'Pilih rincian rekapnya.' : 'Pilih apa yang diwakili satu baris.'; return; }
+    if (bebas && !sebutan_baris.trim()) { form_error = 'Tulis sebutan satu baris, misalnya barang.'; return; }
     form_loading = true; form_error = '';
     try {
       if (acuan === 'baru') {
@@ -78,14 +82,16 @@
         ...form,
         description: form.description || undefined,
         domain:      form.domain      || undefined,
-        grain_desc:  acuan === 'tanpa' ? 'Satu nilai keseluruhan per periode' : `Satu ${sebutan} per periode`,
+        row_kind:    bebas ? 'bebas' : 'acuan',
+        row_noun:    bebas ? sebutan_baris.trim() : undefined,
+        grain_desc:  bebas ? `Satu ${sebutan_baris.trim()}` : acuan === 'tanpa' ? 'Satu nilai keseluruhan per periode' : `Satu ${sebutan} per periode`,
         list_id,
         row_level:   tingkat,
         owner:       form.owner       || undefined,
         source:      form.source      || undefined,
       });
       tampil_form = false;
-      acuan = ''; nama_daftar = ''; isi_daftar = '';
+      acuan = ''; bebas = false; sebutan_baris = ''; nama_daftar = ''; isi_daftar = '';
       form = { name: '', description: '', domain: '', period_type: 'tahunan', owner: '', source: '' };
       await muat();
     } catch (e) { form_error = String(e); }
@@ -138,13 +144,32 @@
             {/each}
           </select>
         </div>
+        <fieldset class="col-span-2 text-sm">
+          <legend class="mb-1">Bentuk data</legend>
+          <label class="flex items-start gap-2">
+            <input type="radio" bind:group={bebas} value={false} class="mt-1" />
+            <span>Angka per wilayah, OPD, atau daftar lain</span>
+          </label>
+          <label class="flex items-start gap-2 mt-1">
+            <input type="radio" bind:group={bebas} value={true} class="mt-1" />
+            <span>Daftar rincian, misalnya aset per barang atau kegiatan
+              <span class="block text-xs" style="color:var(--muted)">Rekapnya dihitung sendiri. Jangan dulu untuk data per orang, karena perlindungan data pribadinya belum ada.</span></span>
+          </label>
+        </fieldset>
+        {#if bebas}
+          <div class="col-span-2">
+            <label for="sebutan" class="block text-sm mb-1">Satu baris adalah satu <span class="text-red-500">*</span></label>
+            <input id="sebutan" bind:value={sebutan_baris} class="w-full border rounded px-2 py-1.5 text-sm"
+                   style="border-color:var(--border)" placeholder="mis. barang" />
+          </div>
+        {/if}
         <div class="col-span-2">
-          <label for="acuan" class="block text-sm mb-1">Satu baris mewakili <span class="text-red-500">*</span></label>
+          <label for="acuan" class="block text-sm mb-1">{bebas ? 'Rekap dirinci per' : 'Satu baris mewakili'} <span class="text-red-500">*</span></label>
           <select id="acuan" bind:value={acuan} class="w-full border rounded px-2 py-1.5 text-sm"
                   style="border-color:var(--border)">
             <option value="" disabled>Pilih</option>
             <optgroup label="Tanpa acuan">
-              <option value="tanpa">Satu nilai untuk semuanya, misalnya total anggaran</option>
+              <option value="tanpa">{bebas ? 'Tidak dirinci, cukup jumlah keseluruhan' : 'Satu nilai untuk semuanya, misalnya total anggaran'}</option>
             </optgroup>
             <optgroup label="Wilayah">
               {#each wilayah as d (d.id)}
@@ -246,7 +271,7 @@
                 style="border-color:var(--border)"
                 onclick={() => goto(`/katalog/${d.id}`)}>
               <td class="px-4 py-2.5 font-medium">{d.name}</td>
-              <td class="px-4 py-2.5" style="color:var(--muted)">{d.list_kind === 'umum' ? d.list_name : d.list_kind === 'tunggal' ? 'Nilai keseluruhan' : label('tingkat_wilayah', d.row_level)}</td>
+              <td class="px-4 py-2.5" style="color:var(--muted)">{d.row_kind === 'bebas' ? d.grain_desc ?? 'Baris bebas' : d.list_kind === 'umum' ? d.list_name : d.list_kind === 'tunggal' ? 'Nilai keseluruhan' : label('tingkat_wilayah', d.row_level)}</td>
               <td class="px-4 py-2.5" style="color:var(--muted)">{label('tipe_periode', d.period_type)}</td>
               <td class="px-4 py-2.5">
                 {#if terbaru[d.id]}

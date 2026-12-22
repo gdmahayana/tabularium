@@ -6,13 +6,14 @@ use rusqlite::{params, Connection};
 use crate::database::{
     audit::{buat_batch, catat_audit, EntriAudit},
     models::{BuatDatasetInput, Dataset, UbahDatasetInput},
-    ref_list_service,
+    recap_service::{self, RekapInput},
+    record_column_service, ref_list_service,
 };
 
 macro_rules! kolom_dataset {
     () => {
         "SELECT d.id,d.name,d.description,d.domain,d.grain_desc,d.period_type,d.owner,d.source,d.status,
-                d.created_at,d.updated_at,d.list_id,l.name,l.kind,d.row_level
+                d.created_at,d.updated_at,d.list_id,l.name,l.kind,d.row_level,d.row_kind
          FROM dataset d JOIN ref_list l ON l.id = d.list_id"
     };
 }
@@ -35,6 +36,7 @@ fn baris_ke_dataset(r: &rusqlite::Row) -> rusqlite::Result<Dataset> {
         list_name:   r.get(12)?,
         list_kind:   r.get(13)?,
         row_level:   r.get(14)?,
+        row_kind:    r.get(15)?,
     })
 }
 
@@ -42,12 +44,13 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
     let (list_id, row_level) =
         ref_list_service::acuan_dataset(&tx, input.list_id, input.row_level.as_deref())?;
+    let row_kind = input.row_kind.as_deref().unwrap_or("acuan");
     let batch_id = buat_batch(&tx, "manual", Some("Buat dataset baru"), oleh)?;
     tx.execute(
-        "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source, list_id, row_level)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source, list_id, row_level, row_kind)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         params![input.name, input.description, input.domain, input.grain_desc,
-                input.period_type, input.owner, input.source, list_id, row_level],
+                input.period_type, input.owner, input.source, list_id, row_level, row_kind],
     ).map_err(|e| format!("Gagal menyimpan dataset: {e}"))?;
     let id = tx.last_insert_rowid();
     catat_audit(&tx, &EntriAudit {
@@ -56,6 +59,20 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
         new_value: Some(&input.name), reason: None,
         batch_id: Some(batch_id), changed_by: oleh,
     })?;
+    if row_kind == "bebas" {
+        if list_id != ref_list_service::TUNGGAL {
+            record_column_service::buat_perinci(&tx, id, list_id, &row_level, batch_id, oleh)?;
+        }
+        // Rekap pertama: banyaknya baris, supaya dasbor langsung berisi.
+        let sebutan = input.row_noun.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or("baris");
+        recap_service::buat_tx(&tx, &RekapInput {
+            dataset_id: id,
+            name: format!("Jumlah {sebutan}"),
+            unit: Some(sebutan.into()),
+            measure: "count".into(),
+            ..Default::default()
+        }, batch_id, oleh)?;
+    }
     let dataset = tx.query_row(
         KUERI_SATU,
         [id], baris_ke_dataset,

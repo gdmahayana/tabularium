@@ -76,6 +76,7 @@ pub fn komit_impor(
     input: KomitImporInput,
     oleh: &str,
 ) -> Result<KomitHasil, String> {
+    crate::database::record_column_service::tolak_bebas(conn, input.dataset_id)?;
     let tx = conn.transaction()
         .map_err(|e| format!("Gagal memulai transaksi impor: {e}"))?;
     let batch_id = buat_batch(&tx, "impor",

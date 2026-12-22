@@ -23,6 +23,8 @@ pub struct Dataset {
     pub list_kind:   String,
     /// desa | kecamatan | item | total
     pub row_level:   String,
+    /// acuan | bebas. Pada baris bebas, daftar di atas menentukan rincian rekapnya.
+    pub row_kind:    String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -37,6 +39,12 @@ pub struct BuatDatasetInput {
     /// Bawaan: daftar wilayah tingkat desa.
     pub list_id:     Option<i64>,
     pub row_level:   Option<String>,
+    /// acuan (bawaan) | bebas
+    #[serde(default)]
+    pub row_kind:    Option<String>,
+    /// Sebutan satu baris bebas, misalnya "barang".
+    #[serde(default)]
+    pub row_noun:    Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

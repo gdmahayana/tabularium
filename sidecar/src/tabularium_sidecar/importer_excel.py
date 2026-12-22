@@ -22,25 +22,41 @@ def _cell(v):
         return v.date().isoformat()
     return v.isoformat() if isinstance(v, datetime.date) else v
 
-def read_template_sheet(ws):
+def _frame(rows, first_no, names, labels, keep_skipped):
+    """Baris data mulai `first_no` (nomor baris di berkas). Baris jumlah dan catatan kaki dicatat di
+    attrs supaya pengguna tahu apa yang tidak ikut dibaca."""
+    data, numbers, skipped = [], [], []
+    for no, r in enumerate(rows, first_no):
+        if all(v is None or not str(v).strip() for v in r):
+            continue
+        if _is_skip(r) and not keep_skipped:
+            skipped.append(" ".join(str(v).strip() for v in r if v is not None)[:120])
+            continue
+        data.append([_cell(v) for v in r])
+        numbers.append(no)
+    df = pd.DataFrame(data, columns=names)
+    df.attrs = {"skipped": skipped, "row_numbers": numbers, "labels": dict(zip(names, labels))}
+    return df
+
+def _label(v, name):
+    return " ".join(str(v).split()) if v is not None and str(v).strip() else name
+
+def read_template_sheet(ws, keep_skipped=False):
     """Baca sheet template TABULARIUM: baris 1=label, 2=satuan, 3=kode, 4+=data."""
     rows = list(ws.iter_rows(values_only=True))
     if len(rows) < 4:
         return pd.DataFrame()
     codes = [str(v).strip() if v else f"col_{i}" for i, v in enumerate(rows[2])]
-    data = [
-        [_cell(v) for v in r] for r in rows[3:]
-        if any(v is not None for v in r) and not _is_skip(r)
-    ]
-    df = pd.DataFrame(data, columns=codes)
+    labels = [_label(v, c) for v, c in zip(rows[0], codes)]
+    df = _frame(rows[3:], 4, codes, labels, keep_skipped)
     df = df.loc[:, ~df.columns.str.startswith("col_")]
     return df.reset_index(drop=True)
 
-def read_messy_sheet(ws, min_text=3):
+def read_messy_sheet(ws, min_text=3, keep_skipped=False):
     """Fallback: baca sheet tidak terstruktur (bukan template TABULARIUM)."""
-    return _read_messy_rows(list(ws.iter_rows(values_only=True)))
+    return _read_messy_rows(list(ws.iter_rows(values_only=True)), keep_skipped)
 
-def _read_messy_rows(rows):
+def _read_messy_rows(rows, keep_skipped=False):
     if not rows:
         return pd.DataFrame()
     best_i, best_score = 0, 0
@@ -67,11 +83,9 @@ def _read_messy_rows(rows):
         else:
             seen[nm] = 0
         hdr.append(nm)
-    data = [
-        [_cell(v) for v in r] for r in rows[best_i + 1:]
-        if any(v is not None for v in r) and not _is_skip(r)
-    ]
-    return pd.DataFrame(data, columns=hdr).dropna(axis=1, how="all").reset_index(drop=True)
+    labels = [_label(v, h) for v, h in zip(rows[best_i], hdr)]
+    df = _frame(rows[best_i + 1:], best_i + 2, hdr, labels, keep_skipped)
+    return df.dropna(axis=1, how="all").reset_index(drop=True)
 
 def _is_tabularium_template(ws):
     """Deteksi template TABULARIUM: baris 3 kolom A berisi kode teknis italic."""
@@ -96,7 +110,7 @@ def _csv_value(text, delimiter):
         return float(t) if "." in t else int(t)
     return text.strip()
 
-def read_csv_file(path):
+def read_csv_file(path, keep_skipped=False):
     raw = pathlib.Path(path).read_bytes()
     try:
         text = raw.decode("utf-8-sig")
@@ -107,20 +121,20 @@ def read_csv_file(path):
     rows = [[_csv_value(v, delimiter) for v in r] for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
     width = max((len(r) for r in rows), default=0)
     rows = [r + [None] * (width - len(r)) for r in rows]
-    return {pathlib.Path(path).stem: _read_messy_rows(rows)}
+    return {pathlib.Path(path).stem: _read_messy_rows(rows, keep_skipped)}
 
-def read_excel_file(path, min_text=3):
+def read_excel_file(path, min_text=3, keep_skipped=False):
     if str(path).lower().endswith(".csv"):
-        return read_csv_file(path)
+        return read_csv_file(path, keep_skipped)
     wb = load_workbook(path, data_only=True)
     res = {}
     for name in wb.sheetnames:
         ws = wb[name]
         if _is_tabularium_template(ws):
-            df = read_template_sheet(ws)
+            df = read_template_sheet(ws, keep_skipped)
             source = "template"
         else:
-            df = read_messy_sheet(ws, min_text)
+            df = read_messy_sheet(ws, min_text, keep_skipped)
             source = "messy"
         res[name] = df
         import sys; print(f"  Sheet [{name}] ({source}): {len(df)} baris x {len(df.columns)} kolom — {list(df.columns)}", file=sys.stderr)

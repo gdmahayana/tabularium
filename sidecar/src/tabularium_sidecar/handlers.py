@@ -59,13 +59,13 @@ def _inspect_file(params):
     sheets = read_excel_file(path)
     result = {}
     for name, df in sheets.items():
-        result[name] = {"columns": list(df.columns), "row_count": len(df), "preview": json.loads(df.head(n_prev).to_json(orient="records", force_ascii=False))}
+        result[name] = {"columns": list(df.columns), "row_count": len(df), "preview": json.loads(df.head(n_prev).to_json(orient="records", force_ascii=False)), "labels": df.attrs.get("labels", {}), "skipped": df.attrs.get("skipped", [])}
     return result
 
 def _read_table(params):
     path = params["path"]
     sheet = params["sheet"]
-    sheets = read_excel_file(path)
+    sheets = read_excel_file(path, keep_skipped=bool(params.get("keep_skipped")))
     if sheet not in sheets:
         raise ValueError(f"Sheet tidak ditemukan: {sheet}")
     df = sheets[sheet]
@@ -76,7 +76,8 @@ def _read_table(params):
     fh = open(out_path, "w", encoding="utf-8")
     [fh.write(json.dumps(r, ensure_ascii=False) + chr(10)) for r in rows]
     fh.close()
-    return {"out_path": str(out_path), "columns": list(df.columns), "row_count": len(df)}
+    return {"out_path": str(out_path), "columns": list(df.columns), "row_count": len(df),
+            "row_numbers": df.attrs.get("row_numbers", []), "skipped": df.attrs.get("skipped", [])}
 
 def _match_units(params):
     names = params["names"]

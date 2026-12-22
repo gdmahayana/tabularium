@@ -37,7 +37,8 @@ export const LABEL = {
 		text: 'Teks',
 		date: 'Tanggal',
 		boolean: 'Ya/tidak',
-		category: 'Kategori'
+		category: 'Kategori',
+		list: 'Pilihan dari daftar'
 	},
 	aksi_audit: {
 		create: 'Dibuat',

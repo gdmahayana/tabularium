@@ -27,6 +27,8 @@
 	let cari = $state('');
 	let sorot = $state<number[]>([]);
 	let jumlahUbah = $state(0);
+	/** Baris bebas diperbaiki per baris di Katalog Data, bukan di tabel nilai. */
+	const bebas = $derived(datasets.find((d) => d.id === datasetId)?.row_kind === 'bebas');
 	const bermasalah = $derived(
 		new Set((hasil?.temuan ?? []).flatMap((t) => (t.unit_id === null ? [] : [t.unit_id])))
 	);
@@ -48,6 +50,7 @@
 		datasetId = id;
 		daftarPeriode = await api.periode.daftar(id);
 		const awal = daftarPeriode.find((x) => x.period_value === p) ?? daftarPeriode.at(0);
+		if (tab !== 'aturan') tab = 'temuan';
 		await pilihPeriode(awal?.period_value ?? null);
 	}
 
@@ -178,17 +181,30 @@
 				<Tabs
 					tabs={[
 						{ nilai: 'temuan', label: `Temuan (${hasil.temuan.length})` },
-						{
-							nilai: 'perbaiki',
-							label: jumlahUbah ? `Perbaiki data (${jumlahUbah})` : 'Perbaiki data'
-						},
-						{ nilai: 'riwayat', label: 'Riwayat perbaikan' },
+						...(bebas
+							? []
+							: [
+									{
+										nilai: 'perbaiki',
+										label: jumlahUbah ? `Perbaiki data (${jumlahUbah})` : 'Perbaiki data'
+									},
+									{ nilai: 'riwayat', label: 'Riwayat perbaikan' }
+								]),
 						{ nilai: 'aturan', label: 'Aturan' }
 					]}
 					bind:aktif={tab}
 				/>
 				{#key `${datasetId}|${periode}`}
 					{#if tab === 'temuan'}
+						{#if bebas && hasil.temuan.length}
+							<p class="text-sm mb-3">
+								<a
+									class="underline"
+									href="/katalog/{datasetId}?tab=data&periode={encodeURIComponent(periode)}"
+									>Perbaiki barisnya di Katalog Data</a
+								>, atau impor ulang berkas yang sudah dibetulkan.
+							</p>
+						{/if}
 						<DaftarTemuan {hasil} onperbaiki={perbaiki} onberubah={periksa} />
 					{:else if tab === 'riwayat'}
 						<RiwayatPerbaikan {datasetId} {periode} />
@@ -196,18 +212,18 @@
 						<DaftarAturan {datasetId} onberubah={periksa} />
 					{/if}
 					<!-- Tetap terpasang agar isian yang belum disimpan tidak hilang saat pindah tab. -->
-					<div hidden={tab !== 'perbaiki'}>
-						<PerbaikiData
-							{datasetId}
-							{periode}
-							status={hasil.periode.status}
-							bind:cari
-							{sorot}
-							{bermasalah}
-							bind:jumlahUbah
-							ondisimpan={disimpan}
-						/>
-					</div>
+					{#if !bebas}<div hidden={tab !== 'perbaiki'}>
+							<PerbaikiData
+								{datasetId}
+								{periode}
+								status={hasil.periode.status}
+								bind:cari
+								{sorot}
+								{bermasalah}
+								bind:jumlahUbah
+								ondisimpan={disimpan}
+							/>
+						</div>{/if}
 				{/key}
 			</div>
 		{/if}
