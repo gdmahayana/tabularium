@@ -303,6 +303,110 @@ pub fn setara(conn: &Connection, unit: i64, tujuan: i64) -> Result<Option<i64>, 
     }
 }
 
+/// Yang bisa dihitung dari sebuah daftar: kode, sebutan, dan syarat barisnya. Desa tanpa keterangan
+/// jenis dianggap desa, sama seperti di halaman daftarnya.
+const JENIS_HITUNG: [(&str, &str, &str); 5] = [
+    ("desa_kelurahan", "Desa dan kelurahan", "u.level = 'desa'"),
+    ("desa", "Desa saja", "u.level = 'desa' AND u.village_type IS NOT 'kelurahan'"),
+    ("kelurahan", "Kelurahan saja", "u.level = 'desa' AND u.village_type = 'kelurahan'"),
+    ("kecamatan", "Kecamatan", "u.level = 'kecamatan'"),
+    ("item", "Semua baris", "u.level = 'item'"),
+];
+
+fn jenis_hitung(kode: &str) -> Result<(&'static str, &'static str), String> {
+    JENIS_HITUNG
+        .iter()
+        .find(|j| j.0 == kode)
+        .map(|j| (j.1, j.2))
+        .ok_or_else(|| format!("Jenis baris '{kode}' tidak dikenal."))
+}
+
+/// Satu pilihan "jumlah baris" untuk rumus indikator.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PilihanHitung {
+    pub list_id: i64,
+    pub list_name: String,
+    pub unit_kind: String,
+    pub label: String,
+    /// Banyaknya baris yang berlaku sekarang di seluruh daftar.
+    pub jumlah: i64,
+}
+
+pub fn pilihan_hitung(conn: &Connection) -> Result<Vec<PilihanHitung>, String> {
+    let mut hasil = Vec::new();
+    for d in daftar(conn)?.into_iter().filter(|d| d.kind != "tunggal") {
+        for (kode, label, syarat) in JENIS_HITUNG.iter().filter(|j| (j.0 == "item") == (d.kind == "umum")) {
+            let jumlah = conn
+                .query_row(
+                    &format!("SELECT count(*) FROM ref_unit u WHERE u.list_id = ?1 AND u.valid_to IS NULL AND {syarat}"),
+                    [d.id],
+                    |r| r.get(0),
+                )
+                .map_err(err)?;
+            hasil.push(PilihanHitung {
+                list_id: d.id,
+                list_name: d.name.clone(),
+                unit_kind: kode.to_string(),
+                label: label.to_string(),
+                jumlah,
+            });
+        }
+    }
+    Ok(hasil)
+}
+
+/// Tolak hitungan yang tidak ada di daftarnya, misalnya kecamatan di daftar OPD.
+pub fn periksa_hitungan(conn: &Connection, list: i64, unit_kind: &str) -> Result<(), String> {
+    let (label, _) = jenis_hitung(unit_kind)?;
+    let sah = match jenis(conn, list)?.as_str() {
+        "wilayah" => unit_kind != "item",
+        "umum" => unit_kind == "item",
+        _ => false,
+    };
+    if sah { Ok(()) } else { Err(format!("\"{label}\" tidak bisa dihitung dari daftar acuan ini.")) }
+}
+
+/// Sebutan hitungan untuk metadata: "Jumlah baris Wilayah (Desa dan kelurahan)".
+pub fn sebutan_hitungan(conn: &Connection, list: i64, unit_kind: &str) -> Result<String, String> {
+    let nama: String =
+        conn.query_row("SELECT name FROM ref_list WHERE id = ?1", [list], |r| r.get(0)).map_err(err)?;
+    Ok(format!("Jumlah baris {nama} ({})", jenis_hitung(unit_kind)?.0))
+}
+
+/// Banyaknya baris daftar `list` di bawah `unit`, termasuk `unit` itu sendiri dan baris yang
+/// terhubung ke sana. Hanya baris yang masih berlaku yang dihitung. Kosong bila daftarnya belum
+/// berisi, tidak sepadan dengan `unit`, atau `unit` lebih rinci daripada yang dihitung (banyaknya
+/// kecamatan di satu desa); nol berarti memang tidak ada, misalnya kecamatan tanpa kelurahan.
+pub fn banyak_baris(conn: &Connection, unit: i64, list: i64, unit_kind: &str) -> Result<Option<i64>, String> {
+    let (_, syarat) = jenis_hitung(unit_kind)?;
+    let Some(unit) = setara(conn, unit, list)? else { return Ok(None) };
+    let (level, berisi): (String, bool) = conn
+        .query_row(
+            "SELECT level, EXISTS (SELECT 1 FROM ref_unit WHERE list_id = ?2 AND valid_to IS NULL
+                                     AND level IN ('kecamatan','desa','item'))
+             FROM ref_unit WHERE id = ?1",
+            [unit, list],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(err)?;
+    if !berisi || (unit_kind == "kecamatan" && level == "desa") {
+        return Ok(None);
+    }
+    conn.query_row(
+        &format!(
+            "WITH RECURSIVE sub(id) AS (
+                 SELECT ?1 UNION ALL SELECT a.id FROM ref_unit a JOIN sub s ON a.parent_id = s.id)
+             SELECT count(*) FROM ref_unit u
+             WHERE u.list_id = ?2 AND u.valid_to IS NULL AND {syarat}
+               AND (u.id IN (SELECT id FROM sub) OR u.link_unit_id IN (SELECT id FROM sub))"
+        ),
+        [unit, list],
+        |r| r.get(0),
+    )
+    .map(Some)
+    .map_err(err)
+}
+
 /// Daftar tujuan dan tingkat barisnya, bila daftar ini dihubungkan.
 pub fn tujuan_hubungan(conn: &Connection, list_id: i64) -> Result<Option<(i64, String)>, String> {
     conn.query_row(

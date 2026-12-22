@@ -631,7 +631,7 @@ mod tests {
                 unit: Some("unit".into()),
                 formula: "n".into(),
                 aggregation_rule: None,
-                variables: vec![IndicatorVariabel::jumlah(1, "n")],
+                unit_counts: vec![], variables: vec![IndicatorVariabel::jumlah(1, "n")],
             },
         )
         .unwrap();

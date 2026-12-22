@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Data sintetis saja (AGENTS.md aturan 7).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	aliasBaru,
+	barisSumber,
+	keSumber,
+	periksaSumber,
+	pilihHitungan,
+	pilihVariabel,
+	sumberDari,
+	uraianHitungan
+} from '../../src/lib/format-indikator.ts';
+
+const desa = {
+	list_id: 1,
+	list_name: 'Wilayah',
+	unit_kind: 'desa',
+	label: 'Desa saja',
+	jumlah: 3
+};
+
+test('membuka lalu menyimpan indikator tidak mengubah sumbernya', () => {
+	const ind = {
+		variables: [
+			{ variable_id: 7, alias: 'a', aggregate: 'sum', filter_text: null, period_offset: 0 },
+			{
+				variable_id: 9,
+				alias: 'b',
+				aggregate: 'count_text',
+				filter_text: 'Maju',
+				period_offset: -1
+			}
+		],
+		unit_counts: [{ alias: 'd', list_id: 1, unit_kind: 'desa' }]
+	};
+	const baris = barisSumber(ind, (id) => (id === 7 ? 1 : 2));
+	assert.deepEqual(
+		baris.map((b) => [b.jenis, b.asal_id]),
+		[
+			['dataset', 1],
+			['dataset', 2],
+			['acuan', 1]
+		]
+	);
+	assert.deepEqual(keSumber(baris), ind);
+});
+
+test('alias diusulkan, tidak bentrok, dan alias ketikan sendiri dipertahankan', () => {
+	const a = pilihVariabel(sumberDari('dataset:1'), { id: 3, code: 'kader' }, []);
+	const b = pilihVariabel(sumberDari('dataset:2'), { id: 8, code: 'kader' }, [a]);
+	assert.deepEqual([a.alias, b.alias], ['kader', 'kader_2']);
+	const sendiri = { ...a, alias: 'x', alias_otomatis: false };
+	assert.equal(pilihVariabel(sendiri, { id: 4, code: 'lain' }, []).alias, 'x');
+	assert.equal(pilihHitungan(sumberDari('acuan:1'), desa, []).alias, 'jumlah_desa');
+	assert.equal(aliasBaru('2025 Jumlah KK!', []), 'n_2025_jumlah_kk');
+});
+
+test('sumber yang belum lengkap tidak bisa disimpan', () => {
+	const hitung = pilihHitungan(sumberDari('acuan:1'), desa, []);
+	const variabel = pilihVariabel(sumberDari('dataset:1'), { id: 3, code: 'kader' }, []);
+	assert.match(periksaSumber([sumberDari('dataset:1')]) ?? '', /Pilih variabel/);
+	assert.match(periksaSumber([{ ...variabel, alias: ' ' }]) ?? '', /Isi alias/);
+	assert.match(periksaSumber([hitung]) ?? '', /minimal satu variabel/);
+	assert.equal(periksaSumber([variabel, hitung]), null);
+});
+
+test('uraian menyebut apa yang dihitung', () => {
+	assert.equal(
+		uraianHitungan({ alias: 'n', list_id: 1, unit_kind: 'desa' }, [desa]),
+		'n = banyaknya baris “Desa saja” di daftar acuan Wilayah'
+	);
+});

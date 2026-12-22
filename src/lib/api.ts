@@ -340,6 +340,23 @@ export interface IndicatorMetadata {
   legal_basis: string | null;
 }
 
+/** Banyaknya baris daftar acuan yang dipakai di rumus, misalnya jumlah desa per kecamatan. */
+export interface HitungAcuan {
+  alias: string;
+  list_id: number;
+  /** 'desa_kelurahan', 'desa', 'kelurahan', 'kecamatan' (wilayah), atau 'item' (daftar buatan). */
+  unit_kind: string;
+}
+
+export interface PilihanHitung {
+  list_id: number;
+  list_name: string;
+  unit_kind: string;
+  label: string;
+  /** Banyaknya baris yang berlaku sekarang di seluruh daftar. */
+  jumlah: number;
+}
+
 export interface IndicatorInput {
   code: string;
   name: string;
@@ -349,6 +366,7 @@ export interface IndicatorInput {
   formula: string;
   aggregation_rule?: string;
   variables: IndicatorVariabel[];
+  unit_counts: HitungAcuan[];
 }
 
 export interface Indicator {
@@ -365,6 +383,7 @@ export interface Indicator {
   created_at: string;
   updated_at: string;
   variables: IndicatorVariabel[];
+  unit_counts: HitungAcuan[];
 }
 
 export interface HasilIndikator {
@@ -1007,6 +1026,7 @@ export const api = {
   },
   acuan: {
     daftar:      ()                                 => invoke<DaftarAcuan[]>('cmd_daftar_acuan'),
+    pilihanHitung: ()                               => invoke<PilihanHitung[]>('cmd_pilihan_hitung_acuan'),
     buat:        (name: string, items: string[])    => invoke<number>('cmd_buat_acuan', { name, items }),
     tambahBaris: (listId: number, items: string[])  => invoke<number>('cmd_tambah_baris_acuan', { listId, items }),
     cocokkan:    (datasetId: number, names: string[]) => invoke<CocokAcuan[]>('cmd_match_units', { datasetId, names }),

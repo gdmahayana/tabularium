@@ -231,6 +231,7 @@ pub fn cmd_impor_wilayah_csv(
     let jumlah = baris.len();
     let mut conn = kunci!(state);
     unit_service::impor_wilayah(&mut conn, baris, PENGGUNA)?;
+    hitung_ulang(&conn);
     Ok(jumlah)
 }
 
@@ -638,7 +639,17 @@ pub fn cmd_buat_indicator(
     input: IndicatorInput,
 ) -> Result<i64, String> {
     let conn = kunci!(state);
-    indicator_service::buat(&conn, &input)
+    let id = indicator_service::buat(&conn, &input)?;
+    hitung_tersedia(&conn, id);
+    Ok(id)
+}
+
+/// Indikator baru atau yang cara hitungnya berubah langsung dihitung. Gagal hitung tidak
+/// membatalkan penyimpanannya.
+fn hitung_tersedia(conn: &rusqlite::Connection, id: i64) {
+    if let Err(e) = indicator_service::hitung_periode_tersedia(conn, id) {
+        eprintln!("Indikator belum terhitung setelah disimpan: {e}");
+    }
 }
 
 #[tauri::command]
@@ -663,7 +674,12 @@ pub fn cmd_ubah_indicator(
     input: IndicatorInput,
 ) -> Result<(), String> {
     let conn = kunci!(state);
-    indicator_service::ubah(&conn, id, &input)
+    let versi = indicator_service::ambil(&conn, id)?.method_version;
+    indicator_service::ubah(&conn, id, &input)?;
+    if indicator_service::ambil(&conn, id)?.method_version != versi {
+        hitung_tersedia(&conn, id);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1054,7 +1070,16 @@ pub fn cmd_buat_acuan(state: State<DbState>, name: String, items: Vec<String>) -
 #[tauri::command]
 pub fn cmd_tambah_baris_acuan(state: State<DbState>, list_id: i64, items: Vec<String>) -> Result<usize, String> {
     let mut conn = kunci!(state);
-    ref_list_service::tambah_baris(&mut conn, list_id, &items, PENGGUNA)
+    let n = ref_list_service::tambah_baris(&mut conn, list_id, &items, PENGGUNA)?;
+    hitung_ulang(&conn);
+    Ok(n)
+}
+
+/// Jumlah baris daftar acuan yang bisa dipakai di rumus indikator.
+#[tauri::command]
+pub fn cmd_pilihan_hitung_acuan(state: State<DbState>) -> Result<Vec<ref_list_service::PilihanHitung>, String> {
+    let conn = kunci!(state);
+    ref_list_service::pilihan_hitung(&conn)
 }
 
 #[tauri::command]

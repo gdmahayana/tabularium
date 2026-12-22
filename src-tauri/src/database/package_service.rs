@@ -459,6 +459,9 @@ fn metadata(
                 pembangun.push(n);
             }
         }
+        for h in &i.unit_counts {
+            pembangun.push(ref_list_service::sebutan_hitungan(conn, h.list_id, &h.unit_kind)?);
+        }
         indikator.push(vec![
             ("nama", "Nama indikator", json!(i.name)),
             ("konsep", "Konsep", json!(mi.concept)),
@@ -932,7 +935,7 @@ mod tests {
         indicator_service::buat(&c, &IndicatorInput {
             code: "jumlah_kelompok".into(), name: "Jumlah Kelompok".into(), definition: None,
             interpretation: None, unit: Some("kelompok".into()), formula: "n".into(),
-            aggregation_rule: None, variables: vec![IndicatorVariabel::jumlah(1, "n")],
+            aggregation_rule: None, unit_counts: vec![], variables: vec![IndicatorVariabel::jumlah(1, "n")],
         }).unwrap();
         let tx = c.transaction().unwrap();
         dps::pastikan(&tx, 1, "2026", "uji").unwrap();
@@ -1074,7 +1077,7 @@ mod tests {
         indicator_service::buat(&c, &IndicatorInput {
             code: "rasio".into(), name: "Rasio Campuran".into(), definition: None, interpretation: None,
             unit: Some("kali".into()), formula: "a / b".into(), aggregation_rule: None,
-            variables: vec![IndicatorVariabel::jumlah(1, "a"), IndicatorVariabel::jumlah(9, "b")],
+            unit_counts: vec![], variables: vec![IndicatorVariabel::jumlah(1, "a"), IndicatorVariabel::jumlah(9, "b")],
         }).unwrap();
         ms::lengkapi_uji(&mut c, 1);
         setujui(&mut c);

@@ -55,6 +55,15 @@ fn geser_periode(period: &str, offset: i64) -> Result<String, String> {
     }
 }
 
+/// Banyaknya baris daftar acuan yang dipakai sebagai bilangan di rumus, misalnya jumlah desa.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct HitungAcuan {
+    pub alias: String,
+    pub list_id: i64,
+    /// Lihat [ref_list_service::JENIS_HITUNG].
+    pub unit_kind: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IndicatorInput {
     pub code: String,
@@ -65,6 +74,8 @@ pub struct IndicatorInput {
     pub formula: String,
     pub aggregation_rule: Option<String>,
     pub variables: Vec<IndicatorVariabel>,
+    #[serde(default)]
+    pub unit_counts: Vec<HitungAcuan>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -82,6 +93,7 @@ pub struct Indicator {
     pub created_at: String,
     pub updated_at: String,
     pub variables: Vec<IndicatorVariabel>,
+    pub unit_counts: Vec<HitungAcuan>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,6 +278,20 @@ fn validasi(conn: &Connection, input: &IndicatorInput) -> Result<(), String> {
         }
     }
 
+    // Dataset menentukan periode dan kapan indikator dihitung, jadi hitungan daftar saja tidak cukup.
+    if input.variables.is_empty() && !input.unit_counts.is_empty() {
+        return Err("Pakai minimal satu variabel dari dataset. Jumlah baris daftar acuan saja tidak punya periode.".into());
+    }
+    for h in &input.unit_counts {
+        if h.alias.trim().is_empty() {
+            return Err("Isi alias untuk setiap jumlah baris daftar acuan.".into());
+        }
+        if !aliases.insert(h.alias.clone()) {
+            return Err(format!("Alias '{}' dipakai lebih dari sekali.", h.alias));
+        }
+        ref_list_service::periksa_hitungan(conn, h.list_id, &h.unit_kind)?;
+    }
+
     let mut vars = HashSet::new();
     let mut fns = HashSet::new();
     kumpulkan(&expr, &mut vars, &mut fns);
@@ -288,11 +314,19 @@ fn validasi(conn: &Connection, input: &IndicatorInput) -> Result<(), String> {
     Ok(())
 }
 
-fn simpan_variabel(
+fn simpan_sumber(
     conn: &Connection,
     id: i64,
     vs: &[IndicatorVariabel],
+    hs: &[HitungAcuan],
 ) -> Result<(), String> {
+    for h in hs {
+        conn.execute(
+            "INSERT INTO indicator_unit_count (indicator_id, alias, list_id, unit_kind) VALUES (?1, ?2, ?3, ?4)",
+            params![id, h.alias, h.list_id, h.unit_kind],
+        )
+        .map_err(err)?;
+    }
     for v in vs {
         let filter = v
             .filter_text
@@ -338,7 +372,7 @@ pub(crate) fn buat_tx(tx: &Connection, input: &IndicatorInput) -> Result<i64, St
     )
     .map_err(err_kode)?;
     let id = tx.last_insert_rowid();
-    simpan_variabel(tx, id, &input.variables)?;
+    simpan_sumber(tx, id, &input.variables, &input.unit_counts)?;
     Ok(id)
 }
 
@@ -360,6 +394,12 @@ fn kunci_variabel(vs: &[IndicatorVariabel]) -> Vec<KunciVariabel> {
     k
 }
 
+fn urut(hs: &[HitungAcuan]) -> Vec<HitungAcuan> {
+    let mut h = hs.to_vec();
+    h.sort();
+    h
+}
+
 pub fn ubah(conn: &Connection, id: i64, input: &IndicatorInput) -> Result<(), String> {
     validasi(conn, input)?;
     let lama = ambil(conn, id)?;
@@ -369,7 +409,8 @@ pub fn ubah(conn: &Connection, id: i64, input: &IndicatorInput) -> Result<(), St
         .unwrap_or_else(|| "sum".to_string());
     let metode_berubah = lama.formula != input.formula.trim()
         || lama.aggregation_rule != aturan
-        || kunci_variabel(&lama.variables) != kunci_variabel(&input.variables);
+        || kunci_variabel(&lama.variables) != kunci_variabel(&input.variables)
+        || urut(&lama.unit_counts) != urut(&input.unit_counts);
     let tx = conn.unchecked_transaction().map_err(err)?;
     tx.execute(
         "UPDATE indicator
@@ -397,7 +438,8 @@ pub fn ubah(conn: &Connection, id: i64, input: &IndicatorInput) -> Result<(), St
             params![id],
         )
         .map_err(err)?;
-        simpan_variabel(&tx, id, &input.variables)?;
+        tx.execute("DELETE FROM indicator_unit_count WHERE indicator_id = ?1", params![id]).map_err(err)?;
+        simpan_sumber(&tx, id, &input.variables, &input.unit_counts)?;
         tx.execute(
             "UPDATE indicator_result SET is_stale = 1 WHERE indicator_id = ?1",
             params![id],
@@ -446,6 +488,7 @@ pub fn ambil(conn: &Connection, id: i64) -> Result<Indicator, String> {
                     created_at: r.get(10)?,
                     updated_at: r.get(11)?,
                     variables: vec![],
+                    unit_counts: vec![],
                 })
             },
         )
@@ -475,6 +518,13 @@ pub fn ambil(conn: &Connection, id: i64) -> Result<Indicator, String> {
     for row in rows {
         ind.variables.push(row.map_err(err)?);
     }
+    ind.unit_counts = conn
+        .prepare("SELECT alias, list_id, unit_kind FROM indicator_unit_count WHERE indicator_id = ?1 ORDER BY alias")
+        .map_err(err)?
+        .query_map(params![id], |r| Ok(HitungAcuan { alias: r.get(0)?, list_id: r.get(1)?, unit_kind: r.get(2)? }))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
     Ok(ind)
 }
 
@@ -552,6 +602,12 @@ pub(crate) fn hitung_wilayah(
             }
             None => return Ok((None, "kosong")),
         }
+    }
+    for h in &ind.unit_counts {
+        let Some(n) = ref_list_service::banyak_baris(conn, region, h.list_id, &h.unit_kind)? else {
+            return Ok((None, "kosong"));
+        };
+        ctx.insert(h.alias.clone(), n as f64);
     }
     match expression::evaluate(&ind.formula, &ctx) {
         Ok(Some(v)) if v.is_finite() => Ok((Some(v), "terisi")),
@@ -744,6 +800,27 @@ pub fn hitung_untuk_dataset(conn: &Connection, dataset_id: i64, period: &str) ->
     Ok(n)
 }
 
+/// Hitung satu indikator untuk setiap periode yang punya data di dataset pembangunnya, supaya
+/// indikator baru langsung berisi tanpa menunggu impor berikutnya.
+pub fn hitung_periode_tersedia(conn: &Connection, id: i64) -> Result<usize, String> {
+    let periode: Vec<String> = conn
+        .prepare(
+            "SELECT DISTINCT o.period_value FROM observation o
+             WHERE o.dataset_id IN (SELECT v.dataset_id FROM indicator_variable iv
+                                    JOIN variable v ON v.id = iv.variable_id WHERE iv.indicator_id = ?1)
+             ORDER BY 1",
+        )
+        .map_err(err)?
+        .query_map([id], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    for p in &periode {
+        hitung(conn, id, p)?;
+    }
+    Ok(periode.len())
+}
+
 /// Hitung semua indikator aktif untuk setiap periode yang punya data di dataset pembangunnya.
 pub fn hitung_semua(conn: &Connection) -> Result<usize, String> {
     let mut st = conn
@@ -813,6 +890,7 @@ mod tests {
             unit: Some("persen".into()),
             formula: "ratio(binaan, kelompok) * 100".into(),
             aggregation_rule: None,
+            unit_counts: vec![],
             variables: vec![
                 IndicatorVariabel::jumlah(2, "binaan"),
                 IndicatorVariabel::jumlah(1, "kelompok"),

@@ -98,7 +98,7 @@ fn indikator(c: &Connection, kode: &str, rumus: &str, vars: &[(i64, &str)]) -> i
             unit: None,
             formula: rumus.into(),
             aggregation_rule: None,
-            variables: vars.iter().map(|(v, a)| IndicatorVariabel::jumlah(*v, a)).collect(),
+            unit_counts: vec![], variables: vars.iter().map(|(v, a)| IndicatorVariabel::jumlah(*v, a)).collect(),
         },
     )
     .unwrap()

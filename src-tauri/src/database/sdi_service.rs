@@ -502,7 +502,7 @@ mod tests {
             unit: Some("persen".into()),
             formula: "ratio(binaan, kelompok) * 100".into(),
             aggregation_rule: None,
-            variables: vec![
+            unit_counts: vec![], variables: vec![
                 IndicatorVariabel::jumlah(2, "binaan"),
                 IndicatorVariabel::jumlah(1, "kelompok"),
             ],
