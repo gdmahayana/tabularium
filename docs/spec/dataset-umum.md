@@ -46,6 +46,6 @@ folder cadangan; bila salinan gagal, database tidak disentuh. Isi semua tabel di
 ## Batas Tahap 1
 
 - Satu daftar buatan hanya satu tingkat; pengelompokannya lewat hubungan ke daftar lain (`daftar-acuan.md`).
-- Data yang barisnya bebas (daftar aset) ada di Tahap 3, dan data per orang di Tahap 4 setelah perlindungan data
-  pribadi siap. Sampai saat itu yang dicatat rekapnya saja.
+- Data yang barisnya bebas (daftar aset) ada di `baris-bebas.md`. Data per orang menyusul di Tahap 4 setelah
+  perlindungan data pribadi siap. Sampai saat itu yang dicatat rekapnya saja.
 - Berkas dengan judul kolom bertingkat atau periode yang berjajar ke samping harus dirapikan dulu.

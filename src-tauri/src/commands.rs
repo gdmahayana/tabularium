@@ -40,6 +40,9 @@ use crate::database::{
     ref_list_service,
     ref_list_edit_service::{self, BarisInput, BarisKelola, Beda},
     region_reference,
+    recap_service::{self, Rekap, RekapInput},
+    record_column_service::{self, Kolom, KolomInput},
+    record_service::{self, BerkasInput, HalamanBaris, HasilBanding, HasilImpor, PilihanImpor},
     correction_service::{self, HasilPerbaikan, Perbaikan, PerbaikanInput},
     wilayah_seed,
 };
@@ -415,6 +418,7 @@ pub fn cmd_baca_tabel(
     path: String,
     sheet: String,
     out_dir: Option<String>,
+    semua_baris: Option<bool>,
 ) -> Result<Value, String> {
     match &state.sidecar {
         None => Err("Sidecar tidak tersedia. Impor Excel tidak dapat dijalankan.".to_string()),
@@ -422,6 +426,7 @@ pub fn cmd_baca_tabel(
             "path": path,
             "sheet": sheet,
             "out_dir": out_dir,
+            "keep_skipped": semua_baris.unwrap_or(false),
         })),
     }
 }
@@ -1239,6 +1244,166 @@ pub fn cmd_daftar_observasi(
     dataset_service::daftar_observasi(&conn, dataset_id, period_value, limit)
 }
 
+/// Templat baris bebas: judul kolomnya saja, karena barisnya belum diketahui.
+fn templat_baris(state: &DbState, conn: &Connection, dataset_id: i64) -> Result<String, String> {
+    let kolom = record_column_service::daftar(conn, dataset_id)?;
+    if kolom.is_empty() {
+        return Err("Dataset ini belum punya kolom. Impor berkas yang sudah ada, atau tambahkan kolom di Katalog Data.".into());
+    }
+    let nama = dataset_service::ambil_dataset(conn, dataset_id)?.name;
+    let path = std::env::temp_dir().join(format!("template_{dataset_id}.xlsx")).to_string_lossy().to_string();
+    tulis_xlsx(state, &path, &nama, kolom.iter().map(|k| k.name.clone()).collect(), Vec::new())?;
+    Ok(path)
+}
+
+fn tulis_xlsx(state: &DbState, path: &str, lembar: &str, kolom: Vec<String>, rows: Vec<Vec<Value>>) -> Result<(), String> {
+    let sc = state.sidecar.as_ref().ok_or("Sidecar tidak tersedia. Berkas Excel tidak dapat dibuat.")?;
+    sc.call("write_xlsx", json!({
+        "out_path": path,
+        "sheets": [{ "name": lembar, "columns": kolom, "rows": rows }],
+    }))?;
+    Ok(())
+}
+
+// ============================================================
+// BARIS BEBAS
+// ============================================================
+
+/// Indikator menyusul rekap. Gagal hitung tidak membatalkan data yang sudah tersimpan.
+fn hitung_sesudah_baris(conn: &Connection, dataset_id: i64, period: &str) {
+    if let Err(e) = indicator_service::hitung_untuk_dataset(conn, dataset_id, period.trim()) {
+        eprintln!("Indikator belum terhitung setelah baris berubah: {e}");
+    }
+}
+
+#[tauri::command]
+pub fn cmd_daftar_kolom(state: State<DbState>, dataset_id: i64) -> Result<Vec<Kolom>, String> {
+    let conn = kunci!(state);
+    record_column_service::daftar(&conn, dataset_id)
+}
+
+#[tauri::command]
+pub fn cmd_simpan_kolom(state: State<DbState>, input: Vec<KolomInput>) -> Result<Vec<i64>, String> {
+    let mut conn = kunci!(state);
+    record_column_service::simpan_banyak(&mut conn, &input, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_arsipkan_kolom(state: State<DbState>, id: i64) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    record_column_service::arsipkan(&mut conn, id, PENGGUNA)
+}
+
+/// Tipe yang paling pas untuk setiap kolom berkas, sebagai usulan yang bisa diganti operator.
+#[tauri::command]
+pub fn cmd_tebak_tipe(rows: Vec<Value>, columns: Vec<String>) -> Vec<&'static str> {
+    columns
+        .iter()
+        .map(|c| record_column_service::tebak_tipe(&rows.iter().filter_map(|r| r.get(c)).collect::<Vec<_>>()))
+        .collect()
+}
+
+#[tauri::command]
+pub fn cmd_banding_baris(state: State<DbState>, input: BerkasInput) -> Result<HasilBanding, String> {
+    let conn = kunci!(state);
+    record_service::banding(&conn, &input)
+}
+
+#[tauri::command]
+pub fn cmd_impor_baris(state: State<DbState>, input: BerkasInput, pilihan: PilihanImpor) -> Result<HasilImpor, String> {
+    let mut conn = kunci!(state);
+    let hasil = record_service::impor(&mut conn, &input, &pilihan, PENGGUNA)?;
+    hitung_sesudah_baris(&conn, input.dataset_id, &input.period_value);
+    Ok(hasil)
+}
+
+#[tauri::command]
+pub fn cmd_batalkan_baris(state: State<DbState>, batch_id: i64) -> Result<usize, String> {
+    let mut conn = kunci!(state);
+    let n = record_service::batalkan(&mut conn, batch_id, PENGGUNA)?;
+    hitung_ulang(&conn);
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn cmd_simpan_baris(state: State<DbState>, input: record_service::BarisInput) -> Result<i64, String> {
+    let mut conn = kunci!(state);
+    let id = record_service::simpan(&mut conn, &input, PENGGUNA)?;
+    hitung_sesudah_baris(&conn, input.dataset_id, &input.period_value);
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn cmd_hapus_baris(
+    state: State<DbState>,
+    dataset_id: i64,
+    period_value: String,
+    id: i64,
+    alasan: String,
+    buka_revisi: bool,
+) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    record_service::hapus(&mut conn, dataset_id, &period_value, id, &alasan, buka_revisi, PENGGUNA)?;
+    hitung_sesudah_baris(&conn, dataset_id, &period_value);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cmd_halaman_baris(
+    state: State<DbState>,
+    dataset_id: i64,
+    period_value: String,
+    cari: String,
+    offset: usize,
+    limit: usize,
+) -> Result<HalamanBaris, String> {
+    let conn = kunci!(state);
+    record_service::halaman(&conn, dataset_id, &period_value, &cari, offset, limit)
+}
+
+/// Simpan semua baris satu periode ke Excel. Berkasnya bisa disunting lalu diimpor lagi.
+#[tauri::command]
+pub fn cmd_ekspor_baris(state: State<DbState>, dataset_id: i64, period_value: String, path: String) -> Result<usize, String> {
+    let (nama, h) = {
+        let conn = kunci!(state);
+        (dataset_service::ambil_dataset(&conn, dataset_id)?.name, record_service::halaman(&conn, dataset_id, &period_value, "", 0, 0)?)
+    };
+    let kolom = h.kolom.iter().map(|k| k.name.clone()).collect();
+    tulis_xlsx(&state, &path, &nama, kolom, h.baris.into_iter().map(|b| b.sel).collect())?;
+    Ok(h.total)
+}
+
+#[tauri::command]
+pub fn cmd_daftar_rekap(state: State<DbState>, dataset_id: i64) -> Result<Vec<Rekap>, String> {
+    let conn = kunci!(state);
+    recap_service::daftar(&conn, dataset_id)
+}
+
+/// Mengembalikan periode yang tidak dihitung karena datanya sudah melewati pemeriksaan.
+#[tauri::command]
+pub fn cmd_buat_rekap(state: State<DbState>, input: RekapInput) -> Result<Vec<String>, String> {
+    let mut conn = kunci!(state);
+    let dilewati = recap_service::buat(&mut conn, &input, PENGGUNA)?;
+    // Indikator baru belum punya hasil, jadi dihitung untuk setiap periode.
+    for p in dataset_period_service::daftar(&conn, input.dataset_id)? {
+        hitung_sesudah_baris(&conn, input.dataset_id, &p.period_value);
+    }
+    Ok(dilewati)
+}
+
+#[tauri::command]
+pub fn cmd_arsipkan_rekap(state: State<DbState>, variable_id: i64) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    recap_service::arsipkan(&mut conn, variable_id, PENGGUNA)
+}
+
+/// Isi berbeda di satu kolom beserta banyaknya, untuk memilih saringan rekap.
+#[tauri::command]
+pub fn cmd_isi_kolom(state: State<DbState>, dataset_id: i64, column_id: i64) -> Result<Vec<(String, usize)>, String> {
+    let conn = kunci!(state);
+    recap_service::isi_kolom(&conn, dataset_id, column_id)
+}
+
 #[tauri::command]
 pub fn cmd_generate_template(
     state: State<DbState>,
@@ -1246,6 +1411,9 @@ pub fn cmd_generate_template(
     period_value: Option<String>,
 ) -> Result<String, String> {
     let conn = kunci!(state);
+    if record_column_service::bebas(&conn, dataset_id)? {
+        return templat_baris(&state, &conn, dataset_id);
+    }
 
     let dataset: (String,) = conn
         .query_row("SELECT name FROM dataset WHERE id=?1", rusqlite::params![dataset_id], |r| Ok((r.get(0)?,)))
@@ -1341,7 +1509,12 @@ pub fn cmd_pindah_status_periode(
     input: PindahStatusInput,
 ) -> Result<DatasetPeriod, String> {
     let mut conn = kunci!(state);
-    dataset_period_service::pindah(&mut conn, &input, PENGGUNA)
+    let hasil = dataset_period_service::pindah(&mut conn, &input, PENGGUNA)?;
+    // Kembali ke draf bisa mengisi rekap yang dibuat selagi periode ini terkunci.
+    if input.to_status == "draf" && record_column_service::bebas(&conn, input.dataset_id)? {
+        hitung_sesudah_baris(&conn, input.dataset_id, &input.period_value);
+    }
+    Ok(hasil)
 }
 
 // ============================================================

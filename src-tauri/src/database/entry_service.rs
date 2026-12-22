@@ -26,6 +26,7 @@ pub fn simpan(conn: &mut Connection, input: &IsiInput, oleh: &str) -> Result<usi
     if input.items.is_empty() {
         return Err("Belum ada nilai yang diisi.".into());
     }
+    crate::database::record_column_service::tolak_bebas(conn, input.dataset_id)?;
     let period = input.period_value.trim();
     let tx = conn.transaction().map_err(err)?;
     let batch = buat_batch(&tx, "manual", Some("Isi langsung"), oleh)?;

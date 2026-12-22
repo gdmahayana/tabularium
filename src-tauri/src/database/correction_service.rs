@@ -108,6 +108,7 @@ pub fn simpan(conn: &mut Connection, input: &PerbaikanInput, oleh: &str) -> Resu
     if alasan.is_empty() {
         return Err("Alasan perbaikan wajib diisi.".into());
     }
+    crate::database::record_column_service::tolak_bebas(conn, input.dataset_id)?;
     let bukti = input.evidence_ref.as_deref().map(str::trim).filter(|b| !b.is_empty());
     let tx = conn.transaction().map_err(err)?;
     let dp = dataset_period_service::ambil(&tx, input.dataset_id, &input.period_value)?

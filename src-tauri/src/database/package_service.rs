@@ -4,7 +4,10 @@
 use crate::database::audit::{catat_audit, EntriAudit};
 use crate::database::dataset_period_service::{self as dps, DatasetPeriod};
 use crate::database::metadata_service::{self as ms, Pilihan};
-use crate::database::{correction_service, dashboard_service, indicator_service, quality_service, ref_list_service, sdi_service};
+use crate::database::{
+    correction_service, dashboard_service, indicator_service, quality_service, record_column_service, record_service,
+    ref_list_service, sdi_service,
+};
 use crate::pdf::Pdf;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -241,6 +244,39 @@ fn tabel_data(conn: &Connection, dp: &DatasetPeriod) -> Result<Tabel, String> {
         baris.push(b);
     }
     Ok(Tabel { kepala, baris, wajib, terisi })
+}
+
+/// Baris bebas satu periode, untuk paket yang klasifikasinya terbuka: (judul, isi, keterangan kolom).
+type TabelBaris = (Vec<String>, Vec<Vec<Value>>, Vec<Value>);
+
+fn tabel_baris(conn: &Connection, dp: &DatasetPeriod) -> Result<Option<TabelBaris>, String> {
+    if !record_column_service::bebas(conn, dp.dataset_id)? {
+        return Ok(None);
+    }
+    let h = record_service::halaman(conn, dp.dataset_id, &dp.period_value, "", 0, 0)?;
+    let mut kepala = vec!["periode".to_string()];
+    kepala.extend(h.kolom.iter().map(|k| k.code.clone()));
+    let baris = h
+        .baris
+        .into_iter()
+        .map(|b| std::iter::once(json!(dp.period_value)).chain(b.sel).collect())
+        .collect();
+    let keterangan = h
+        .kolom
+        .iter()
+        .map(|k| {
+            let tipe = match k.data_type.as_str() {
+                "integer" => "Bilangan bulat",
+                "decimal" => "Bilangan desimal",
+                "date" => "Tanggal",
+                "boolean" => "Ya/Tidak",
+                "list" => "Pilihan dari daftar acuan",
+                _ => "Teks",
+            };
+            json!([k.code, k.name, k.definition, tipe, k.unit])
+        })
+        .collect();
+    Ok(Some((kepala, baris, keterangan)))
 }
 
 // ── Hasil pemeriksaan ────────────────────────────────────────────────────────
@@ -731,7 +767,10 @@ pub fn buat(
     let meta = metadata(conn, &dp, &mutu, &ms::daftar_pilihan(conn)?)?;
     let data_csv = csv(&tabel.kepala, &tabel.baris);
     let hash_data = sha256(&data_csv);
-    let (portal, ditahan) = if ms::dibatasi(conn, &[dataset_id])? {
+    // Daftar barisnya hanya ikut bila datanya terbuka; selain itu cukup rekapnya.
+    let dibatasi = ms::dibatasi(conn, &[dataset_id])?;
+    let rincian = if dibatasi { None } else { tabel_baris(conn, &dp)? };
+    let (portal, ditahan) = if dibatasi {
         (None, Vec::new())
     } else {
         let (isi, ditahan) = lembar_portal(conn, &dp, &meta)?;
@@ -755,21 +794,25 @@ pub fn buat(
         if let Some(isi) = portal {
             berkas.push(("lembar-input-portal.csv", isi));
         }
+        if let Some((kepala, baris, _)) = &rincian {
+            berkas.push(("daftar-baris.csv", csv(kepala, baris)));
+        }
         for (nama, isi) in &berkas {
             std::fs::write(sementara.join(nama), isi).map_err(|e| format!("Gagal menulis {nama}: {e}"))?;
         }
-        xlsx(
-            &sementara.join("data.xlsx"),
-            &[
-                json!({ "name": "Data", "columns": tabel.kepala, "rows": tabel.baris }),
-                json!({ "name": "Keterangan", "columns": ["Kode", "Arti"],
-                        "rows": STATUS_NILAI.map(|(k, a)| json!([k, a])) }),
-            ],
-        )?;
+        let mut lembar = vec![json!({ "name": "Data", "columns": tabel.kepala, "rows": tabel.baris })];
+        if let Some((kepala, baris, kolom)) = &rincian {
+            lembar.push(json!({ "name": "Daftar baris", "columns": kepala, "rows": baris }));
+            lembar.push(json!({ "name": "Kolom daftar baris",
+                                "columns": ["Kode", "Nama", "Definisi", "Tipe", "Satuan"], "rows": kolom }));
+        }
+        lembar.push(json!({ "name": "Keterangan", "columns": ["Kode", "Arti"],
+                            "rows": STATUS_NILAI.map(|(k, a)| json!([k, a])) }));
+        xlsx(&sementara.join("data.xlsx"), &lembar)?;
         xlsx(&sementara.join("metadata.xlsx"), &metadata_lembar(&meta))?;
 
         let mut daftar_berkas = Vec::new();
-        for nama in ["data.csv", "data.xlsx", "metadata.xlsx", "metadata.json", "laporan-pemeriksaan.pdf", "lembar-input-portal.csv"] {
+        for nama in ["data.csv", "data.xlsx", "metadata.xlsx", "metadata.json", "laporan-pemeriksaan.pdf", "lembar-input-portal.csv", "daftar-baris.csv"] {
             let lokasi = sementara.join(nama);
             if !lokasi.exists() {
                 continue;

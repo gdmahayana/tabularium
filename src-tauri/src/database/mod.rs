@@ -26,7 +26,13 @@ pub mod ref_list_service;
 pub mod ref_list_edit_service;
 pub mod region_reference;
 pub mod entry_service;
+pub mod record_column_service;
+pub mod record_service;
+pub mod record_quality;
+pub mod recap_service;
 #[cfg(test)]
 mod dataset_umum_tests;
 #[cfg(test)]
 mod daftar_acuan_tests;
+#[cfg(test)]
+mod baris_bebas_tests;

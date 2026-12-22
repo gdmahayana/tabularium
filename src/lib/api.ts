@@ -23,6 +23,97 @@ export interface Dataset {
   list_name: string;
   list_kind: JenisAcuan;
   row_level: 'desa' | 'kecamatan' | 'item' | 'total';
+  /** bebas: satu baris satu barang atau kegiatan; daftar acuannya menentukan rincian rekap. */
+  row_kind: 'acuan' | 'bebas';
+}
+
+export type TipeKolom = 'integer' | 'decimal' | 'text' | 'date' | 'boolean' | 'list';
+
+/** Kolom dataset baris bebas. */
+export interface Kolom {
+  id: number;
+  code: string;
+  name: string;
+  definition: string | null;
+  data_type: TipeKolom;
+  unit: string | null;
+  list_id: number | null;
+  list_level: string | null;
+  list_name: string | null;
+  role: 'key' | 'group' | null;
+  is_required: boolean;
+}
+
+export interface KolomInput {
+  id?: number;
+  dataset_id: number;
+  name: string;
+  /** Nama kolom di berkas; bawaannya dari nama. */
+  code?: string;
+  definition?: string | null;
+  data_type: string;
+  unit?: string | null;
+  list_id?: number | null;
+  list_level?: string | null;
+  is_required?: boolean;
+  is_key?: boolean;
+}
+
+/** Isi satu periode dari berkas: `peta` memasangkan kolom berkas dengan id kolom dataset. */
+export interface BerkasBaris {
+  dataset_id: number;
+  period_value: string;
+  peta: [string, number][];
+  rows: Record<string, unknown>[];
+  nomor: number[];
+}
+
+export interface HasilBanding {
+  baru: number;
+  sama: number;
+  jumlah_berubah: number;
+  berubah: { sebutan: string; beda: { kolom: string; lama: string | null; baru: string | null }[] }[];
+  jumlah_hilang: number;
+  hilang: string[];
+  jumlah_galat: number;
+  galat: string[];
+  nama_baru: { list_id: number; list_name: string; list_kind: JenisAcuan; nama: string[] }[];
+  status: string | null;
+}
+
+export interface PilihanImpor {
+  perbarui: boolean;
+  hapus_hilang: boolean;
+  alasan: string;
+  buka_revisi: boolean;
+}
+
+export interface BarisData {
+  id: number;
+  sel: (string | number | null)[];
+  isi: Record<string, string | number>;
+}
+
+export interface HalamanBaris {
+  kolom: Kolom[];
+  baris: BarisData[];
+  cocok: number;
+  total: number;
+}
+
+export interface RekapInput {
+  dataset_id: number;
+  name: string;
+  unit?: string | null;
+  measure: 'count' | 'sum';
+  column_id?: number | null;
+  filter_column_id?: number | null;
+  filter_value?: string | null;
+}
+
+export interface Rekap extends Omit<RekapInput, 'dataset_id'> {
+  variable_id: number;
+  keterangan: string;
 }
 
 export type JenisAcuan = 'wilayah' | 'tunggal' | 'umum';
@@ -98,6 +189,20 @@ export interface BuatDatasetInput {
   source?: string;
   list_id?: number;
   row_level?: string;
+  row_kind?: 'acuan' | 'bebas';
+  /** Sebutan satu baris bebas, misalnya "barang". */
+  row_noun?: string;
+}
+
+/** Satu lembar berkas sebelum diimpor. */
+export interface InfoSheet {
+  columns: string[];
+  row_count: number;
+  preview: Record<string, unknown>[];
+  /** Judul kolom seperti tertulis di berkas. */
+  labels: Record<string, string>;
+  /** Baris jumlah dan catatan kaki yang tidak ikut dibaca. */
+  skipped: string[];
 }
 
 export interface UbahDatasetInput {
@@ -911,14 +1016,41 @@ export const api = {
     pilihanRujukan: (induk: string | null)          => invoke<PilihanRujukan[]>('cmd_pilihan_rujukan', { induk }),
     pasangRujukan:  (kode: string)                  => invoke<number>('cmd_pasang_rujukan', { kode }),
   },
+  /** Dataset baris bebas: kolom, baris, dan rekapnya (docs/spec/baris-bebas.md). */
+  baris: {
+    kolom:         (datasetId: number)       => invoke<Kolom[]>('cmd_daftar_kolom', { datasetId }),
+    simpanKolom:   (input: KolomInput[])     => invoke<number[]>('cmd_simpan_kolom', { input }),
+    arsipkanKolom: (id: number)              => invoke<void>('cmd_arsipkan_kolom', { id }),
+    isiKolom:      (datasetId: number, columnId: number) =>
+      invoke<[string, number][]>('cmd_isi_kolom', { datasetId, columnId }),
+    tebakTipe:     (rows: Record<string, unknown>[], columns: string[]) =>
+      invoke<TipeKolom[]>('cmd_tebak_tipe', { rows, columns }),
+    banding:       (input: BerkasBaris)      => invoke<HasilBanding>('cmd_banding_baris', { input }),
+    impor:         (input: BerkasBaris, pilihan: PilihanImpor) =>
+      invoke<{ batch_id: number; baru: number; berubah: number; dihapus: number }>('cmd_impor_baris', { input, pilihan }),
+    batalkan:      (batchId: number)         => invoke<number>('cmd_batalkan_baris', { batchId }),
+    halaman:       (datasetId: number, periodValue: string, cari: string, offset: number, limit: number) =>
+      invoke<HalamanBaris>('cmd_halaman_baris', { datasetId, periodValue, cari, offset, limit }),
+    simpan:        (input: { dataset_id: number; period_value: string; id: number | null; nilai: Record<string, unknown>; alasan: string; buka_revisi: boolean }) =>
+      invoke<number>('cmd_simpan_baris', { input }),
+    hapus:         (datasetId: number, periodValue: string, id: number, alasan: string, bukaRevisi: boolean) =>
+      invoke<void>('cmd_hapus_baris', { datasetId, periodValue, id, alasan, bukaRevisi }),
+    ekspor:        (datasetId: number, periodValue: string, path: string) =>
+      invoke<number>('cmd_ekspor_baris', { datasetId, periodValue, path }),
+    rekap:         (datasetId: number)       => invoke<Rekap[]>('cmd_daftar_rekap', { datasetId }),
+    /** Mengembalikan periode yang tidak dihitung karena datanya sudah melewati Draf. */
+    buatRekap:     (input: RekapInput)       => invoke<string[]>('cmd_buat_rekap', { input }),
+    arsipkanRekap: (variableId: number)      => invoke<void>('cmd_arsipkan_rekap', { variableId }),
+  },
   /** Nilai baru yang diketik langsung; nilai yang sudah ada diubah lewat perbaikan data. */
   isiLangsung: (dataset_id: number, period_value: string, items: ItemPerbaikan[]) =>
     invoke<number>('cmd_isi_langsung', { input: { dataset_id, period_value, items } }),
   impor: {
     inspeksiFile:   (path: string) =>
-      invoke<Record<string, { columns: string[]; row_count: number; preview: Record<string,unknown>[] }>>('cmd_inspeksi_file', { path }),
-    bacaTabel:      (path: string, sheet: string, outDir?: string) =>
-      invoke<{ out_path: string; columns: string[]; row_count: number }>('cmd_baca_tabel', { path, sheet, outDir }),
+      invoke<Record<string, InfoSheet>>('cmd_inspeksi_file', { path }),
+    bacaTabel:      (path: string, sheet: string, outDir?: string, semuaBaris = false) =>
+      invoke<{ out_path: string; columns: string[]; row_count: number; row_numbers: number[]; skipped: string[] }>(
+        'cmd_baca_tabel', { path, sheet, outDir, semuaBaris }),
     buatSesi:       (datasetId: number, sourceName: string, sourceSheet: string|null, periodValue: string) =>
       invoke<number>('cmd_buat_sesi_impor', { datasetId, sourceName, sourceSheet, periodValue }),
     simpanStaging:  (sessionId: number, rows: unknown[]) =>

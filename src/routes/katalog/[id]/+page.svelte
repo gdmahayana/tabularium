@@ -5,6 +5,9 @@
   import { api, type Dataset, type Variable, type BuatVariableInput, type EntriAuditLog,
            type MetadataVariabel } from '#lib/api';
   import Tabs from '#lib/ui/Tabs.svelte';
+  import TabBaris from '#lib/baris/TabBaris.svelte';
+  import TabKolom from '#lib/baris/TabKolom.svelte';
+  import TabRekap from '#lib/baris/TabRekap.svelte';
   import StatusPeriode from '#lib/StatusPeriode.svelte';
   import TabMetadata from '#lib/metadata/TabMetadata.svelte';
   import DialogVariabel from '#lib/metadata/DialogVariabel.svelte';
@@ -16,8 +19,14 @@
   let dataset   = $state<Dataset | null>(null);
   let variabel  = $state<Variable[]>([]);
   let audit     = $state<EntriAuditLog[]>([]);
-  type NamaTab = 'variabel' | 'metadata' | 'data' | 'status' | 'riwayat';
+  type NamaTab = 'variabel' | 'kolom' | 'rekap' | 'metadata' | 'data' | 'status' | 'riwayat';
   const TAB_LANGSUNG: NamaTab[] = ['variabel', 'metadata', 'status'];
+  const bebas = $derived(dataset?.row_kind === 'bebas');
+  /** Sebutan rincian rekap baris bebas. */
+  const rincian = $derived(
+    dataset?.list_kind === 'tunggal' ? null
+      : dataset?.list_kind === 'umum' ? dataset.list_name
+      : dataset?.row_level === 'kecamatan' ? 'kecamatan' : 'desa');
   let tab       = $state<NamaTab>('variabel');
   afterNavigate(() => { tab = TAB_LANGSUNG.find((t) => t === page.url.searchParams.get('tab')) ?? tab; });
   let ubah_var  = $state<MetadataVariabel | null>(null);
@@ -53,6 +62,10 @@
         api.variable.daftar(id),
         api.audit.log('dataset', id, 50),
       ]);
+      if (dataset.row_kind === 'bebas' && tab === 'variabel') {
+        const minta = page.url.searchParams.get('tab');
+        tab = minta === 'kolom' || minta === 'rekap' ? minta : 'data';
+      }
     } catch (e) { error = String(e); }
     finally { loading = false; }
   }
@@ -102,7 +115,7 @@
   }
 
   async function ganti_tab(val: string) {
-    if (val === 'data' && !obs) {
+    if (val === 'data' && !obs && !bebas) {
       obs_loading = true;
       try { obs = await api.observasi.daftar(id); }
       catch (err) { error = String(err); }
@@ -149,15 +162,32 @@
     <!-- Tab -->
     <Tabs
       tabs={[
-        { nilai: 'variabel', label: 'Variabel' },
-        { nilai: 'metadata', label: 'Metadata' },
-        { nilai: 'data', label: 'Data' },
+        ...(bebas
+          ? [
+              { nilai: 'data', label: 'Data' },
+              { nilai: 'kolom', label: 'Kolom' },
+              { nilai: 'rekap', label: 'Rekap' },
+              { nilai: 'metadata', label: 'Metadata' },
+            ]
+          : [
+              { nilai: 'variabel', label: 'Variabel' },
+              { nilai: 'metadata', label: 'Metadata' },
+              { nilai: 'data', label: 'Data' },
+            ]),
         { nilai: 'status', label: 'Status per periode' },
         { nilai: 'riwayat', label: 'Riwayat Perubahan' },
       ]}
       bind:aktif={tab}
       onganti={ganti_tab}
     />
+
+    {#if tab === 'kolom'}
+      <TabKolom datasetId={id} onberubah={segarkan} />
+    {:else if tab === 'rekap'}
+      <TabRekap datasetId={id} {rincian} onberubah={segarkan} />
+    {:else if tab === 'data' && bebas}
+      <TabBaris {dataset} periodeAwal={page.url.searchParams.get('periode')} onberubah={segarkan} />
+    {/if}
 
     <!-- Tab: Status per periode -->
     {#if tab === 'status'}
@@ -280,7 +310,7 @@
       {/if}
 
     <!-- Tab: Data -->
-    {:else if tab === 'data'}
+    {:else if tab === 'data' && !bebas}
       <div class="mb-4 flex items-center gap-3">
         <span class="text-sm" style="color:var(--muted)">Periode:</span>
         <select

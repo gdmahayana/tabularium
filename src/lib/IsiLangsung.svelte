@@ -41,6 +41,7 @@
 	async function buka() {
 		galat = '';
 		pesan = '';
+		if (ds?.row_kind === 'bebas') return;
 		const salah = ds ? periksaPeriode(ds.period_type, periode) : 'Pilih dataset dulu.';
 		if (salah) {
 			galat = salah;
@@ -125,7 +126,7 @@
 			{#each datasets as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
 		</select>
 	</label>
-	{#if ds?.period_type !== 'tanpa_periode'}
+	{#if ds?.period_type !== 'tanpa_periode' && ds?.row_kind !== 'bebas'}
 		<label
 			>Periode
 			<input
@@ -136,7 +137,15 @@
 			/>
 		</label>
 	{/if}
-	<Button type="submit">Buka isian</Button>
+	{#if ds?.row_kind === 'bebas'}
+		<a
+			href="/katalog/{ds.id}?tab=data"
+			class="px-3 py-1.5 rounded border bg-white"
+			style="border-color:var(--border)">Tambah baris di Katalog Data</a
+		>
+	{:else}
+		<Button type="submit">Buka isian</Button>
+	{/if}
 </form>
 
 {#if galat}<p class="text-sm text-red-700 mb-3" role="alert">{galat}</p>{/if}

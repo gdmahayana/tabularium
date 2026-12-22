@@ -311,8 +311,15 @@ fn simpan_variabel(
 }
 
 pub fn buat(conn: &Connection, input: &IndicatorInput) -> Result<i64, String> {
-    validasi(conn, input)?;
     let tx = conn.unchecked_transaction().map_err(err)?;
+    let id = buat_tx(&tx, input)?;
+    tx.commit().map_err(err)?;
+    Ok(id)
+}
+
+/// Seperti [buat], di dalam transaksi pemanggil.
+pub(crate) fn buat_tx(tx: &Connection, input: &IndicatorInput) -> Result<i64, String> {
+    validasi(tx, input)?;
     tx.execute(
         "INSERT INTO indicator (code, name, definition, interpretation, unit, formula,
              aggregation_rule, method_version, created_at, updated_at)
@@ -331,8 +338,7 @@ pub fn buat(conn: &Connection, input: &IndicatorInput) -> Result<i64, String> {
     )
     .map_err(err_kode)?;
     let id = tx.last_insert_rowid();
-    simpan_variabel(&tx, id, &input.variables)?;
-    tx.commit().map_err(err)?;
+    simpan_variabel(tx, id, &input.variables)?;
     Ok(id)
 }
 

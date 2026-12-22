@@ -26,6 +26,7 @@ fn baris_ke_variable(r: &rusqlite::Row) -> rusqlite::Result<Variable> {
 }
 
 pub fn buat_variable(conn: &mut Connection, input: BuatVariableInput, oleh: &str) -> Result<Variable, String> {
+    crate::database::record_column_service::tolak_bebas(conn, input.dataset_id)?;
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
     let batch_id = buat_batch(&tx, "manual", Some("Buat variable baru"), oleh)?;
     let sort_order: i64 = tx.query_row(
@@ -141,6 +142,7 @@ pub fn arsipkan_variable(conn: &mut Connection, id: i64, oleh: &str) -> Result<(
     if lama.archived_at.is_some() {
         return Err(format!("Variable {id} sudah diarsipkan."));
     }
+    crate::database::record_column_service::tolak_bebas(conn, lama.dataset_id)?;
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
     let batch_id = buat_batch(&tx, "manual", Some("Arsipkan variable"), oleh)?;
     tx.execute(

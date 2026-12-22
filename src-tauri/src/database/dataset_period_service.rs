@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Status pemeriksaan per dataset-periode (PRD KF-01 sampai KF-03).
 //! Spesifikasi: `docs/spec/status-dataset-periode.md`. Area berisiko: menulis audit.
-use crate::database::audit::{catat_audit, EntriAudit};
-use crate::database::{package_service, quality_service};
+use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
+use crate::database::{package_service, quality_service, recap_service, record_column_service};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
@@ -348,6 +348,11 @@ pub fn pindah_tx(tx: &Transaction, input: &PindahStatusInput, oleh: &str) -> Res
             changed_by: oleh,
         },
     )?;
+    // Rekap yang dibuat selagi periode ini terkunci belum dihitung di sini.
+    if ke == "draf" && record_column_service::bebas(tx, dp.dataset_id)? {
+        let batch = buat_batch(tx, "sistem", Some("Hitung rekap sesudah kembali ke draf"), oleh)?;
+        recap_service::hitung(tx, dp.dataset_id, &dp.period_value, batch, oleh)?;
+    }
     ambil(tx, input.dataset_id, &input.period_value)?
         .ok_or_else(|| "Periode hilang setelah diubah.".to_string())
 }

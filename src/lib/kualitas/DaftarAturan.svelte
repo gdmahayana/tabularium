@@ -16,8 +16,10 @@
 	let dlgAksi = $state(false);
 
 	const PER_VARIABEL = ['completeness', 'validity', 'period_change'];
-	const umum = $derived(aturan.filter((a) => !PER_VARIABEL.includes(a.kind)));
-	const perVariabel = $derived(aturan.filter((a) => PER_VARIABEL.includes(a.kind)));
+	const umum = $derived(aturan.filter((a) => a.params.baris || !PER_VARIABEL.includes(a.kind)));
+	const perVariabel = $derived(
+		aturan.filter((a) => !a.params.baris && PER_VARIABEL.includes(a.kind))
+	);
 
 	async function muat() {
 		try {
@@ -56,7 +58,7 @@
 			<span class="text-xs mr-2" style="color:{a.severity === 'fail' ? '#991b1b' : '#92400e'}"
 				>{a.active ? (a.severity === 'fail' ? 'Galat' : 'Peringatan') : 'Dimatikan'}</span
 			>
-			<Button varian="teks" onclick={() => buka(a)}>Ubah</Button>
+			{#if !a.params.baris}<Button varian="teks" onclick={() => buka(a)}>Ubah</Button>{/if}
 			<Button
 				varian="teks"
 				onclick={() => {
