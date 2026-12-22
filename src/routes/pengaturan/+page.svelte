@@ -56,6 +56,12 @@
       </button>
     </div>
 
+    <p class="text-sm mb-4" style="color:var(--muted)">
+      Database dan cadangannya belum dienkripsi aplikasi. Bila memuat data pribadi, aktifkan enkripsi disk
+      (BitLocker di Windows) dan simpan cadangan di tempat yang terkunci. Data orang yang sudah dihapus masih
+      ada di cadangan yang dibuat sebelumnya, jadi hapus juga cadangan itu bila tidak diperlukan.
+    </p>
+
     {#if backups.length === 0}
       <p class="text-sm" style="color:var(--muted)">Belum ada backup.</p>
     {:else}

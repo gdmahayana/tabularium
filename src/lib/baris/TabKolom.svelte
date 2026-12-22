@@ -35,7 +35,8 @@
 	const peran = (k: Kolom) =>
 		[
 			k.role === 'key' ? 'Pengenal baris' : k.role === 'group' ? 'Rincian rekap' : '',
-			k.is_required ? 'Wajib' : ''
+			k.is_required ? 'Wajib' : '',
+			k.is_personal ? 'Data pribadi' : ''
 		]
 			.filter(Boolean)
 			.join(', ');

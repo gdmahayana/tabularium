@@ -6,6 +6,7 @@
 	import { open } from '@tauri-apps/plugin-dialog';
 	import { api, type HasilPaket, type PeriodePaket } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
 	import { formatWaktu } from '#lib/format';
@@ -15,6 +16,9 @@
 	let galat = $state('');
 	let proses = $state<number | null>(null);
 	let hasil = $state<{ untuk: string; isi: HasilPaket } | null>(null);
+
+	let kecil = $state<PeriodePaket | null>(null);
+	let dlgKecil = $state(false);
 
 	onMount(async () => {
 		try {
@@ -107,7 +111,12 @@
 								<Button
 									varian={p.paket ? 'teks' : 'utama'}
 									disabled={proses !== null || p.metadata_kurang > 0}
-									onclick={() => buat(p)}
+									onclick={() => {
+										if (p.rekap_kecil.length) {
+											kecil = p;
+											dlgKecil = true;
+										} else buat(p);
+									}}
 									>{proses === p.periode.id
 										? 'Membuat…'
 										: p.paket
@@ -122,3 +131,12 @@
 		</div>
 	{/if}
 </div>
+<ConfirmDialog
+	bind:terbuka={dlgKecil}
+	judul="Ada kelompok yang isinya kurang dari 5 orang"
+	pesan={`Orangnya bisa ditebak dari rekap ini:\n${(kecil?.rekap_kecil ?? []).join('\n')}\n\nPastikan penerimanya memang berhak, atau gabungkan kelompoknya dulu.`}
+	labelKonfirmasi="Tetap buat paket"
+	onkonfirmasi={() => {
+		if (kecil) buat(kecil);
+	}}
+/>

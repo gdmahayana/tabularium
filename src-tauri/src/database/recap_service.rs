@@ -153,6 +153,10 @@ pub(crate) fn buat_tx(tx: &Transaction, i: &RekapInput, batch: i64, oleh: &str) 
         None => None,
         Some(id) => {
             let k = cari(Some(id)).ok_or("Kolom penyaring tidak ditemukan.")?;
+            // Isi saringan ikut tertulis di nama rekap, jadi akan keluar aplikasi.
+            if k.is_personal {
+                return Err(format!("{} ditandai pribadi, jadi tidak bisa menjadi saringan rekap.", k.name));
+            }
             let v = i.filter_value.as_deref().map(str::trim).filter(|v| !v.is_empty());
             Some((k.id, v.ok_or_else(|| format!("Pilih isi {} yang dihitung.", k.name))?.to_string()))
         }
@@ -299,6 +303,43 @@ pub fn isi_kolom(conn: &Connection, dataset_id: i64, column_id: i64) -> Result<V
     Ok(isi)
 }
 
+/// Isi satu kelompok rekap, misalnya satu OPD.
+#[derive(Debug, Default)]
+pub(crate) struct Kelompok {
+    /// Baris yang memenuhi saringan, dan di antaranya yang kolom angkanya terisi.
+    pub cocok: usize,
+    pub berisi: usize,
+    pub jumlah: f64,
+}
+
+pub(crate) fn per_kelompok(
+    conn: &Connection,
+    kolom: &[Kolom],
+    baris: &[record_service::Baris],
+    r: &Rekap,
+) -> Result<BTreeMap<i64, Kelompok>, String> {
+    let p = Penampil::baru(conn, kolom)?;
+    let saring = r.filter_column_id.and_then(|id| kolom.iter().find(|k| k.id == id)).zip(r.filter_value.as_deref());
+    let kunci = r.column_id.map(|c| c.to_string());
+    let mut hasil: BTreeMap<i64, Kelompok> = BTreeMap::new();
+    for b in baris {
+        let k = hasil.entry(b.unit_id).or_default();
+        if !saring.is_none_or(|(k, v)| p.teks(k, &b.isi).is_some_and(|t| t.to_lowercase() == v.to_lowercase())) {
+            continue;
+        }
+        k.cocok += 1;
+        let angka = match &kunci {
+            None => Some(1.0),
+            Some(c) => b.isi.get(c).and_then(|v| v.as_f64()),
+        };
+        if let Some(n) = angka {
+            k.berisi += 1;
+            k.jumlah += n;
+        }
+    }
+    Ok(hasil)
+}
+
 /// Hitung ulang semua rekap aktif satu periode. Hanya nilai yang berbeda yang ditulis dan diaudit.
 ///
 /// Kelompok tanpa baris sama sekali tidak diberi nilai: belum tentu nol. Kelompok yang punya baris
@@ -306,31 +347,11 @@ pub fn isi_kolom(conn: &Connection, dataset_id: i64, column_id: i64) -> Result<V
 /// tidak diberi nilai.
 pub(crate) fn hitung(tx: &Transaction, ds: i64, period: &str, batch: i64, oleh: &str) -> Result<(), String> {
     let kolom = kolom_service::daftar(tx, ds)?;
-    let p = Penampil::baru(tx, &kolom)?;
     let baris = record_service::baca(tx, ds, period)?;
     for r in daftar(tx, ds)? {
-        let saring = r.filter_column_id.and_then(|id| kolom.iter().find(|k| k.id == id)).zip(r.filter_value.as_deref());
-        let kunci = r.column_id.map(|c| c.to_string());
-        // Per kelompok: (baris yang cocok, yang berisi angka, jumlahnya).
-        let mut kelompok: BTreeMap<i64, (usize, usize, f64)> = BTreeMap::new();
-        for b in &baris {
-            let k = kelompok.entry(b.unit_id).or_default();
-            if !saring.is_none_or(|(k, v)| p.teks(k, &b.isi).is_some_and(|t| t.to_lowercase() == v.to_lowercase())) {
-                continue;
-            }
-            k.0 += 1;
-            let angka = match &kunci {
-                None => Some(1.0),
-                Some(c) => b.isi.get(c).and_then(|v| v.as_f64()),
-            };
-            if let Some(n) = angka {
-                k.1 += 1;
-                k.2 += n;
-            }
-        }
-        let nilai = kelompok
+        let nilai = per_kelompok(tx, &kolom, &baris, &r)?
             .into_iter()
-            .map(|(unit, (cocok, berisi, jumlah))| (unit, (cocok == 0 || berisi > 0).then_some(jumlah)))
+            .map(|(unit, k)| (unit, (k.cocok == 0 || k.berisi > 0).then_some(k.jumlah)))
             .collect();
         tulis(tx, ds, r.variable_id, period, &nilai, batch, oleh)?;
     }

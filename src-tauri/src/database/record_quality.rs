@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Pemeriksaan baris bebas, dijalankan mesin aturan `quality_service`. Setiap temuan merangkum
 //! baris-baris yang bermasalah, bukan satu temuan per baris. Spesifikasi: `docs/spec/baris-bebas.md`.
+use crate::database::personal_service;
 use crate::database::record_column_service::{self as kolom_service, pengenal, teks_nilai, Kolom, Penampil};
-use crate::database::record_service::{baca, sebutan, sidik, Baris};
+use crate::database::record_service::{baca, sebutan_tersimpan as sebutan, sidik, Baris};
 use crate::database::ref_list_service::padat;
 use rusqlite::{params, Connection};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -11,7 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 const CONTOH: usize = 5;
 
 /// (nama pemeriksaan, jenis aturan, tingkat, judul)
-pub(crate) const PEMERIKSAAN: [(&str, &str, &str, &str); 7] = [
+pub(crate) const PEMERIKSAAN: [(&str, &str, &str, &str); 8] = [
     ("wajib", "completeness", "fail", "Kolom wajib terisi di setiap baris"),
     ("direkap", "completeness", "warning", "Kolom yang dijumlahkan rekap terisi di setiap baris"),
     ("ejaan", "validity", "warning", "Isi yang sama ditulis seragam"),
@@ -19,6 +20,7 @@ pub(crate) const PEMERIKSAAN: [(&str, &str, &str, &str); 7] = [
     ("negatif", "validity", "warning", "Angka tidak negatif"),
     ("acuan", "validity", "warning", "Isian dari daftar acuan masih berlaku"),
     ("hilang", "period_change", "warning", "Baris periode lalu masih tercatat"),
+    ("kecil", "validity", "warning", "Kelompok rekap tidak terlalu kecil"),
 ];
 
 fn err(e: rusqlite::Error) -> String {
@@ -53,7 +55,7 @@ pub(crate) fn periksa(conn: &Connection, ds: i64, period: &str, nama: &str) -> R
     let kosong = |k: &Kolom, b: &Baris| !b.isi.contains_key(&k.kunci());
 
     Ok(match nama {
-        "wajib" => per_kolom(&|k| k.is_required, &kosong, &|k, n| format!("{} kosong di {n} baris", k.name)),
+        "wajib" => per_kolom(&|k| k.is_required, &|k, b| kosong(k, b) && !b.terhapus, &|k, n| format!("{} kosong di {n} baris", k.name)),
         "direkap" => {
             let dijumlah: HashSet<i64> =
                 crate::database::recap_service::daftar(conn, ds)?.into_iter().filter_map(|r| r.column_id).collect();
@@ -82,7 +84,7 @@ pub(crate) fn periksa(conn: &Connection, ds: i64, period: &str, nama: &str) -> R
         }
         "ejaan" => {
             let mut pesan = Vec::new();
-            for k in kolom.iter().filter(|k| k.data_type == "text" && k.role.is_none()) {
+            for k in kolom.iter().filter(|k| k.data_type == "text" && k.role.is_none() && !k.is_personal) {
                 let mut bentuk: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
                 for v in baris.iter().filter_map(|b| b.isi.get(&k.kunci())) {
                     let t = teks_nilai(v);
@@ -99,7 +101,7 @@ pub(crate) fn periksa(conn: &Connection, ds: i64, period: &str, nama: &str) -> R
         }
         "kembar" if pengenal(&kolom).is_none() => {
             let mut sama: HashMap<String, Vec<&Baris>> = HashMap::new();
-            for b in &baris {
+            for b in baris.iter().filter(|b| !b.terhapus) {
                 sama.entry(sidik(&b.isi)).or_default().push(b);
             }
             let mut kembar: Vec<Vec<&Baris>> = sama.into_values().filter(|b| b.len() > 1).collect();
@@ -125,10 +127,16 @@ pub(crate) fn periksa(conn: &Connection, ds: i64, period: &str, nama: &str) -> R
                 .collect();
             if hilang.is_empty() {
                 vec![]
+            } else if kolom.iter().any(|k| k.is_personal) {
+                vec![format!("{} baris di {lalu} tidak ada lagi di {period}.", hilang.len())]
             } else {
                 vec![format!("{} baris di {lalu} tidak ada lagi di {period}: {}.", hilang.len(), contoh(&hilang))]
             }
         }
+        "kecil" => personal_service::rekap_kecil(conn, ds, period)?
+            .into_iter()
+            .map(|r| format!("Kurang dari {} orang sehingga bisa ditebak siapa. {r}.", personal_service::BATAS_KECIL))
+            .collect(),
         _ => vec![],
     })
 }

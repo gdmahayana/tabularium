@@ -100,10 +100,12 @@ INDONESIAN = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?")
 
 def _csv_value(text, delimiter):
     """Angka CSV. Berkas berpemisah titik koma memakai koma desimal dan titik ribuan. Kode
-    berawalan nol tetap teks, dan sel kosong bukan nol."""
+    berawalan nol dan nomor lebih dari 15 angka (misalnya NIP) tetap teks, dan sel kosong bukan nol."""
     t = text.strip()
     if not t:
         return None
+    if re.fullmatch(r"\d{16,}", t):
+        return t
     if delimiter == ";" and INDONESIAN.fullmatch(t) and not re.match(r"-?0\d", t):
         t = t.replace(".", "").replace(",", ".")
     if PLAIN.fullmatch(t):

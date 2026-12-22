@@ -3,6 +3,7 @@
 //! pemeriksaan kelengkapan, serta kaidah nama indikator (PRD KF-11 sampai KF-14).
 //! Spesifikasi: `docs/spec/metadata.md`. Area berisiko: menulis audit.
 use crate::database::audit::{catat_audit, EntriAudit};
+use crate::database::personal_service;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
@@ -439,6 +440,11 @@ pub(crate) fn simpan_dataset_tx(tx: &Transaction, m: &MetadataDataset, oleh: &st
     periksa_pilihan(tx, "klaster", "Klaster", &m.cluster)?;
     periksa_pilihan(tx, "klasifikasi", "Klasifikasi", &m.access_class)?;
     periksa_pilihan(tx, "jenis_data", "Jenis data", &m.data_kind)?;
+    if !matches!(rapikan(&m.access_class).as_deref(), Some("terbatas" | "tertutup"))
+        && personal_service::pribadi(tx, m.dataset_id)?
+    {
+        return Err("Dataset ini memuat data pribadi, jadi klasifikasinya harus Terbatas atau Tertutup.".into());
+    }
     if let Some(t) = rapikan(&m.data_list_year) {
         periksa_tahun(&t, "Tahun Daftar Data")?;
     }
@@ -488,7 +494,8 @@ pub fn dibatasi(conn: &Connection, datasets: &[i64]) -> Result<bool, String> {
         let ya: bool = conn
             .query_row(
                 "SELECT EXISTS (SELECT 1 FROM dataset_metadata
-                                WHERE dataset_id = ?1 AND access_class IN ('terbatas','tertutup'))",
+                                WHERE dataset_id = ?1 AND access_class IN ('terbatas','tertutup'))
+                     OR EXISTS (SELECT 1 FROM record_column WHERE dataset_id = ?1 AND is_personal = 1)",
                 [d],
                 |r| r.get(0),
             )
@@ -810,7 +817,7 @@ pub(crate) fn lengkapi_uji(c: &mut Connection, dataset_id: i64) {
     let mut m = ambil_dataset(c, dataset_id).unwrap();
     m.activity_id = Some(kid);
     m.cluster = s("sosial");
-    m.access_class = s("terbuka");
+    m.access_class = m.access_class.or(s("terbuka"));
     m.data_kind = s("administrasi");
     m.primary_producer = s("Pemerintah desa");
     m.collection_time = s("Januari");

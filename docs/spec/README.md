@@ -7,6 +7,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 - `dataset-umum.md`: apa yang diwakili satu baris (wilayah, daftar buatan, tanpa acuan), impor, dan isi langsung
 - `daftar-acuan.md`: mengelola daftar, memperbarui dari berkas, menghubungkan daftar, dan rujukan wilayah nasional
 - `baris-bebas.md`: data per barang atau kegiatan, impor ulang, rekap otomatis, dan pemeriksaannya
+- `data-pribadi.md`: kolom pribadi, daftar pegawai, menghapus data seseorang, dan kelompok kecil
 - `perbaikan-data.md`: mengubah nilai tersimpan dengan alasan, jejak nilai lama, dan pembukaan revisi
 - `metadata.md`: MS-Keg, MS-Var, MS-Ind, kaidah nama, rujukan Daftar Data (KF-11 sampai KF-14)
 - `paket-serah-data.md`: isi paket, reprodusibilitas, profil isian portal DPMD (KF-05, KF-15, KF-16)

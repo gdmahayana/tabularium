@@ -7,7 +7,7 @@ use crate::database::{
     audit::{buat_batch, catat_audit, EntriAudit},
     models::{BuatDatasetInput, Dataset, UbahDatasetInput},
     recap_service::{self, RekapInput},
-    record_column_service, ref_list_service,
+    record_column_service::{self, KolomInput}, ref_list_service,
 };
 
 macro_rules! kolom_dataset {
@@ -72,6 +72,11 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
             measure: "count".into(),
             ..Default::default()
         }, batch_id, oleh)?;
+        match input.row_preset.as_deref() {
+            None => {}
+            Some("pegawai") => kolom_pegawai(&tx, id, batch_id, oleh)?,
+            Some(p) => return Err(format!("Susunan kolom {p} tidak dikenal.")),
+        }
     }
     let dataset = tx.query_row(
         KUERI_SATU,
@@ -79,6 +84,45 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
     ).map_err(|e| format!("Gagal membaca dataset setelah dibuat: {e}"))?;
     tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;
     Ok(dataset)
+}
+
+/// Kolom daftar pegawai yang secukupnya untuk rekap. NIK, alamat, nomor telepon, dan gaji sengaja
+/// tidak disediakan (`docs/spec/data-pribadi.md`).
+fn kolom_pegawai(tx: &rusqlite::Transaction, dataset_id: i64, batch: i64, oleh: &str) -> Result<(), String> {
+    let mut status = None;
+    for (name, is_personal, is_key) in [
+        ("NIP", true, true),
+        ("Nama", true, false),
+        ("Status kepegawaian", false, false),
+        ("Golongan", false, false),
+        ("Jabatan", false, false),
+        ("Jenis kelamin", false, false),
+    ] {
+        let id = record_column_service::simpan_tx(tx, &KolomInput {
+            dataset_id,
+            name: name.into(),
+            data_type: "text".into(),
+            is_personal,
+            is_key,
+            is_required: is_personal,
+            ..Default::default()
+        }, batch, oleh)?;
+        if name == "Status kepegawaian" {
+            status = Some(id);
+        }
+    }
+    for isi in ["PNS", "PPPK"] {
+        recap_service::buat_tx(tx, &RekapInput {
+            dataset_id,
+            name: format!("Jumlah pegawai {isi}"),
+            unit: Some("pegawai".into()),
+            measure: "count".into(),
+            filter_column_id: status,
+            filter_value: Some(isi.into()),
+            ..Default::default()
+        }, batch, oleh)?;
+    }
+    Ok(())
 }
 
 pub fn ambil_dataset(conn: &Connection, id: i64) -> Result<Dataset, String> {

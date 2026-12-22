@@ -45,6 +45,9 @@ pub struct BuatDatasetInput {
     /// Sebutan satu baris bebas, misalnya "barang".
     #[serde(default)]
     pub row_noun:    Option<String>,
+    /// Susunan kolom siap pakai untuk baris bebas: "pegawai".
+    #[serde(default)]
+    pub row_preset:  Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

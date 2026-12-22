@@ -86,6 +86,11 @@ def test_csv(tmp_path):
     p.write_text("nama,nilai\nA,1.5\n", encoding="utf-8")
     assert read_excel_file(str(p))["aset"]["nilai"][0] == 1.5
 
+def test_csv_nomor_panjang_tetap_teks(tmp_path):
+    p = tmp_path / "pegawai.csv"
+    p.write_text("nip,nama\n900000000000000001,Rekaan A\n900000000000000002,Rekaan B\n", encoding="utf-8")
+    assert list(read_excel_file(str(p))["pegawai"]["nip"]) == ["900000000000000001", "900000000000000002"]
+
 def test_tanggal_dibaca_sebagai_tanggal(tmp_path):
     import datetime, openpyxl
     wb = openpyxl.Workbook()

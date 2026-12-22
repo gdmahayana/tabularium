@@ -106,6 +106,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0016_free_rows",
         sql: include_str!("../../migrations/0016_free_rows.sql"),
     },
+    Migration {
+        version: 17,
+        name: "0017_personal_data",
+        sql: include_str!("../../migrations/0017_personal_data.sql"),
+    },
 ];
 
 /// Migrasi yang membangun ulang tabel yang dirujuk tabel lain. SQLite hanya bisa melakukannya
@@ -127,6 +132,9 @@ pub fn checksum(sql: &str) -> String {
 pub fn configure(conn: &Connection) -> Result<(), String> {
     conn.pragma_update(None, "foreign_keys", "ON")
         .map_err(|e| format!("Gagal mengaktifkan pemeriksaan relasi data: {e}"))?;
+    // Isi yang dihapus ditimpa nol, supaya data pribadi yang dihapus tidak tersisa di berkas.
+    conn.pragma_update_and_check(None, "secure_delete", "ON", |_| Ok(()))
+        .map_err(|e| format!("Gagal mengaktifkan penghapusan aman: {e}"))?;
     conn.busy_timeout(Duration::from_secs(5))
         .map_err(|e| format!("Gagal mengatur batas tunggu database: {e}"))?;
     if GUNAKAN_WAL {
@@ -142,6 +150,7 @@ pub fn open_and_migrate(path: &Path) -> Result<Connection, String> {
         .map_err(|e| format!("Tidak dapat membuka database di {}: {e}", path.display()))?;
     configure(&conn)?;
     run_migrations(&mut conn)?;
+    crate::database::personal_service::buang_semua_bekal(&conn)?;
     Ok(conn)
 }
 
@@ -156,6 +165,7 @@ pub fn buka_dengan_cadangan(path: &Path, backup_dir: &Path) -> Result<Connection
             .map_err(|e| format!("Database belum diperbarui karena cadangannya gagal dibuat. {e}"))?;
     }
     run_migrations(&mut conn)?;
+    crate::database::personal_service::buang_semua_bekal(&conn)?;
     Ok(conn)
 }
 
@@ -531,7 +541,7 @@ mod tests {
         assert_eq!(jumlah(), 1);
         let isi = crate::database::backup::daftar_backup(&cadangan).unwrap().remove(0);
         let c = Connection::open(isi).unwrap();
-        assert_eq!(migrasi_tertunda(&c).unwrap(), ["0014_reference_list", "0015_list_link", "0016_free_rows"]);
+        assert_eq!(migrasi_tertunda(&c).unwrap(), ["0014_reference_list", "0015_list_link", "0016_free_rows", "0017_personal_data"]);
         // Sudah terbaru, atau baru dibuat: tidak ada cadangan tambahan.
         drop(buka_dengan_cadangan(&db, &cadangan).unwrap());
         drop(buka_dengan_cadangan(&dir.path().join("baru.sqlite"), &cadangan).unwrap());

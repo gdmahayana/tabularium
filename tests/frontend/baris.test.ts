@@ -7,11 +7,12 @@ import {
 	bisaPengenal,
 	kodeTipe,
 	miripPengenal,
-	mungkinPribadi,
+	mengenaliOrang,
 	namaRekap,
 	pisahSatuan,
 	tampilTeks,
 	periksaTujuan,
+	sebaiknyaTidakDisimpan,
 	pilihanTipe,
 	tampilSel,
 	uraiTipe,
@@ -29,7 +30,8 @@ const kolom = (id: number, name: string, role: Kolom['role'] = null): Kolom => (
 	list_level: role === 'group' ? 'item' : null,
 	list_name: null,
 	role,
-	is_required: false
+	is_required: false,
+	is_personal: false
 });
 
 test('tipe kolom daftar acuan memuat daftar dan tingkatnya', () => {
@@ -73,7 +75,14 @@ test('impor pertama membuat kolom, sesudahnya hanya yang dikenal', () => {
 test('kolom rincian dan pengenal wajib dipasangkan, dan tidak boleh dobel', () => {
 	const k = [kolom(7, 'OPD', 'group'), kolom(8, 'Register', 'key')];
 	const t = (ke: string[]) =>
-		ke.map((x, i) => ({ kolom: `k${i}`, judul: '', ke: x, nama: '', tipe: 'text' }));
+		ke.map((x, i) => ({
+			kolom: `k${i}`,
+			judul: '',
+			ke: x,
+			nama: '',
+			tipe: 'text',
+			pribadi: false
+		}));
 	assert.match(periksaTujuan(t(['abaikan']), k)!, /minimal satu/);
 	assert.match(periksaTujuan(t(['8']), k)!, /berisi OPD/);
 	assert.match(periksaTujuan(t(['7', 'baru']), k)!, /pengenal/);
@@ -93,11 +102,31 @@ test('pengenal harus terisi dan tidak kembar dalam satu periode', () => {
 	assert.ok(!miripPengenal('Nama Barang'));
 });
 
-test('judul yang mungkin data pribadi dikenali', () => {
+test('judul data pribadi dikenali', () => {
 	for (const j of ['NIK', 'no_hp', 'Nomor Rekening', 'Tanggal Lahir'])
-		assert.ok(mungkinPribadi(j), j);
-	for (const j of ['Teknik', 'Nilai', 'No Register', 'Tanggal Perolehan'])
-		assert.ok(!mungkinPribadi(j), j);
+		assert.ok(sebaiknyaTidakDisimpan(j) && mengenaliOrang(j), j);
+	for (const j of ['Teknik', 'Nilai', 'No Register', 'Tanggal Perolehan', 'Alamat', 'Nama Barang'])
+		assert.ok(!sebaiknyaTidakDisimpan(j) && !mengenaliOrang(j, ['Register']), j);
+	assert.ok(sebaiknyaTidakDisimpan('Alamat', ['NIP', 'Alamat']));
+	assert.ok(mengenaliOrang('Nama Pegawai') && mengenaliOrang('nip'));
+	assert.ok(mengenaliOrang('Nama', ['NIP', 'Nama']) && !mengenaliOrang('Nama', ['Register']));
+});
+
+test('berkas pegawai mengusulkan tanda pribadi dan melewatkan yang tidak perlu', () => {
+	const berkas = ['nip', 'nama', 'golongan', 'alamat', 'gaji'];
+	const t = usulkanTujuan(berkas, {}, ['integer', 'text', 'text', 'text', 'integer'], []);
+	assert.deepEqual(
+		t.map((x) => [x.ke, x.pribadi]),
+		[
+			['baru', true],
+			['baru', true],
+			['baru', false],
+			['abaikan', true],
+			['abaikan', true]
+		]
+	);
+	assert.equal(t[0].tipe, 'text');
+	assert.ok(miripPengenal('NIP'));
 });
 
 test('tahun tidak diberi pemisah ribuan dan kosong bukan nol', () => {

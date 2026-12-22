@@ -27,7 +27,7 @@ sehingga bagian lain aplikasi tidak perlu mengenal baris bebas.
 
 - Database tidak memeriksa tipe di dalam JSON. Penulisan harus lewat `record_service.rs`.
 - Rekap adalah salinan. Setiap perubahan baris menghitungnya ulang dalam transaksi yang sama.
-- Audit menyimpan isi baris dan tidak bisa dihapus. Data pribadi harus menunggu Tahap 4.
+- Audit menyimpan isi baris dan tidak bisa dihapus. Kolom pribadi dikecualikan di ADR-0006.
 - Area berisiko: migrasi, audit, dan indikator. Butuh tinjauan manusia.
 
 ## Bukti / hasil uji
