@@ -129,6 +129,7 @@ pub fn run() {
             commands::cmd_hapus_baris,
             commands::cmd_halaman_baris,
             commands::cmd_ekspor_baris,
+            commands::cmd_hapus_orang,
             commands::cmd_daftar_rekap,
             commands::cmd_buat_rekap,
             commands::cmd_arsipkan_rekap,

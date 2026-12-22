@@ -24,7 +24,8 @@
   let daftar_acuan = $state<DaftarAcuan[]>([]);
   let acuan = $state('');
   // Baris bebas: satu baris satu barang atau kegiatan; `acuan` lalu berarti rincian rekapnya.
-  let bebas = $state(false);
+  let bentuk = $state<'acuan' | 'rincian' | 'pegawai'>('acuan');
+  const bebas = $derived(bentuk !== 'acuan');
   let sebutan_baris = $state('');
   let nama_daftar = $state('');
   let isi_daftar = $state('');
@@ -62,10 +63,12 @@
     finally { loading = false; }
   }
 
+  const satu_baris = $derived(bentuk === 'pegawai' ? 'pegawai' : sebutan_baris.trim());
+
   async function simpan_dataset() {
     if (!form.name.trim()) { form_error = 'Nama dataset wajib diisi.'; return; }
     if (!acuan) { form_error = bebas ? 'Pilih rincian rekapnya.' : 'Pilih apa yang diwakili satu baris.'; return; }
-    if (bebas && !sebutan_baris.trim()) { form_error = 'Tulis sebutan satu baris, misalnya barang.'; return; }
+    if (bentuk === 'rincian' && !sebutan_baris.trim()) { form_error = 'Tulis sebutan satu baris, misalnya barang.'; return; }
     form_loading = true; form_error = '';
     try {
       if (acuan === 'baru') {
@@ -83,15 +86,16 @@
         description: form.description || undefined,
         domain:      form.domain      || undefined,
         row_kind:    bebas ? 'bebas' : 'acuan',
-        row_noun:    bebas ? sebutan_baris.trim() : undefined,
-        grain_desc:  bebas ? `Satu ${sebutan_baris.trim()}` : acuan === 'tanpa' ? 'Satu nilai keseluruhan per periode' : `Satu ${sebutan} per periode`,
+        row_noun:    bebas ? satu_baris : undefined,
+        row_preset:  bentuk === 'pegawai' ? 'pegawai' : undefined,
+        grain_desc:  bebas ? `Satu ${satu_baris}` : acuan === 'tanpa' ? 'Satu nilai keseluruhan per periode' : `Satu ${sebutan} per periode`,
         list_id,
         row_level:   tingkat,
         owner:       form.owner       || undefined,
         source:      form.source      || undefined,
       });
       tampil_form = false;
-      acuan = ''; bebas = false; sebutan_baris = ''; nama_daftar = ''; isi_daftar = '';
+      acuan = ''; bentuk = 'acuan'; sebutan_baris = ''; nama_daftar = ''; isi_daftar = '';
       form = { name: '', description: '', domain: '', period_type: 'tahunan', owner: '', source: '' };
       await muat();
     } catch (e) { form_error = String(e); }
@@ -147,16 +151,21 @@
         <fieldset class="col-span-2 text-sm">
           <legend class="mb-1">Bentuk data</legend>
           <label class="flex items-start gap-2">
-            <input type="radio" bind:group={bebas} value={false} class="mt-1" />
+            <input type="radio" bind:group={bentuk} value="acuan" class="mt-1" />
             <span>Angka per wilayah, OPD, atau daftar lain</span>
           </label>
           <label class="flex items-start gap-2 mt-1">
-            <input type="radio" bind:group={bebas} value={true} class="mt-1" />
+            <input type="radio" bind:group={bentuk} value="rincian" class="mt-1" />
             <span>Daftar rincian, misalnya aset per barang atau kegiatan
-              <span class="block text-xs" style="color:var(--muted)">Rekapnya dihitung sendiri. Jangan dulu untuk data per orang, karena perlindungan data pribadinya belum ada.</span></span>
+              <span class="block text-xs" style="color:var(--muted)">Rekapnya dihitung sendiri. Kolomnya dibuat dari berkas yang diimpor.</span></span>
+          </label>
+          <label class="flex items-start gap-2 mt-1">
+            <input type="radio" bind:group={bentuk} value="pegawai" class="mt-1" />
+            <span>Daftar pegawai per orang
+              <span class="block text-xs" style="color:var(--muted)">Sudah berisi kolom NIP, nama, status, golongan, jabatan, dan jenis kelamin. NIP dan nama hanya tampil di tabel data; yang keluar rekapnya.</span></span>
           </label>
         </fieldset>
-        {#if bebas}
+        {#if bentuk === 'rincian'}
           <div class="col-span-2">
             <label for="sebutan" class="block text-sm mb-1">Satu baris adalah satu <span class="text-red-500">*</span></label>
             <input id="sebutan" bind:value={sebutan_baris} class="w-full border rounded px-2 py-1.5 text-sm"

@@ -40,6 +40,7 @@ use crate::database::{
     ref_list_service,
     ref_list_edit_service::{self, BarisInput, BarisKelola, Beda},
     region_reference,
+    personal_service::{self, HasilHapusOrang},
     recap_service::{self, Rekap, RekapInput},
     record_column_service::{self, Kolom, KolomInput},
     record_service::{self, BerkasInput, HalamanBaris, HasilBanding, HasilImpor, PilihanImpor},
@@ -993,6 +994,17 @@ pub fn cmd_ekspor_json(
 // UTILITAS IMPOR
 // ============================================================
 
+/// Salinan isi berkas impor dari sidecar dihapus begitu dibaca, karena bisa memuat data pribadi.
+fn buang_salinan(path: &std::path::Path) {
+    let milik_sidecar = path.parent() == Some(std::env::temp_dir().as_path())
+        && path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("import_") && n.ends_with(".jsonl"));
+    if milik_sidecar {
+        if let Err(e) = std::fs::remove_file(path) {
+            eprintln!("Salinan impor {} belum terhapus: {e}", path.display());
+        }
+    }
+}
+
 #[tauri::command]
 pub fn cmd_baca_jsonl(path: String) -> Result<Vec<serde_json::Value>, String> {
     use std::io::BufRead;
@@ -1008,6 +1020,7 @@ pub fn cmd_baca_jsonl(path: String) -> Result<Vec<serde_json::Value>, String> {
             .map_err(|e| format!("Baris JSONL tidak valid: {e}"))?;
         rows.push(val);
     }
+    buang_salinan(std::path::Path::new(&path));
     Ok(rows)
 }
 
@@ -1361,15 +1374,29 @@ pub fn cmd_halaman_baris(
     record_service::halaman(&conn, dataset_id, &period_value, &cari, offset, limit)
 }
 
-/// Simpan semua baris satu periode ke Excel. Berkasnya bisa disunting lalu diimpor lagi.
+/// Hapus data pribadi seseorang dari semua periode tanpa mengubah rekapnya.
+#[tauri::command]
+pub fn cmd_hapus_orang(state: State<DbState>, dataset_id: i64, id: i64, alasan: String) -> Result<HasilHapusOrang, String> {
+    let mut conn = kunci!(state);
+    personal_service::hapus_orang(&mut conn, dataset_id, id, &alasan, PENGGUNA)
+}
+
+/// Simpan semua baris satu periode ke Excel. Kolom pribadi tidak ikut keluar aplikasi. Tanpa kolom
+/// pribadi, berkasnya bisa disunting lalu diimpor lagi.
 #[tauri::command]
 pub fn cmd_ekspor_baris(state: State<DbState>, dataset_id: i64, period_value: String, path: String) -> Result<usize, String> {
     let (nama, h) = {
         let conn = kunci!(state);
         (dataset_service::ambil_dataset(&conn, dataset_id)?.name, record_service::halaman(&conn, dataset_id, &period_value, "", 0, 0)?)
     };
-    let kolom = h.kolom.iter().map(|k| k.name.clone()).collect();
-    tulis_xlsx(&state, &path, &nama, kolom, h.baris.into_iter().map(|b| b.sel).collect())?;
+    let keluar: Vec<bool> = h.kolom.iter().map(|k| !k.is_personal).collect();
+    let kolom = h.kolom.iter().filter(|k| !k.is_personal).map(|k| k.name.clone()).collect();
+    let baris = h
+        .baris
+        .into_iter()
+        .map(|b| b.sel.into_iter().zip(&keluar).filter(|(_, ya)| **ya).map(|(v, _)| v).collect())
+        .collect();
+    tulis_xlsx(&state, &path, &nama, kolom, baris)?;
     Ok(h.total)
 }
 

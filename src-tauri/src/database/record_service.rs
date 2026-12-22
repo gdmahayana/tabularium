@@ -9,7 +9,7 @@ use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
 use crate::database::record_column_service::{
     self as kolom_service, pengenal, perinci, teks_nilai, Isi, Kolom, Pembaca, Penampil, Salah,
 };
-use crate::database::{dataset_period_service as dps, recap_service, ref_list_service};
+use crate::database::{dataset_period_service as dps, personal_service, recap_service, ref_list_service};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -28,24 +28,26 @@ pub(crate) struct Baris {
     pub key: Option<String>,
     pub unit_id: i64,
     pub isi: Isi,
+    /// Data pribadinya sudah dihapus; tinggal bagian yang dihitung rekap.
+    pub terhapus: bool,
 }
 
 pub(crate) fn baca(conn: &Connection, dataset_id: i64, period: &str) -> Result<Vec<Baris>, String> {
-    let mentah: Vec<(i64, Option<String>, i64, String)> = conn
+    let mentah: Vec<(i64, Option<String>, i64, String, bool)> = conn
         .prepare(
-            "SELECT id, record_key, unit_id, data_json FROM record
+            "SELECT id, record_key, unit_id, data_json, erased_at IS NOT NULL FROM record
              WHERE dataset_id = ?1 AND period_value = ?2 ORDER BY id",
         )
         .map_err(err)?
-        .query_map(params![dataset_id, period], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .query_map(params![dataset_id, period], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
         .map_err(err)?
         .collect::<Result<_, _>>()
         .map_err(err)?;
     mentah
         .into_iter()
-        .map(|(id, key, unit_id, isi)| {
+        .map(|(id, key, unit_id, isi, terhapus)| {
             let isi = serde_json::from_str(&isi).map_err(|e| format!("Isi baris {id} rusak: {e}"))?;
-            Ok(Baris { id, key, unit_id, isi })
+            Ok(Baris { id, key, unit_id, isi, terhapus })
         })
         .collect()
 }
@@ -84,11 +86,41 @@ struct Tulis<'a> {
     batch: i64,
     alasan: Option<&'a str>,
     oleh: &'a str,
+    /// Kolom yang isinya tidak boleh masuk audit.
+    rahasia: HashSet<String>,
+    /// Simpan isi aslinya supaya impor bisa dibatalkan.
+    bekal: bool,
 }
 
-impl Tulis<'_> {
+impl<'a> Tulis<'a> {
+    /// Bekal pembatalan sebelumnya tidak berlaku lagi begitu ada perubahan baru.
+    fn baru(tx: &'a Transaction<'a>, dataset_id: i64, period: &'a str, batch: i64, alasan: &'a str, oleh: &'a str) -> Result<Self, String> {
+        personal_service::buang_bekal(tx, dataset_id, Some(period))?;
+        Ok(Self {
+            tx,
+            dataset_id,
+            period,
+            batch,
+            alasan: Some(alasan).filter(|a| !a.is_empty()),
+            oleh,
+            rahasia: personal_service::kolom_pribadi(tx, dataset_id)?,
+            bekal: false,
+        })
+    }
+
     fn catat(&self, id: i64, action: &str, lama: Option<&Isi>, baru: Option<&Isi>) -> Result<(), String> {
-        let teks = |i: &Isi| Value::Object(i.clone()).to_string();
+        let utuh = |i: &Isi| Value::Object(i.clone()).to_string();
+        // Isi pribadi hanya disimpan di bekal pembatalan, yang tidak menetap.
+        if self.bekal && !self.rahasia.is_empty() {
+            self.tx
+                .execute(
+                    "INSERT INTO record_undo (batch_id, dataset_id, period_value, record_id, action, old_json, new_json)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![self.batch, self.dataset_id, self.period, id, action, lama.map(utuh), baru.map(utuh)],
+                )
+                .map_err(err)?;
+        }
+        let samar = |i: &Isi, p: Option<&Isi>| utuh(&personal_service::samarkan(i, p, &self.rahasia));
         catat_audit(
             self.tx,
             &EntriAudit {
@@ -97,8 +129,8 @@ impl Tulis<'_> {
                 dataset_id: Some(self.dataset_id),
                 action,
                 field: None,
-                old_value: lama.map(teks).as_deref(),
-                new_value: baru.map(teks).as_deref(),
+                old_value: lama.map(|i| samar(i, None)).as_deref(),
+                new_value: baru.map(|i| samar(i, lama)).as_deref(),
                 reason: self.alasan,
                 batch_id: Some(self.batch),
                 changed_by: self.oleh,
@@ -278,7 +310,7 @@ fn rencanakan(conn: &Connection, i: &BerkasInput, kolom: &[Kolom], ada: &[Baris]
     let mut pembaca = Pembaca::baru(conn, kolom)?;
     let mut menurut_key: HashMap<String, usize> = HashMap::new();
     let mut menurut_isi: HashMap<String, Vec<usize>> = HashMap::new();
-    for (n, b) in ada.iter().enumerate().rev() {
+    for (n, b) in ada.iter().enumerate().rev().filter(|(_, b)| !b.terhapus) {
         match &b.key {
             Some(k) => {
                 menurut_key.insert(k.to_lowercase(), n);
@@ -350,8 +382,13 @@ fn rencanakan(conn: &Connection, i: &BerkasInput, kolom: &[Kolom], ada: &[Baris]
             r.berubah.push((l, gabung));
         }
     }
-    r.hilang = (0..ada.len()).filter(|n| !dipakai.contains(n)).collect();
+    r.hilang = (0..ada.len()).filter(|n| !dipakai.contains(n) && !ada[*n].terhapus).collect();
     Ok(r)
+}
+
+/// Sebutan untuk catatan yang tersimpan. Pada data pribadi cukup nomor barisnya.
+pub(crate) fn sebutan_tersimpan(kolom: &[Kolom], p: &Penampil, b: &Baris) -> String {
+    if kolom.iter().any(|k| k.is_personal) { format!("#{}", b.id) } else { sebutan(kolom, p, b) }
 }
 
 /// Sebutan satu baris untuk manusia: pengenalnya, atau beberapa isian pertamanya.
@@ -440,14 +477,7 @@ pub fn impor(conn: &mut Connection, i: &BerkasInput, p: &PilihanImpor, oleh: &st
     let catatan = if alasan.is_empty() { "Impor baris" } else { alasan };
     buka_periode(&tx, i.dataset_id, &i.period_value, p.buka_revisi, catatan, oleh)?;
     let batch = buat_batch(&tx, "impor", Some(catatan), oleh)?;
-    let t = Tulis {
-        tx: &tx,
-        dataset_id: i.dataset_id,
-        period: &i.period_value,
-        batch,
-        alasan: Some(alasan).filter(|a| !a.is_empty()),
-        oleh,
-    };
+    let t = Tulis { bekal: true, ..Tulis::baru(&tx, i.dataset_id, &i.period_value, batch, alasan, oleh)? };
     // Dihapus lebih dulu, supaya pengenalnya boleh dipakai lagi.
     for n in hilang {
         t.hapus(ada[*n].id, &ada[*n].isi)?;
@@ -495,6 +525,9 @@ pub fn simpan(conn: &mut Connection, i: &BarisInput, oleh: &str) -> Result<i64, 
         ),
         None => None,
     };
+    if lama.as_ref().is_some_and(|b| b.terhapus) {
+        return Err("Data pribadi di baris ini sudah dihapus, jadi barisnya tidak bisa diubah.".into());
+    }
     // Isi kolom yang diarsipkan ikut dipertahankan.
     let mut isi = lama.as_ref().map(|b| b.isi.clone()).unwrap_or_default();
     let mut pembaca = Pembaca::baru(&tx, &kolom)?;
@@ -528,14 +561,7 @@ pub fn simpan(conn: &mut Connection, i: &BarisInput, oleh: &str) -> Result<i64, 
     let catatan = if alasan.is_empty() { "Tambah baris" } else { alasan };
     buka_periode(&tx, i.dataset_id, &i.period_value, i.buka_revisi, catatan, oleh)?;
     let batch = buat_batch(&tx, if lama.is_some() { "koreksi" } else { "manual" }, Some(catatan), oleh)?;
-    let t = Tulis {
-        tx: &tx,
-        dataset_id: i.dataset_id,
-        period: &i.period_value,
-        batch,
-        alasan: Some(alasan).filter(|a| !a.is_empty()),
-        oleh,
-    };
+    let t = Tulis::baru(&tx, i.dataset_id, &i.period_value, batch, alasan, oleh)?;
     let id = match &lama {
         Some(b) => {
             t.ubah(b.id, &kolom, &b.isi, &isi)?;
@@ -557,13 +583,20 @@ pub fn hapus(conn: &mut Connection, dataset_id: i64, period: &str, id: i64, alas
     let b = baca(&tx, dataset_id, period)?.into_iter().find(|b| b.id == id).ok_or("Baris tidak ditemukan.")?;
     buka_periode(&tx, dataset_id, period, buka_revisi, alasan, oleh)?;
     let batch = buat_batch(&tx, "koreksi", Some(alasan), oleh)?;
-    let t = Tulis { tx: &tx, dataset_id, period, batch, alasan: Some(alasan), oleh };
+    let t = Tulis::baru(&tx, dataset_id, period, batch, alasan, oleh)?;
     t.hapus(id, &b.isi)?;
     t.rekap()?;
     tx.commit().map_err(err)
 }
 
 // ── Pembatalan ───────────────────────────────────────────────────────────────
+
+/// (id baris, id dataset, tindakan, isi lama, isi baru)
+type Jejak = (i64, i64, String, Option<String>, Option<String>);
+
+fn jejak_dari(r: &rusqlite::Row) -> rusqlite::Result<Jejak> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+}
 
 /// Batalkan satu impor: yang ditambahkan dihapus, yang diubah dan dihapus dikembalikan. Ditolak bila
 /// ada barisnya yang sudah berubah lagi sesudah impor itu.
@@ -576,18 +609,33 @@ pub fn batalkan(conn: &mut Connection, batch_id: i64, oleh: &str) -> Result<usiz
     if undone.flatten().is_some() {
         return Err("Impor ini sudah dibatalkan.".into());
     }
-    type Jejak = (i64, i64, String, Option<String>, Option<String>);
-    let jejak: Vec<Jejak> = tx
+    let mut jejak: Vec<Jejak> = tx
         .prepare(
             "SELECT entity_id, dataset_id, action, old_value, new_value FROM audit_log
              WHERE batch_id = ?1 AND entity_type = 'record' ORDER BY id DESC",
         )
         .map_err(err)?
-        .query_map([batch_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .query_map([batch_id], jejak_dari)
         .map_err(err)?
         .collect::<Result<_, _>>()
         .map_err(err)?;
     let ds = jejak.first().ok_or("Impor tidak ditemukan.")?.1;
+    // Audit data pribadi disamarkan, jadi isi lamanya hanya ada di bekal pembatalan.
+    if personal_service::pribadi(&tx, ds)? {
+        jejak = tx
+            .prepare(
+                "SELECT record_id, dataset_id, action, old_json, new_json FROM record_undo
+                 WHERE batch_id = ?1 ORDER BY id DESC",
+            )
+            .map_err(err)?
+            .query_map([batch_id], jejak_dari)
+            .map_err(err)?
+            .collect::<Result<_, _>>()
+            .map_err(err)?;
+        if jejak.is_empty() {
+            return Err("Impor ini tidak bisa dibatalkan lagi. Untuk data pribadi, hanya perubahan terakhir yang bisa dibatalkan.".into());
+        }
+    }
     // Periode batch ini dicatat di audit rekapnya.
     let period: String = tx
         .query_row(
@@ -604,7 +652,7 @@ pub fn batalkan(conn: &mut Connection, batch_id: i64, oleh: &str) -> Result<usiz
     }
     buka_periode(&tx, ds, &period, true, &alasan, oleh)?;
     let batch = buat_batch(&tx, "koreksi", Some(&alasan), oleh)?;
-    let t = Tulis { tx: &tx, dataset_id: ds, period: &period, batch, alasan: Some(&alasan), oleh };
+    let t = Tulis::baru(&tx, ds, &period, batch, &alasan, oleh)?;
     let urai = |t: &Option<String>| -> Result<Option<Isi>, String> {
         t.as_deref().map(|t| serde_json::from_str(t).map_err(|e| e.to_string())).transpose()
     };
@@ -623,6 +671,7 @@ pub fn batalkan(conn: &mut Connection, batch_id: i64, oleh: &str) -> Result<usiz
         }
     }
     t.rekap()?;
+    personal_service::buang_bekal(&tx, ds, Some(&period))?;
     tx.execute("UPDATE batch SET undone_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?1", [batch_id])
         .map_err(err)?;
     tx.commit().map_err(err)?;
@@ -638,6 +687,8 @@ pub struct BarisTampil {
     pub sel: Vec<Value>,
     /// Isi mentah untuk formulir: kolom daftar acuan berisi id barisnya.
     pub isi: Isi,
+    /// Data pribadinya sudah dihapus.
+    pub terhapus: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -660,11 +711,12 @@ pub fn halaman(conn: &Connection, dataset_id: i64, period: &str, cari: &str, off
     let mut baris = Vec::new();
     for b in semua {
         let sel: Vec<Value> = kolom.iter().map(|k| p.nilai(k, &b.isi).unwrap_or(Value::Null)).collect();
-        if !cari.is_empty() && !sel.iter().any(|v| teks_nilai(v).to_lowercase().contains(&cari)) {
+        // Temuan pada data pribadi menyebut nomor baris, misalnya #12.
+        if !cari.is_empty() && cari != format!("#{}", b.id) && !sel.iter().any(|v| teks_nilai(v).to_lowercase().contains(&cari)) {
             continue;
         }
         if cocok >= offset && (limit == 0 || baris.len() < limit) {
-            baris.push(BarisTampil { id: b.id, sel, isi: b.isi });
+            baris.push(BarisTampil { id: b.id, sel, isi: b.isi, terhapus: b.terhapus });
         }
         cocok += 1;
     }

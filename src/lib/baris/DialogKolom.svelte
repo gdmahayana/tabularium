@@ -28,7 +28,8 @@
 		satuan: kolom?.unit ?? '',
 		definisi: kolom?.definition ?? '',
 		wajib: kolom?.is_required ?? false,
-		pengenal: kolom?.role === 'key'
+		pengenal: kolom?.role === 'key',
+		pribadi: kolom?.is_personal ?? false
 	});
 	let galat = $state('');
 	let proses = $state(false);
@@ -49,6 +50,7 @@
 					unit: angka ? f.satuan || null : null,
 					is_required: f.wajib,
 					is_key: bolehPengenal && f.pengenal,
+					is_personal: f.pribadi,
 					...uraiTipe(f.tipe)
 				}
 			]);
@@ -110,6 +112,19 @@
 					<span class="block" style="color:var(--muted)"
 						>Isinya tidak boleh kembar, misalnya nomor register. Dengan pengenal, impor ulang
 						memperbarui baris yang sama.</span
+					></span
+				>
+			</label>
+		{/if}
+		{#if kolom?.role !== 'group'}
+			<label class="flex items-start gap-2">
+				<input type="checkbox" bind:checked={f.pribadi} class="mt-1" />
+				<span
+					>Data pribadi
+					<span class="block" style="color:var(--muted)"
+						>Untuk isi yang mengenali orang, misalnya nama dan NIP. Isinya hanya tampil di tabel
+						ini, dan datasetnya menjadi Terbatas.{#if f.pribadi && !kolom?.is_personal}
+							Tanda ini tidak bisa dicabut setelah kolomnya berisi.{/if}</span
 					></span
 				>
 			</label>

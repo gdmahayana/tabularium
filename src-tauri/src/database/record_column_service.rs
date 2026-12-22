@@ -3,6 +3,7 @@
 //!
 //! AREA BERISIKO: menulis ke data pengguna dan audit. Butuh tinjauan manusia.
 use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
+use crate::database::personal_service;
 use crate::database::ref_list_service::{self, padat, BarisAcuan};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,8 @@ pub struct Kolom {
     /// key = pengenal, group = penentu rincian rekap
     pub role: Option<String>,
     pub is_required: bool,
+    /// Mengenali orang, misalnya nama dan NIP. Isinya tidak masuk audit dan tidak keluar aplikasi.
+    pub is_personal: bool,
 }
 
 impl Kolom {
@@ -57,6 +60,8 @@ pub struct KolomInput {
     pub is_required: bool,
     #[serde(default)]
     pub is_key: bool,
+    #[serde(default)]
+    pub is_personal: bool,
 }
 
 fn err(e: rusqlite::Error) -> String {
@@ -85,7 +90,7 @@ pub fn wajib_bebas(conn: &Connection, dataset_id: i64) -> Result<(), String> {
 pub fn daftar(conn: &Connection, dataset_id: i64) -> Result<Vec<Kolom>, String> {
     conn.prepare(
         "SELECT c.id, c.code, c.name, c.definition, c.data_type, c.unit, c.list_id, c.list_level, l.name,
-                c.role, c.is_required
+                c.role, c.is_required, c.is_personal
          FROM record_column c LEFT JOIN ref_list l ON l.id = c.list_id
          WHERE c.dataset_id = ?1 AND c.archived_at IS NULL
          ORDER BY c.role IS NOT 'key', c.sort_order, c.id",
@@ -104,6 +109,7 @@ pub fn daftar(conn: &Connection, dataset_id: i64) -> Result<Vec<Kolom>, String> 
             list_name: r.get(8)?,
             role: r.get(9)?,
             is_required: r.get::<_, i64>(10)? != 0,
+            is_personal: r.get::<_, i64>(11)? != 0,
         })
     })
     .map_err(err)?
@@ -172,7 +178,7 @@ pub(crate) fn buat_perinci(tx: &Transaction, ds: i64, list: i64, level: &str, ba
 
 fn ringkas(k: &Kolom) -> String {
     json!({ "nama": k.name, "tipe": k.data_type, "satuan": k.unit, "definisi": k.definition,
-            "wajib": k.is_required, "pengenal": k.peran("key") })
+            "wajib": k.is_required, "pengenal": k.peran("key"), "pribadi": k.is_personal })
     .to_string()
 }
 
@@ -195,7 +201,7 @@ pub fn simpan_banyak(conn: &mut Connection, isi: &[KolomInput], oleh: &str) -> R
     Ok(id)
 }
 
-fn simpan_tx(tx: &Transaction, i: &KolomInput, batch: i64, oleh: &str) -> Result<i64, String> {
+pub(crate) fn simpan_tx(tx: &Transaction, i: &KolomInput, batch: i64, oleh: &str) -> Result<i64, String> {
     wajib_bebas(tx, i.dataset_id)?;
     let nama = i.name.trim();
     if nama.is_empty() {
@@ -270,6 +276,10 @@ fn simpan_tx(tx: &Transaction, i: &KolomInput, batch: i64, oleh: &str) -> Result
         }
     };
     let lama = ada.iter().find(|k| k.id == id);
+    let ditandai = lama.is_some_and(|k| k.is_personal);
+    if i.is_personal != ditandai {
+        atur_pribadi(tx, i.dataset_id, id, i.is_personal, oleh)?;
+    }
     if i.is_key != lama.is_some_and(|k| k.peran("key")) {
         atur_pengenal(tx, i.dataset_id, id, i.is_key)?;
     }
@@ -301,6 +311,37 @@ fn kolom_dipakai_rekap(conn: &Connection, id: i64) -> Result<Option<String>, Str
     .map_err(err)
 }
 
+/// Tandai kolom sebagai data pribadi. Tanda pada kolom yang sudah berisi tidak bisa dicabut.
+fn atur_pribadi(tx: &Transaction, ds: i64, id: i64, jadi: bool, oleh: &str) -> Result<(), String> {
+    let kolom = daftar(tx, ds)?;
+    let k = kolom.iter().find(|k| k.id == id).ok_or("Kolom tidak ditemukan.")?;
+    if !jadi && kolom_berisi(tx, ds, id)? {
+        return Err(format!("Tanda pribadi pada {} tidak bisa dicabut karena kolomnya sudah berisi.", k.name));
+    }
+    if jadi && k.peran("group") {
+        return Err(format!("{} menentukan rincian rekap, jadi tidak bisa ditandai pribadi.", k.name));
+    }
+    if jadi {
+        let saringan: Option<String> = tx
+            .query_row(
+                "SELECT v.name FROM recap r JOIN variable v ON v.id = r.variable_id
+                 WHERE v.archived_at IS NULL AND r.filter_column_id = ?1 LIMIT 1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        if let Some(r) = saringan {
+            return Err(format!("{} menjadi saringan rekap {r}. Arsipkan rekapnya dulu.", k.name));
+        }
+    }
+    tx.execute("UPDATE record_column SET is_personal = ?1 WHERE id = ?2", params![jadi, id]).map_err(err)?;
+    if jadi {
+        personal_service::terapkan_tanda(tx, ds, id, oleh)?;
+    }
+    Ok(())
+}
+
 /// Jadikan kolom pengenal, atau lepas. Isinya harus lengkap dan tidak kembar di setiap periode.
 fn atur_pengenal(tx: &Transaction, ds: i64, id: i64, jadi: bool) -> Result<(), String> {
     if jadi {
@@ -313,7 +354,7 @@ fn atur_pengenal(tx: &Transaction, ds: i64, id: i64, jadi: bool) -> Result<(), S
             return Err(format!("Dataset ini sudah memakai {} sebagai pengenal. Lepas dulu.", lain.name));
         }
         let baris: Vec<(i64, String, String)> = tx
-            .prepare("SELECT id, period_value, data_json FROM record WHERE dataset_id = ?1")
+            .prepare("SELECT id, period_value, data_json FROM record WHERE dataset_id = ?1 AND erased_at IS NULL")
             .map_err(err)?
             .query_map([ds], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .map_err(err)?
@@ -486,6 +527,13 @@ impl Pembaca {
                     ref_list_service::cocok_baris(baris, jenis, std::slice::from_ref(&teks))[0].unit_id
                 });
                 json!(id.ok_or(Salah::NamaBaru(teks))?)
+            }
+            // Excel hanya menyimpan 15 angka pertama, jadi nomor seperti NIP sudah berubah di berkasnya.
+            _ if v.as_f64().is_some_and(|n| n.abs() >= 1e15) => {
+                return Err(Salah::Pesan(format!(
+                    "{} terbaca sebagai angka, sehingga ujungnya bisa dibulatkan Excel. Ubah format kolomnya menjadi Teks dan isi ulang nomornya",
+                    k.name
+                )))
             }
             _ => json!(teks),
         }))

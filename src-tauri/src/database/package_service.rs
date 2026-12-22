@@ -5,7 +5,7 @@ use crate::database::audit::{catat_audit, EntriAudit};
 use crate::database::dataset_period_service::{self as dps, DatasetPeriod};
 use crate::database::metadata_service::{self as ms, Pilihan};
 use crate::database::{
-    correction_service, dashboard_service, indicator_service, quality_service, record_column_service, record_service,
+    correction_service, dashboard_service, indicator_service, personal_service, quality_service, record_column_service, record_service,
     ref_list_service, sdi_service,
 };
 use crate::pdf::Pdf;
@@ -49,6 +49,8 @@ pub struct PeriodePaket {
     pub metadata_kurang: usize,
     /// Klasifikasi terbatas atau tertutup: paket dibuat tanpa lembar input portal.
     pub dibatasi: bool,
+    /// Kelompok rekap yang terlalu kecil pada data pribadi; operator diingatkan sebelum membuat paket.
+    pub rekap_kecil: Vec<String>,
     /// Paket yang cocok dengan persetujuan terakhir.
     pub paket: Option<PaketTercatat>,
 }
@@ -76,6 +78,7 @@ pub fn daftar(conn: &Connection) -> Result<Vec<PeriodePaket>, String> {
             dataset_name: nama_dataset(conn, dp.dataset_id)?.0,
             metadata_kurang: ms::kelengkapan(conn, dp.dataset_id)?.kekurangan.len(),
             dibatasi: ms::dibatasi(conn, &[dp.dataset_id])?,
+            rekap_kecil: personal_service::rekap_kecil(conn, dp.dataset_id, &dp.period_value)?,
             paket: paket_berlaku(conn, dp.id)?,
             periode: dp,
         });

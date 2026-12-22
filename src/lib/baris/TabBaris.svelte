@@ -40,6 +40,10 @@
 	let dlgHapus = $state(false);
 	let periodeBaru = $state<string | null>(null);
 
+	let orang = $state<BarisData | null>(null);
+	let dlgOrang = $state(false);
+
+	const pribadi = $derived(hal?.kolom.some((k) => k.is_personal) ?? false);
 	const tanpaPeriode = $derived(dataset.period_type === 'tanpa_periode');
 	const status = (p: string) => daftarPeriode.find((x) => x.period_value === p)?.status ?? 'draf';
 
@@ -105,7 +109,9 @@
 			});
 			if (!path) return;
 			const n = await api.baris.ekspor(dataset.id, periode, path);
-			pesan = `${n} baris disimpan ke Excel. Setelah disunting, berkasnya bisa diimpor lagi.`;
+			pesan = pribadi
+				? `${n} baris disimpan ke Excel tanpa kolom data pribadi.`
+				: `${n} baris disimpan ke Excel. Setelah disunting, berkasnya bisa diimpor lagi.`;
 		} catch (e) {
 			galat = String(e);
 		}
@@ -188,6 +194,9 @@
 			<table class="w-full text-sm">
 				<thead class="sticky top-0" style="background:var(--bg)">
 					<tr>
+						{#if pribadi}
+							<th scope="col" class="px-3 py-2 font-medium text-left">Baris</th>
+						{/if}
 						{#each hal.kolom as k (k.id)}
 							<th
 								scope="col"
@@ -202,15 +211,22 @@
 				<tbody>
 					{#each hal.baris as b (b.id)}
 						<tr class="border-t" style="border-color:var(--border)">
+							{#if pribadi}
+								<td class="px-3 py-1.5" style="color:var(--muted)">#{b.id}</td>
+							{/if}
 							{#each hal.kolom as k, i (k.id)}
 								<td class="px-3 py-1.5 {numerik(k) ? 'text-right tabular-nums' : ''}">
-									{#if b.sel[i] === null}<span style="color:var(--muted)" title="Belum diisi"
-											>—</span
+									{#if b.terhapus && k.is_personal}<span style="color:var(--muted)">Dihapus</span
+										>{:else if b.sel[i] === null}<span
+											style="color:var(--muted)"
+											title="Belum diisi">—</span
 										>{:else}{tampilSel(k, b.sel[i])}{/if}
 								</td>
 							{/each}
 							<td class="px-3 py-1.5 whitespace-nowrap text-right">
-								<Button varian="teks" onclick={() => (form = { baris: b, periode })}>Ubah</Button>
+								{#if !b.terhapus}
+									<Button varian="teks" onclick={() => (form = { baris: b, periode })}>Ubah</Button>
+								{/if}
 								<Button
 									varian="teks"
 									onclick={() => {
@@ -258,12 +274,20 @@
 		baris={form.baris}
 		ontutup={() => (form = null)}
 		onsimpan={() => selesai(p)}
+		onhapusorang={() => {
+			orang = form?.baris ?? null;
+			form = null;
+			dlgOrang = true;
+		}}
 	/>
 {/if}
 <ConfirmDialog
 	bind:terbuka={dlgHapus}
 	judul="Hapus baris?"
 	pesan={[
+		pribadi
+			? 'Orang ini tidak lagi dihitung di rekap periode ini. Untuk menghapus identitasnya saja tanpa mengubah rekap, buka Ubah lalu pilih Hapus data orang ini.'
+			: '',
 		(hapus?.sel ?? [])
 			.filter((v) => v !== null)
 			.slice(0, 4)
@@ -285,6 +309,25 @@
 			akibatPerbaikan(status(periode)) !== null
 		);
 		await selesai(periode);
+	}}
+/>
+<ConfirmDialog
+	bind:terbuka={dlgOrang}
+	judul="Hapus data orang ini?"
+	pesan={`${(orang?.sel ?? []).filter((v, i) => v !== null && hal?.kolom[i]?.is_personal).join(', ')}\n\n${
+		hal?.kolom.some((k) => k.role === 'key')
+			? 'Kolom pribadi dan pengenalnya dihapus dari semua periode'
+			: 'Kolom pribadinya dihapus dari baris ini saja, karena dataset ini tidak punya pengenal'
+	}, dan tidak bisa dikembalikan. Rekapnya tidak berubah.\n\nCadangan lama dan berkas Excel aslinya masih memuat data ini. Jangan menulis nama di alasan, karena alasan tersimpan di riwayat.`}
+	labelKonfirmasi="Hapus data"
+	bahaya
+	mintaAlasan
+	onkonfirmasi={async (alasan) => {
+		if (!orang) return;
+		const h = await api.baris.hapusOrang(dataset.id, orang.id, alasan);
+		await muat();
+		await onberubah();
+		pesan = `Data pribadinya dihapus dari ${h.baris} baris${tanpaPeriode ? '' : `, periode ${h.periode.join(', ')}`}. Rekapnya tidak berubah.`;
 	}}
 />
 

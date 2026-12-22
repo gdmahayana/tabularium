@@ -16,9 +16,9 @@
 		pisahSatuan,
 		tampilTeks,
 		miripPengenal,
-		mungkinPribadi,
 		periksaTujuan,
 		pilihanTipe,
+		sebaiknyaTidakDisimpan,
 		uraiTipe,
 		usulkanTujuan,
 		type Tujuan
@@ -75,6 +75,9 @@
 	const berperiode = $derived(dataset.period_type !== 'tanpa_periode');
 	const punyaPengenal = $derived(kolom.some((k) => k.role === 'key'));
 	const isian = $derived(tujuan.filter((t) => t.kolom !== kolomPeriode));
+	const adaPribadi = $derived(
+		kolom.some((k) => k.is_personal) || isian.some((t) => t.ke === 'baru' && t.pribadi)
+	);
 	const calonPengenal = $derived(
 		punyaPengenal
 			? []
@@ -186,6 +189,7 @@
 						code: t.kolom,
 						...pisahSatuan(t.nama, t.tipe),
 						is_key: t.kolom === pengenal,
+						is_personal: t.pribadi,
 						...uraiTipe(t.tipe)
 					}))
 				);
@@ -312,6 +316,7 @@
 							<th scope="col" class="px-3 py-2 font-medium">Disimpan ke</th>
 							<th scope="col" class="px-3 py-2 font-medium">Nama kolom baru</th>
 							<th scope="col" class="px-3 py-2 font-medium">Isinya</th>
+							<th scope="col" class="px-3 py-2 font-medium">Pribadi</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -319,9 +324,9 @@
 							<tr class="border-t align-top" style="border-color:var(--border)">
 								<td class="px-3 py-2">
 									{t.judul}
-									{#if mungkinPribadi(t.judul)}
+									{#if sebaiknyaTidakDisimpan( t.judul, tujuan.map((x) => x.judul) )}
 										<span class="block text-xs" style="color:#92400e"
-											>Mungkin data pribadi. Perlindungannya belum ada, jadi jangan disimpan dulu.</span
+											>Data pribadi. Simpan hanya bila memang diperlukan.</span
 										>
 									{/if}
 								</td>
@@ -345,14 +350,30 @@
 												>{/each}
 										</select>
 									</td>
+									<td class="px-3 py-2 text-center">
+										<input
+											type="checkbox"
+											bind:checked={t.pribadi}
+											aria-label="Kolom {t.judul} memuat data pribadi"
+										/>
+									</td>
 								{:else}
 									<td colspan="2"></td>
+									<td class="px-3 py-2 text-center" style="color:var(--muted)"
+										>{kolom.find((k) => String(k.id) === t.ke)?.is_personal ? 'Ya' : ''}</td
+									>
 								{/if}
 							</tr>
 						{/each}
 					</tbody>
 				</table>
 			</div>
+			{#if adaPribadi}
+				<p class="max-w-2xl" style="color:var(--muted)">
+					Kolom pribadi, misalnya nama dan NIP, hanya tampil di tabel data. Isinya tidak masuk
+					riwayat, dasbor, atau paket, dan datasetnya menjadi Terbatas.
+				</p>
+			{/if}
 			{#if !punyaPengenal}
 				<label class="flex flex-col gap-1 max-w-md">
 					<span class="font-medium">Pengenal baris</span>

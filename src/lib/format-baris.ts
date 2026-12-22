@@ -64,11 +64,36 @@ export function pisahSatuan(judul: string, tipe: string): { name: string; unit: 
 		: { name: judul, unit: null };
 }
 
-/** Judul kolom yang biasanya memuat data pribadi. Perlindungannya belum tersedia di aplikasi. */
-export const mungkinPribadi = (judul: string): boolean =>
-	/\b(nik|nip|ktp|npwp|no(mor)?\.? (kk|hp|telepon|telp|rekening)|tanggal lahir|tgl\.? lahir|agama)\b/i.test(
-		judul.replace(/_/g, ' ')
+const kata = (judul: string) => judul.replace(/_/g, ' ');
+
+/** Berkasnya berisi satu orang per baris, dilihat dari judul kolom lainnya. */
+const perOrang = (semua: string[]) =>
+	semua.some((s) =>
+		/\b(nip|nik)\b|^nama (lengkap|pegawai|penduduk|peserta|penerima|kader)\b/i.test(kata(s).trim())
 	);
+
+/**
+ * Data pribadi yang jarang perlu untuk rekap, jadi sebaiknya tidak ikut disimpan. Alamat dan
+ * sejenisnya hanya dihitung bila berkasnya per orang, karena gedung juga punya alamat.
+ */
+export function sebaiknyaTidakDisimpan(judul: string, semua: string[] = []): boolean {
+	const j = kata(judul);
+	if (
+		/\b(nik|ktp|npwp|no(mor)?\.? (kk|hp|telepon|telp|rekening)|tanggal lahir|tgl\.? lahir|tempat lahir|agama)\b/i.test(
+			j
+		)
+	)
+		return true;
+	return perOrang(semua) && /\b(alamat|e-?mail|gaji)\b/i.test(j);
+}
+
+/** Judul kolom yang mengenali orang, jadi diusulkan bertanda pribadi. */
+export function mengenaliOrang(judul: string, semua: string[] = []): boolean {
+	const j = kata(judul).trim();
+	return (
+		sebaiknyaTidakDisimpan(j, semua) || perOrang([j]) || (perOrang(semua) && /^nama$/i.test(j))
+	);
+}
 
 /** Tujuan satu kolom berkas: 'abaikan', 'baru', atau id kolom dataset. */
 export interface Tujuan {
@@ -77,11 +102,13 @@ export interface Tujuan {
 	ke: string;
 	nama: string;
 	tipe: string;
+	/** Kolom baru ditandai pribadi. */
+	pribadi: boolean;
 }
 
 /**
  * Usulan pemetaan. Pada impor pertama semua kolom berkas dibuatkan kolom, kecuali nomor urut dan
- * yang mungkin data pribadi. Sesudahnya kolom yang tidak dikenal diabaikan sampai dipilih operator.
+ * data pribadi yang jarang perlu. Sesudahnya kolom yang tidak dikenal diabaikan sampai dipilih operator.
  */
 export function usulkanTujuan(
 	kolomBerkas: string[],
@@ -102,16 +129,21 @@ export function usulkanTujuan(
 		if (mirip) terpeta[mirip] = rincian.id;
 	}
 	const pertama = kolom.every((k) => k.role === 'group');
+	const semua = kolomBerkas.map((k) => judul[k] ?? k);
 	return kolomBerkas.map((k, i) => {
 		const nama = judul[k] ?? k;
 		const lewati =
-			!pertama || mungkinPribadi(nama) || /^(no|nomor|nomor urut|no\.? urut)\.?$/i.test(nama);
+			!pertama ||
+			sebaiknyaTidakDisimpan(nama, semua) ||
+			/^(no|nomor|nomor urut|no\.? urut)\.?$/i.test(nama);
 		return {
 			kolom: k,
 			judul: nama,
 			ke: terpeta[k] ? String(terpeta[k]) : lewati ? 'abaikan' : 'baru',
 			nama,
-			tipe: tipe[i] ?? 'text'
+			// NIP dan nomor sejenis disimpan sebagai teks supaya angkanya tidak dibulatkan.
+			tipe: /\b(nip|nik)\b/i.test(kata(nama)) ? 'text' : (tipe[i] ?? 'text'),
+			pribadi: mengenaliOrang(nama, semua)
 		};
 	});
 }
@@ -131,7 +163,7 @@ export function bisaPengenal(baris: BarisBerkas[], kolom: string, periode = ''):
 }
 
 export const miripPengenal = (judul: string): boolean =>
-	/\b(register|kode|nomor|no|id)\b/i.test(judul);
+	/\b(register|kode|nomor|no|id|nip)\b/i.test(judul);
 
 /** Yang belum benar pada pemetaan, atau null bila sudah bisa dilanjutkan. */
 export function periksaTujuan(tujuan: Tujuan[], kolom: Kolom[]): string | null {

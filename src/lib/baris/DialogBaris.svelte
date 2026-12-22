@@ -13,7 +13,8 @@
 		kolom,
 		baris,
 		ontutup,
-		onsimpan
+		onsimpan,
+		onhapusorang
 	}: {
 		datasetId: number;
 		periode: string;
@@ -23,6 +24,7 @@
 		baris: BarisData | null;
 		ontutup: () => void;
 		onsimpan: () => void | Promise<void>;
+		onhapusorang: () => void;
 	} = $props();
 
 	const teks = (v: string | number | undefined) =>
@@ -140,6 +142,11 @@
 				<label class="flex flex-col gap-1 sm:col-span-2">
 					<span class="font-medium">Alasan perubahan</span>
 					<textarea bind:value={alasan} rows="2" required class="kotak"></textarea>
+					{#if kolom.some((k) => k.is_personal)}
+						<span style="color:var(--muted)"
+							>Jangan menulis nama atau NIP. Alasan tersimpan di riwayat.</span
+						>
+					{/if}
 				</label>
 			{/if}
 			{#if akibat}
@@ -150,6 +157,11 @@
 			{#if galat}<p class="text-red-700 sm:col-span-2" role="alert">{galat}</p>{/if}
 		</div>
 		<div class="px-5 py-3 border-t flex justify-end gap-2" style="border-color:var(--border)">
+			{#if baris && kolom.some((k) => k.is_personal)}
+				<div class="grow">
+					<Button varian="teks" onclick={onhapusorang}>Hapus data orang ini</Button>
+				</div>
+			{/if}
 			<Button onclick={ontutup}>Batal</Button>
 			<Button varian="utama" type="submit" disabled={proses}
 				>{proses ? 'Menyimpan…' : akibat ? 'Buka revisi dan simpan' : 'Simpan'}</Button

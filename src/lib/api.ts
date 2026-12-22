@@ -42,6 +42,8 @@ export interface Kolom {
   list_name: string | null;
   role: 'key' | 'group' | null;
   is_required: boolean;
+  /** Mengenali orang. Isinya tidak masuk riwayat dan tidak keluar aplikasi. */
+  is_personal: boolean;
 }
 
 export interface KolomInput {
@@ -57,6 +59,7 @@ export interface KolomInput {
   list_level?: string | null;
   is_required?: boolean;
   is_key?: boolean;
+  is_personal?: boolean;
 }
 
 /** Isi satu periode dari berkas: `peta` memasangkan kolom berkas dengan id kolom dataset. */
@@ -92,6 +95,8 @@ export interface BarisData {
   id: number;
   sel: (string | number | null)[];
   isi: Record<string, string | number>;
+  /** Data pribadinya sudah dihapus; tinggal bagian yang dihitung rekap. */
+  terhapus: boolean;
 }
 
 export interface HalamanBaris {
@@ -192,6 +197,8 @@ export interface BuatDatasetInput {
   row_kind?: 'acuan' | 'bebas';
   /** Sebutan satu baris bebas, misalnya "barang". */
   row_noun?: string;
+  /** Susunan kolom siap pakai. */
+  row_preset?: 'pegawai';
 }
 
 /** Satu lembar berkas sebelum diimpor. */
@@ -774,6 +781,8 @@ export interface PeriodePaket {
   periode: DatasetPeriod;
   metadata_kurang: number;
   dibatasi: boolean;
+  /** Kelompok rekap yang terlalu kecil pada data pribadi. */
+  rekap_kecil: string[];
   paket: { folder: string; data_version: number; created_at: string } | null;
 }
 
@@ -1035,6 +1044,9 @@ export const api = {
       invoke<number>('cmd_simpan_baris', { input }),
     hapus:         (datasetId: number, periodValue: string, id: number, alasan: string, bukaRevisi: boolean) =>
       invoke<void>('cmd_hapus_baris', { datasetId, periodValue, id, alasan, bukaRevisi }),
+    /** Hapus data pribadi seseorang dari semua periode; rekapnya tetap. */
+    hapusOrang:    (datasetId: number, id: number, alasan: string) =>
+      invoke<{ baris: number; periode: string[] }>('cmd_hapus_orang', { datasetId, id, alasan }),
     ekspor:        (datasetId: number, periodValue: string, path: string) =>
       invoke<number>('cmd_ekspor_baris', { datasetId, periodValue, path }),
     rekap:         (datasetId: number)       => invoke<Rekap[]>('cmd_daftar_rekap', { datasetId }),

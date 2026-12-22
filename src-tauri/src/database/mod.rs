@@ -30,9 +30,12 @@ pub mod record_column_service;
 pub mod record_service;
 pub mod record_quality;
 pub mod recap_service;
+pub mod personal_service;
 #[cfg(test)]
 mod dataset_umum_tests;
 #[cfg(test)]
 mod daftar_acuan_tests;
 #[cfg(test)]
 mod baris_bebas_tests;
+#[cfg(test)]
+mod data_pribadi_tests;

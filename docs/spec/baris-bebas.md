@@ -11,8 +11,7 @@ Saat setiap baris adalah satu barang, kegiatan, atau kejadian, dan bukan satu ba
 Katalog Data sebagai "Daftar rincian" dan tidak bisa diganti sesudahnya. Pengguna menulis sebutan satu baris
 ("barang") dan memilih rekapnya dirinci menurut daftar apa, atau tidak dirinci.
 
-Data per orang belum boleh dimasukkan: perlindungan data pribadinya baru ada di Tahap 4. Kolom berjudul seperti
-NIK atau nomor HP diberi peringatan saat impor dan tidak dipilih secara bawaan. Aplikasi tidak bisa mencegahnya.
+Data per orang mengikuti aturan tambahan di `data-pribadi.md`.
 
 ## Kolom
 
@@ -54,7 +53,7 @@ Rekap baru hanya dihitung untuk periode berstatus Draf. Periode lain dihitung sa
 ## Status dan jejak perubahan
 
 Mengubah data yang sudah diperiksa atau lebih mengembalikannya ke Draf, sama seperti `perbaikan-data.md`, dan
-harus disetujui operator. Isi baris sebelum dan sesudah tercatat di audit.
+harus disetujui operator. Isi baris sebelum dan sesudah tercatat di audit, kecuali kolom pribadi.
 
 ## Pemeriksaan
 
@@ -70,6 +69,7 @@ bermasalah dan menyebut paling banyak lima.
 | `negatif` | Angka negatif                                           | Peringatan |
 | `acuan`   | Isian dari daftar acuan yang sudah dinonaktifkan        | Peringatan |
 | `hilang`  | Pengenal di periode sebelumnya yang tidak ada lagi      | Peringatan |
+| `kecil`   | Kelompok rekap 1 sampai 4 orang pada data pribadi       | Peringatan |
 
 Cakupan tidak diperiksa, karena kelompok tanpa baris belum tentu terlewat.
 
