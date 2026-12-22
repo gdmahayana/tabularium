@@ -250,17 +250,43 @@ export interface BuatVariableInput {
   is_required?: boolean;
 }
 
-export interface EntriAuditLog {
+export interface SaringanRiwayat {
+  dataset_id: number | null;
+  jenis: '' | 'data' | 'status' | 'struktur' | 'acuan';
+  /** Batas waktu UTC; `sampai` tidak termasuk. */
+  dari: string | null;
+  sampai: string | null;
+}
+
+/** Satu kejadian, misalnya satu impor, yang bisa terdiri dari ratusan catatan. */
+export interface Peristiwa {
   id: number;
-  entity_type: string;
-  entity_id: number;
-  action: string;
-  field: string | null;
-  old_value: string | null;
-  new_value: string | null;
-  reason: string | null;
-  changed_by: string;
-  changed_at: string;
+  id_awal: number;
+  kunci: string;
+  waktu: string;
+  judul: string;
+  objek: string | null;
+  periode: string | null;
+  jumlah: string | null;
+  alasan: string | null;
+  oleh: string;
+  dibatalkan: boolean;
+  isi_ditutup: boolean;
+}
+
+export interface BarisRincian {
+  objek: string;
+  aksi: string;
+  kolom: string | null;
+  lama: string | null;
+  baru: string | null;
+}
+
+export interface RincianPeristiwa {
+  baris: BarisRincian[];
+  sisa: number;
+  isi_ditutup: boolean;
+  ada_terhapus: boolean;
 }
 
 export interface Label {
@@ -894,9 +920,14 @@ export const api = {
     daftar:    (datasetId: number)                 => invoke<Variable[]>('cmd_daftar_variable', { datasetId }),
     arsipkan:  (id: number)                        => invoke<void>('cmd_arsipkan_variable', { id }),
   },
-  audit: {
-    log: (entity_type: string, entity_id: number, limit?: number) =>
-      invoke<EntriAuditLog[]>('cmd_audit_log', { entityType: entity_type, entityId: entity_id, limit }),
+  riwayat: {
+    daftar: (saringan: SaringanRiwayat, sebelum?: number) =>
+      invoke<{ peristiwa: Peristiwa[]; masih_ada: boolean }>('cmd_riwayat_perubahan', { saringan, sebelum }),
+    rincian: (p: Peristiwa) =>
+      invoke<RincianPeristiwa>('cmd_rincian_perubahan', { idAwal: p.id_awal, id: p.id, kunci: p.kunci }),
+    /** Mengembalikan jumlah perubahan yang tercetak. */
+    cetak: (saringan: SaringanRiwayat, keterangan: [string, string][], zona: { menit: number; nama: string }, path: string) =>
+      invoke<number>('cmd_cetak_riwayat', { saringan, keterangan, zona, path }),
   },
   label: {
     daftar:        ()                              => invoke<Label[]>('cmd_daftar_label'),

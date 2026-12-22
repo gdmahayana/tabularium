@@ -113,20 +113,6 @@ pub struct RefUnit {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct EntriAuditLog {
-    pub id:          i64,
-    pub entity_type: String,
-    pub entity_id:   i64,
-    pub action:      String,
-    pub field:       Option<String>,
-    pub old_value:   Option<String>,
-    pub new_value:   Option<String>,
-    pub reason:      Option<String>,
-    pub changed_by:  String,
-    pub changed_at:  String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Label {
     pub id:   i64,
     pub name: String,

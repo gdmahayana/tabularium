@@ -18,7 +18,7 @@ Menu mengikuti empat tahap siklus Satu Data Daerah.
 | Pemeriksaan    | Persetujuan, Revisi                  | baru, tahap 3                     |
 | Penyebarluasan | Paket serah data                     | sudah ada                         |
 | Penyebarluasan | Lembar Input SDI, Registri pengajuan | Lembar Input SDI                  |
-| (bawah)        | Audit                                | Verifikasi & Audit (segera hadir) |
+| (bawah)        | Riwayat perubahan                    | Verifikasi & Audit (segera hadir) |
 | (bawah)        | Wilayah dan referensi                | baru (baca saja)                  |
 | (bawah)        | Cadangan dan pengaturan              | Pengaturan                        |
 
