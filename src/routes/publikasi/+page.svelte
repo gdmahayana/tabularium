@@ -62,7 +62,8 @@
 	const ditolak = $derived(
 		(data?.widgets ?? []).filter((w) => ids.includes(w.widget.id) && !w.boleh_publikasi)
 	);
-	const kartu = $derived(widgets.filter((w) => w.widget.kind === 'kartu'));
+	/** Lebar grafik (px) per ukuran widget di kertas A4: isi 682px, kisi 4 kolom, jarak 10px. */
+	const LEBAR_SEL: Record<string, number> = { kecil: 160, sedang: 336, lebar: 682 };
 	const daerah = $derived([...new Set(widgets.flatMap((w) => daerahWidget(w) ?? []))].join(', '));
 	const lain = $derived(widgets.filter((w) => w.widget.kind !== 'kartu'));
 	const sumber = $derived([...new Set(widgets.flatMap((w) => w.sumber))]);
@@ -142,7 +143,13 @@
 				if (opsi.png && (w.widget.kind === 'batang' || w.widget.kind === 'tren')) {
 					const svg = document.querySelector<SVGSVGElement>(`[data-widget="${w.widget.id}"] svg`);
 					if (svg) {
-						berkas.push({ nama: `${dasar}.png`, bytes: await svgKePng(svg) });
+						berkas.push({
+							nama: `${dasar}.png`,
+							bytes: await svgKePng(
+								svg,
+								Math.max(2, 1360 / (Number(svg.getAttribute('width')) || 680))
+							)
+						});
 						gambar = `<img src="${dasar}.png" alt="${judulWidget(w, periode).replaceAll('"', '&quot;')}" style="max-width:100%">`;
 					}
 				}
@@ -290,66 +297,64 @@
 					: ''}
 			</p>
 
-			{#if kartu.length > 0}
-				<div class="kartu-grid">
-					{#each kartu as w (w.widget.id)}
+			<!-- Susunan sama dengan Beranda: kisi 4 kolom, ukuran widget = lebar sel. -->
+			<div class="tata">
+				{#each widgets as w (w.widget.id)}
+					{@const ind = w.indikator[0] ?? { measure: null, unit: null }}
+					{#if w.widget.kind === 'kartu'}
 						{@const t = kartuTeks(w)}
-						<div class="kartu">
+						<div class="sel kartu u-{w.widget.size}">
 							<div class="k-judul">{judulWidget(w, periode)}</div>
 							<div class="k-nilai">{t.nilai}</div>
 							{#if t.ubah}<div class="k-ubah">{t.ubah}</div>{/if}
 						</div>
-					{/each}
-				</div>
-			{/if}
-
-			{#each lain as w (w.widget.id)}
-				{@const ind = w.indikator[0] ?? { measure: null, unit: null }}
-				<section class="blok" data-widget={w.widget.id}>
-					<h2>{nomor[w.widget.id]}. {judulWidget(w, periode)}</h2>
-					{#if w.widget.kind === 'batang'}
-						<GrafikBatang
-							judul={judulWidget(w, periode)}
-							{ind}
-							baris={w.rincian.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
-							rujukan={w.total?.nilai[0] ?? null}
-							labelRujukan={labelTotal(w)}
-							lebar={680}
-						/>
-					{:else if w.widget.kind === 'tren'}
-						<GrafikTren
-							judul={judulWidget(w, periode)}
-							{ind}
-							titik={w.tren[0] ?? []}
-							aktif={periode}
-							lebar={680}
-							tinggi={240}
-						/>
 					{:else}
-						<table class="tbl">
-							<thead>
-								<tr>
-									<th scope="col" class="kiri">{kolomBaris(w)}</th>
-									{#each w.indikator as i (i.id)}<th scope="col"
-											>{i.name}{i.unit ? ` (${i.unit})` : ''}</th
-										>{/each}
-								</tr>
-							</thead>
-							<tbody>
-								{#each barisTabel(w) as b (b.nama)}
-									<tr class={b.total ? 'total' : ''}>
-										<th scope="row" class="kiri">{b.nama}</th>
-										{#each b.nilai as v, k (k)}<td
-												>{formatNilai(v, w.indikator[k] ?? ind, false)}</td
-											>{/each}
-									</tr>
-								{/each}
-							</tbody>
-						</table>
+						<section class="sel blok u-{w.widget.size}" data-widget={w.widget.id}>
+							<h2>{nomor[w.widget.id]}. {judulWidget(w, periode)}</h2>
+							{#if w.widget.kind === 'batang'}
+								<GrafikBatang
+									judul={judulWidget(w, periode)}
+									{ind}
+									baris={w.rincian.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
+									rujukan={w.total?.nilai[0] ?? null}
+									labelRujukan={labelTotal(w)}
+									lebar={LEBAR_SEL[w.widget.size] ?? 680}
+								/>
+							{:else if w.widget.kind === 'tren'}
+								<GrafikTren
+									judul={judulWidget(w, periode)}
+									{ind}
+									titik={w.tren[0] ?? []}
+									aktif={periode}
+									lebar={LEBAR_SEL[w.widget.size] ?? 680}
+									tinggi={w.widget.size === 'lebar' ? 240 : 220}
+								/>
+							{:else}
+								<table class="tbl">
+									<thead>
+										<tr>
+											<th scope="col" class="kiri">{kolomBaris(w)}</th>
+											{#each w.indikator as i (i.id)}<th scope="col"
+													>{i.name}{i.unit ? ` (${i.unit})` : ''}</th
+												>{/each}
+										</tr>
+									</thead>
+									<tbody>
+										{#each barisTabel(w) as b, n (n)}
+											<tr class={b.total ? 'total' : ''}>
+												<th scope="row" class="kiri">{b.nama}</th>
+												{#each b.nilai as v, k (k)}<td
+														>{formatNilai(v, w.indikator[k] ?? ind, false)}</td
+													>{/each}
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							{/if}
+						</section>
 					{/if}
-					<p class="sumber">Sumber: {w.sumber.join('; ')}</p>
-				</section>
-			{/each}
+				{/each}
+			</div>
 
 			<footer class="kaki">
 				<div>Sumber: {sumber.join('; ')}, diolah {kop.penerbit}.</div>
@@ -449,41 +454,55 @@
 		color: #374151;
 		margin-bottom: 14px;
 	}
-	.kartu-grid {
+	.tata {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 10px;
-		margin-bottom: 16px;
+		margin-bottom: 14px;
+		align-items: start;
+	}
+	.sel {
+		break-inside: avoid;
+		min-width: 0;
+	}
+	.u-kecil {
+		grid-column: span 1;
+	}
+	.u-sedang {
+		grid-column: span 2;
+	}
+	.u-lebar {
+		grid-column: span 4;
 	}
 	.kartu {
-		border: 1px solid #9ca3af;
+		border: 1px solid #d1d5db;
 		border-radius: 6px;
 		padding: 8px 10px;
-		break-inside: avoid;
+		align-self: stretch;
 	}
 	.k-judul {
-		font-weight: 600;
+		font-size: 10.5px;
+		color: #4b5563;
+		line-height: 1.3;
 	}
 	.k-nilai {
-		font-size: 24px;
+		font-size: 20px;
 		font-weight: 700;
+		margin-top: 2px;
 	}
 	.k-ubah {
-		color: #374151;
-	}
-	.blok {
-		margin-bottom: 16px;
-		break-inside: avoid;
+		font-size: 10px;
+		color: #4b5563;
 	}
 	.blok h2,
 	.lampiran h3 {
-		font-size: 14px;
+		font-size: 12.5px;
 		font-weight: 600;
-		margin-bottom: 6px;
+		margin-bottom: 4px;
 	}
-	.sumber {
-		color: #374151;
-		margin-top: 4px;
+	.blok :global(svg) {
+		max-width: 100%;
+		height: auto;
 	}
 	.tbl {
 		width: 100%;

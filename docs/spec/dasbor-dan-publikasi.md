@@ -37,6 +37,9 @@ diubah. Tidak ada tab Hasil; hasil terbaru tingkat kabupaten ditampilkan sebagai
 
 - Hanya widget yang semua datanya berstatus Disetujui, Diserahkan, atau Diterima yang bisa
   dipilih. Gerbang yang sama diperiksa ulang di Rust (`cmd_tulis_publikasi`).
+- Susunan publikasi sama dengan Beranda: kisi 4 kolom, ukuran widget = lebar sel (kecil 1, sedang
+  2, lebar 4). Kartu sejajar, grafik sedang berdampingan. Sumber cukup sekali di kaki halaman.
+- Beranda memenuhi lebar jendela; grafik tetap ukuran aslinya dan berada di tengah sel.
 - Pratinjau A4 berkop DPMD (kop dan logo diatur di halaman Publikasi, disimpan di perangkat).
 - PDF dibuat lewat dialog cetak (Simpan sebagai PDF). Tidak butuh jaringan.
 - "Simpan berkas website" menulis satu folder `publikasi-{tahun}-{judul}` berisi:
