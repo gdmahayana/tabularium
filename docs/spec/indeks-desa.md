@@ -22,7 +22,10 @@
 
 ## Dataset bawaan "Indeks Desa"
 
-- Dibuat otomatis saat aplikasi dibuka (batch `sistem`, tercatat di audit), id disimpan di `app_config`
+Sejak migrasi 0015 dataset ini dipasang atas permintaan dari Katalog Data, untuk daftar wilayah yang dipilih.
+Database yang sudah memilikinya tidak berubah.
+
+- Dibuat saat dipasang (batch `sistem`, tercatat di audit), id disimpan di `app_config`
   dengan kunci `dataset_bawaan.indeks_desa`. Bila pengguna sudah punya dataset lain bernama sama, dataset
   itu tidak disentuh dan aplikasi meminta pengguna mengganti namanya.
 - Periode tahunan, satu baris = satu desa per tahun. Kelurahan tidak diukur Indeks Desa.

@@ -208,9 +208,9 @@ fn tabel_data(conn: &Connection, dp: &DatasetPeriod) -> Result<Tabel, String> {
 
     // Kolom pengenal baris: lengkap untuk wilayah, kode dan nama untuk daftar lain, tidak ada
     // untuk dataset tanpa acuan.
-    let pengenal: &[&str] = match list {
-        ref_list_service::WILAYAH => &["kode_wilayah", "nama_wilayah", "jenis_wilayah", "kecamatan"],
-        ref_list_service::TUNGGAL => &[],
+    let pengenal: &[&str] = match ref_list_service::jenis(conn, list)?.as_str() {
+        "wilayah" => &["kode_wilayah", "nama_wilayah", "jenis_wilayah", "kecamatan"],
+        "tunggal" => &[],
         _ => &["kode", "nama"],
     };
     let mut kepala: Vec<String> = pengenal.iter().map(|k| k.to_string()).collect();
@@ -653,7 +653,7 @@ fn laporan(
         m.indikator.len(),
         ds("klaster"),
         ds("jenis_data"),
-        if ref_list_service::acuan(conn, dp.dataset_id)?.0 == ref_list_service::WILAYAH {
+        if ref_list_service::jenis(conn, ref_list_service::acuan(conn, dp.dataset_id)?.0)? == "wilayah" {
             " Kode wilayah mengikuti kode Kementerian Dalam Negeri."
         } else {
             ""

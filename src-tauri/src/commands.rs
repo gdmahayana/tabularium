@@ -38,6 +38,8 @@ use crate::database::{
     package_service::{self, HasilPaket, PeriodePaket},
     entry_service::{self, IsiInput},
     ref_list_service,
+    ref_list_edit_service::{self, BarisInput, BarisKelola, Beda},
+    region_reference,
     correction_service::{self, HasilPerbaikan, Perbaikan, PerbaikanInput},
     wilayah_seed,
 };
@@ -61,25 +63,17 @@ impl DbState {
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| "tabularium-sidecar".to_string());
         let sidecar = Sidecar::spawn(&sidecar_exe).ok();
-        // Data wilayah Karangasem (kode Kemendagri 51.07): tambah yang belum ada dan
-        // perbaiki data bawaan lama berkode 5108. Gagal tidak menghalangi aplikasi dibuka.
-        match wilayah_seed::pastikan_wilayah_karangasem(&mut conn) {
+        // Versi awal menanam wilayah Karangasem dengan kode yang salah (5108). Database yang masih
+        // memuatnya diperbaiki; selain itu daftar wilayah sepenuhnya milik pengguna.
+        match wilayah_seed::perbaiki_bila_perlu(&mut conn) {
             Ok(l) if l != wilayah_seed::LaporanWilayah::default() => eprintln!("Wilayah Karangasem: {l:?}"),
             Ok(_) => {}
-            Err(e) => eprintln!("Data wilayah Karangasem tidak dapat disiapkan: {e}"),
+            Err(e) => eprintln!("Data wilayah lama tidak dapat diperbaiki: {e}"),
         }
-        // Dataset bawaan Indeks Desa (definisi saja; nilainya diimpor pengguna).
-        match indeks_desa::pastikan_dataset(&mut conn, "sistem")
-            .and_then(|id| indeks_desa::pastikan_indikator(&conn, id))
-        {
-            Ok(0) => {}
-            Ok(n) => eprintln!("Indikator Indeks Desa didaftarkan: {n}"),
-            Err(e) => eprintln!("Dataset atau indikator Indeks Desa tidak dapat disiapkan: {e}"),
-        }
-        if let Err(e) = indeks_desa::pastikan_dataset(&mut conn, "sistem")
-            .and_then(|id| indeks_desa::pastikan_metadata(&mut conn, id, "sistem"))
-        {
-            eprintln!("Metadata Indeks Desa tidak dapat disiapkan: {e}");
+        // Dataset Indeks Desa dipasang atas permintaan pengguna. Bila sudah ada, variabel dan
+        // indikator baru dari versi aplikasi ini ditambahkan.
+        if let Err(e) = indeks_desa::perbarui(&mut conn, "sistem") {
+            eprintln!("Dataset Indeks Desa tidak dapat diperbarui: {e}");
         }
         // Isi awal dasbor Beranda (sekali saja).
         if let Err(e) = dashboard_service::pastikan_bawaan(&conn) {
@@ -1043,6 +1037,180 @@ pub fn cmd_buat_acuan(state: State<DbState>, name: String, items: Vec<String>) -
 pub fn cmd_tambah_baris_acuan(state: State<DbState>, list_id: i64, items: Vec<String>) -> Result<usize, String> {
     let mut conn = kunci!(state);
     ref_list_service::tambah_baris(&mut conn, list_id, &items, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_isi_acuan(state: State<DbState>, list_id: i64) -> Result<Vec<BarisKelola>, String> {
+    let conn = kunci!(state);
+    ref_list_edit_service::isi(&conn, list_id)
+}
+
+/// Baris yang bisa dipilih sebagai tujuan hubungan daftar ini.
+#[tauri::command]
+pub fn cmd_pilihan_hubungan(state: State<DbState>, list_id: i64) -> Result<Vec<ref_list_service::BarisAcuan>, String> {
+    let conn = kunci!(state);
+    ref_list_edit_service::pilihan_hubungan(&conn, list_id)
+}
+
+/// Susunan daftar berubah: rekap indikator dihitung ulang supaya dasbor langsung benar.
+fn hitung_ulang(conn: &rusqlite::Connection) {
+    if let Err(e) = indicator_service::hitung_ulang_usang(conn) {
+        eprintln!("Indikator belum terhitung ulang setelah daftar acuan berubah: {e}");
+    }
+}
+
+#[tauri::command]
+pub fn cmd_simpan_baris_acuan(state: State<DbState>, input: BarisInput) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    ref_list_edit_service::simpan(&mut conn, &input, PENGGUNA)?;
+    hitung_ulang(&conn);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cmd_atur_baris_acuan_aktif(state: State<DbState>, id: i64, aktif: bool, alasan: String) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    ref_list_edit_service::atur_aktif(&mut conn, id, aktif, &alasan, PENGGUNA)?;
+    hitung_ulang(&conn);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cmd_ganti_nama_acuan(state: State<DbState>, list_id: i64, name: String) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    ref_list_edit_service::ganti_nama(&mut conn, list_id, &name, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_hapus_acuan(state: State<DbState>, list_id: i64) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    ref_list_edit_service::hapus(&mut conn, list_id, PENGGUNA)
+}
+
+/// Hubungkan daftar ke satu tingkat di daftar lain; kosong untuk melepas.
+#[tauri::command]
+pub fn cmd_atur_tujuan_acuan(
+    state: State<DbState>,
+    list_id: i64,
+    tujuan_id: Option<i64>,
+    tingkat: Option<String>,
+) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    ref_list_edit_service::atur_tujuan(&mut conn, list_id, tujuan_id.zip(tingkat), PENGGUNA)?;
+    hitung_ulang(&conn);
+    Ok(())
+}
+
+/// Isi daftar pembanding: berkas Excel/CSV, atau rujukan nasional bila `berkas` kosong.
+fn baca_pembanding(
+    state: &DbState,
+    list_id: i64,
+    berkas: Option<&str>,
+) -> Result<Vec<ref_list_edit_service::Baris>, String> {
+    let Some(path) = berkas else {
+        let conn = kunci!(state);
+        let baris = region_reference::baris(&ref_list_edit_service::kode_kabupaten(&conn, list_id)?, &[4, 6, 10]);
+        return if baris.is_empty() { Err("Daerah ini tidak ada di rujukan nasional.".into()) } else { Ok(baris) };
+    };
+    let sc = state.sidecar.as_ref().ok_or("Sidecar tidak tersedia. Berkas tidak dapat dibaca.")?;
+    let lembar = sc.call("inspect_file", json!({ "path": path }))?;
+    let mut sheet = None;
+    {
+        let conn = kunci!(state);
+        for (nama, l) in lembar.as_object().into_iter().flatten() {
+            let kolom: Vec<&str> = l["columns"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            if ref_list_edit_service::kolom_cocok(&conn, list_id, &kolom)? {
+                sheet = Some(nama.clone());
+                break;
+            }
+        }
+    }
+    let sheet = sheet.ok_or("Tidak ada lembar dengan kolom Nama di berkas ini.")?;
+    let hasil = sc.call("read_table", json!({ "path": path, "sheet": sheet, "out_dir": null }))?;
+    let tabel = cmd_baca_jsonl(hasil["out_path"].as_str().unwrap_or("").to_string())?;
+    let conn = kunci!(state);
+    ref_list_edit_service::baris_dari_tabel(&conn, list_id, &tabel)
+}
+
+#[tauri::command]
+pub fn cmd_banding_acuan(state: State<DbState>, list_id: i64, berkas: Option<String>) -> Result<Vec<Beda>, String> {
+    let baris = baca_pembanding(&state, list_id, berkas.as_deref())?;
+    let conn = kunci!(state);
+    ref_list_edit_service::banding(&conn, list_id, &baris)
+}
+
+#[tauri::command]
+pub fn cmd_terapkan_acuan(
+    state: State<DbState>,
+    list_id: i64,
+    berkas: Option<String>,
+    pilihan: Vec<String>,
+    alasan: String,
+) -> Result<usize, String> {
+    let baris = baca_pembanding(&state, list_id, berkas.as_deref())?;
+    let mut conn = kunci!(state);
+    let n = ref_list_edit_service::terapkan(&mut conn, list_id, &baris, &pilihan, &alasan, PENGGUNA)?;
+    hitung_ulang(&conn);
+    Ok(n)
+}
+
+/// Simpan isi daftar ke Excel. Berkasnya bisa disunting lalu dipakai lagi untuk memperbarui.
+#[tauri::command]
+pub fn cmd_ekspor_acuan(state: State<DbState>, list_id: i64, path: String) -> Result<(), String> {
+    let (isi, daftar) = {
+        let conn = kunci!(state);
+        (ref_list_edit_service::isi(&conn, list_id)?, ref_list_service::daftar(&conn)?)
+    };
+    let l = daftar.iter().find(|l| l.id == list_id).ok_or("Daftar acuan tidak ditemukan.")?;
+    let mut kolom = vec!["Kode", "Nama"];
+    if l.kind == "wilayah" {
+        kolom.extend(["Tingkat", "Kecamatan"]);
+    } else if l.link_list_id.is_some() {
+        kolom.push("Terhubung ke");
+    }
+    let rows: Vec<Value> = isi
+        .iter()
+        .filter(|b| b.valid_to.is_none())
+        .map(|b| {
+            let mut r = vec![json!(b.kode), json!(b.nama)];
+            if l.kind == "wilayah" {
+                r.extend([json!(b.jenis), json!(b.kecamatan)]);
+            } else if l.link_list_id.is_some() {
+                r.push(json!(b.hubungan));
+            }
+            json!(r)
+        })
+        .collect();
+    let sc = state.sidecar.as_ref().ok_or("Sidecar tidak tersedia. Ekspor Excel tidak dapat dijalankan.")?;
+    sc.call("write_xlsx", json!({
+        "out_path": path,
+        "sheets": [{ "name": "Daftar", "columns": kolom, "rows": rows }],
+    }))?;
+    Ok(())
+}
+
+/// Provinsi (`induk` kosong) atau kabupaten/kota di rujukan nasional.
+#[tauri::command]
+pub fn cmd_pilihan_rujukan(induk: Option<String>) -> Vec<region_reference::Pilihan> {
+    region_reference::pilihan(induk.as_deref())
+}
+
+#[tauri::command]
+pub fn cmd_pasang_rujukan(state: State<DbState>, kode: String) -> Result<i64, String> {
+    let mut conn = kunci!(state);
+    ref_list_edit_service::pasang_rujukan(&mut conn, &kode, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_indeks_desa_terpasang(state: State<DbState>) -> Result<bool, String> {
+    let conn = kunci!(state);
+    indeks_desa::terpasang(&conn)
+}
+
+#[tauri::command]
+pub fn cmd_pasang_indeks_desa(state: State<DbState>, list_id: i64) -> Result<i64, String> {
+    let mut conn = kunci!(state);
+    indeks_desa::pasang(&mut conn, list_id, PENGGUNA)
 }
 
 /// Nilai baru yang diketik langsung. Indikatornya dihitung sesudahnya, sama seperti impor.

@@ -21,6 +21,8 @@
 	import {
 		barisTabel,
 		kolomBaris,
+		labelTotal,
+		daerahWidget,
 		csvWidget,
 		formatNilai,
 		htmlWidget,
@@ -61,7 +63,7 @@
 		(data?.widgets ?? []).filter((w) => ids.includes(w.widget.id) && !w.boleh_publikasi)
 	);
 	const kartu = $derived(widgets.filter((w) => w.widget.kind === 'kartu'));
-	const adaWilayah = $derived(widgets.some((w) => w.rincian_label === 'kecamatan'));
+	const daerah = $derived([...new Set(widgets.flatMap((w) => daerahWidget(w) ?? []))].join(', '));
 	const lain = $derived(widgets.filter((w) => w.widget.kind !== 'kartu'));
 	const sumber = $derived([...new Set(widgets.flatMap((w) => w.sumber))]);
 	const status = $derived([...new Set(widgets.map((w) => label('status_dataset', w.status)))]);
@@ -283,8 +285,8 @@
 			<div class="eyebrow">Statistik Sektoral</div>
 			<h1>{judul}</h1>
 			<p class="sub">
-				Periode data: {periode}{pembanding ? `, dibandingkan ${pembanding}` : ''}{adaWilayah
-					? ` · Wilayah: Kabupaten ${data.kabupaten ?? ''}`
+				Periode data: {periode}{pembanding ? `, dibandingkan ${pembanding}` : ''}{daerah
+					? ` · Wilayah: ${daerah}`
 					: ''}
 			</p>
 
@@ -311,7 +313,7 @@
 							{ind}
 							baris={w.rincian.map((k) => ({ nama: k.name, nilai: k.nilai[0] ?? null }))}
 							rujukan={w.total?.nilai[0] ?? null}
-							labelRujukan={w.rincian_label === 'kecamatan' ? 'Kabupaten' : (w.total?.name ?? '')}
+							labelRujukan={labelTotal(w)}
 							lebar={680}
 						/>
 					{:else if w.widget.kind === 'tren'}

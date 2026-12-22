@@ -1,0 +1,35 @@
+# Rujukan kode wilayah
+
+`wilayah.csv` berisi kode dan nama 38 provinsi, 514 kabupaten/kota, serta seluruh kecamatan, desa,
+dan kelurahan di Indonesia menurut Kepmendagri 300.2.2-2138 Tahun 2025 dan pemutakhirannya
+(300.2.2-2430 Tahun 2025).
+
+Sumber: `db/wilayah.sql` dari <https://github.com/cahyadsn/wilayah>, diambil 22 Desember 2026, dibuat
+ulang dengan `scripts/buat_rujukan_wilayah.py`. Isinya data publik, bukan data pengguna.
+
+Berkas sumber berlisensi MIT:
+
+```text
+MIT License
+
+Copyright (c) 2017-2025 Cahya DSN
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```

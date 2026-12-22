@@ -96,12 +96,17 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0014_reference_list",
         sql: include_str!("../../migrations/0014_reference_list.sql"),
     },
+    Migration {
+        version: 15,
+        name: "0015_list_link",
+        sql: include_str!("../../migrations/0015_list_link.sql"),
+    },
 ];
 
 /// Migrasi yang membangun ulang tabel yang dirujuk tabel lain. SQLite hanya bisa melakukannya
 /// dengan `foreign_keys` OFF, dan pengaturan itu tidak bisa diubah di dalam transaksi. Sebagai
 /// gantinya relasi diperiksa dan isi setiap tabel dibandingkan sebelum commit.
-const BANGUN_ULANG: &[i64] = &[14];
+const BANGUN_ULANG: &[i64] = &[14, 15];
 
 /// SHA-256 dari isi SQL. Akhir baris dinormalisasi agar hasilnya sama di Windows dan Linux.
 pub fn checksum(sql: &str) -> String {
@@ -521,7 +526,7 @@ mod tests {
         assert_eq!(jumlah(), 1);
         let isi = crate::database::backup::daftar_backup(&cadangan).unwrap().remove(0);
         let c = Connection::open(isi).unwrap();
-        assert_eq!(migrasi_tertunda(&c).unwrap(), ["0014_reference_list"]);
+        assert_eq!(migrasi_tertunda(&c).unwrap(), ["0014_reference_list", "0015_list_link"]);
         // Sudah terbaru, atau baru dibuat: tidak ada cadangan tambahan.
         drop(buka_dengan_cadangan(&db, &cadangan).unwrap());
         drop(buka_dengan_cadangan(&dir.path().join("baru.sqlite"), &cadangan).unwrap());

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Data wilayah bawaan Kabupaten Karangasem (kode Kemendagri 51.07).
 //!
-//! * Dijalankan saat aplikasi dibuka ([pastikan_wilayah_karangasem]), bukan sebagai
+//! * Dijalankan saat aplikasi dibuka ([perbaiki_bila_perlu]) hanya untuk data lama, bukan sebagai
 //!   migrasi, agar tes in-memory bebas memakai data wilayah sintetis sendiri.
 //! * Sumber kode dan nama: Kepmendagri tentang kode dan data wilayah administrasi
 //!   pemerintahan, disalin dari github.com/cahyadsn/wilayah (`db/wilayah.sql`).
@@ -317,6 +317,20 @@ impl Penulis<'_, '_> {
             },
         )
     }
+}
+
+/// Perbaiki data bawaan versi awal. Kode 5108 sebenarnya Buleleng, jadi perbaikan hanya berjalan
+/// bila 5108 tercatat bernama Karangasem.
+pub fn perbaiki_bila_perlu(conn: &mut Connection) -> Result<LaporanWilayah, String> {
+    let perlu: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM ref_unit
+                            WHERE list_id = 1 AND code = '5108' AND name = 'Karangasem' AND valid_to IS NULL)",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("Gagal memeriksa data wilayah lama: {e}"))?;
+    if perlu { pastikan_wilayah_karangasem(conn) } else { Ok(LaporanWilayah::default()) }
 }
 
 /// Pastikan data wilayah Karangasem lengkap dan benar. Aman dijalankan berulang:
