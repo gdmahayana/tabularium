@@ -165,7 +165,7 @@
 	}
 </script>
 
-<div class="p-6 max-w-[1280px] flex flex-col gap-5">
+<div class="dasbor p-6 w-full flex flex-col gap-5">
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<div class="flex items-center gap-3 min-w-0">
 			<label for="pilih-dataset" class="sr-only">Dataset</label>
@@ -370,3 +370,13 @@
 		await muat();
 	}}
 />
+
+<style>
+	/* Dasbor memenuhi jendela; grafik tetap ukuran aslinya (teks tidak membesar), di tengah sel. */
+	.dasbor :global(article svg) {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		margin: 0 auto;
+	}
+</style>
