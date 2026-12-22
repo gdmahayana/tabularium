@@ -3,6 +3,7 @@ pub mod commands;
 pub mod data_lama;
 pub mod database;
 pub mod expression;
+pub mod pdf;
 pub mod sidecar;
 
 use tauri::Manager;
@@ -103,6 +104,17 @@ pub fn run() {
             commands::cmd_daftar_observasi,
             commands::cmd_generate_template,
             commands::cmd_buka_file,
+            commands::cmd_pilihan_metadata,
+            commands::cmd_daftar_kegiatan,
+            commands::cmd_simpan_kegiatan,
+            commands::cmd_arsipkan_kegiatan,
+            commands::cmd_ambil_metadata_dataset,
+            commands::cmd_simpan_metadata_dataset,
+            commands::cmd_metadata_variabel,
+            commands::cmd_simpan_metadata_variabel,
+            commands::cmd_kelengkapan_metadata,
+            commands::cmd_daftar_paket,
+            commands::cmd_buat_paket,
         ])
         .setup(|app| {
             let data_dir = app.path().app_data_dir()

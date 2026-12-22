@@ -10,7 +10,7 @@
 //! AREA BERISIKO: menentukan boleh tidaknya data keluar dari status draf.
 use crate::database::audit::{catat_audit, EntriAudit};
 use crate::database::dataset_period_service::{self, DatasetPeriod};
-use crate::database::{indeks_desa, indicator_service};
+use crate::database::{indeks_desa, indicator_service, metadata_service};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -76,6 +76,8 @@ pub struct HasilPeriksa {
     pub tanpa_catatan: usize,
     /// True bila syarat gerbang ke status diperiksa terpenuhi.
     pub siap: bool,
+    /// Banyaknya bagian metadata wajib yang belum lengkap (KF-11).
+    pub metadata_kurang: usize,
     pub temuan: Vec<Temuan>,
 }
 
@@ -1078,13 +1080,15 @@ pub fn periksa_tx(tx: &Transaction, dp: &DatasetPeriod, oleh: &str) -> Result<Ha
 
     let galat = temuan.iter().filter(|t| t.severity == "fail").count();
     let tanpa_catatan = temuan.iter().filter(|t| t.severity != "fail" && t.note.is_none()).count();
+    let metadata_kurang = metadata_service::kelengkapan(tx, dp.dataset_id)?.kekurangan.len();
     Ok(HasilPeriksa {
         periode: dp.clone(),
         ada_data,
         galat,
         peringatan: temuan.len() - galat,
         tanpa_catatan,
-        siap: ada_data && galat == 0 && tanpa_catatan == 0,
+        siap: ada_data && galat == 0 && tanpa_catatan == 0 && metadata_kurang == 0,
+        metadata_kurang,
         temuan,
     })
 }
@@ -1180,6 +1184,9 @@ pub fn gerbang(tx: &Transaction, dp: &DatasetPeriod, oleh: &str) -> Result<(), S
         if h.tanpa_catatan > 0 {
             sebab.push(format!("{} peringatan tanpa catatan", h.tanpa_catatan));
         }
+        if sebab.is_empty() {
+            return metadata_service::wajib_lengkap(tx, dp.dataset_id);
+        }
         return Err(format!(
             "Belum bisa ditandai diperiksa: masih ada {}. Selesaikan di menu Kualitas Data.",
             sebab.join(" dan ")
@@ -1246,6 +1253,7 @@ mod tests {
             )
             .unwrap();
         }
+        metadata_service::lengkapi_uji(&mut c, 1);
         c
     }
 
@@ -1313,6 +1321,15 @@ mod tests {
         isi_rapi(&mut c, "2026", 8);
         let h = periksa(&mut c, 1, "2026", "uji").unwrap();
         assert!(h.siap, "{:?}", h.temuan);
+    }
+
+    #[test]
+    fn metadata_kurang_membuat_data_belum_siap() {
+        let mut c = db();
+        isi_rapi(&mut c, "2026", 8);
+        c.execute("UPDATE dataset_metadata SET data_kind = NULL", []).unwrap();
+        let h = periksa(&mut c, 1, "2026", "uji").unwrap();
+        assert!(!h.siap && h.metadata_kurang == 1 && h.galat == 0);
     }
 
     #[test]

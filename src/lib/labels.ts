@@ -70,7 +70,24 @@ export const LABEL = {
 		value_date: 'Nilai (tanggal)',
 		value_status: 'Status nilai',
 		value: 'Nilai',
-		validation_note: 'Catatan pemeriksaan'
+		validation_note: 'Catatan pemeriksaan',
+		activity_id: 'Kegiatan statistik',
+		cluster: 'Klaster',
+		access_class: 'Klasifikasi',
+		data_kind: 'Jenis data',
+		primary_producer: 'Produsen data',
+		compiler: 'Pengompilasi',
+		collection_time: 'Waktu pengumpulan',
+		update_schedule: 'Jadwal pemutakhiran',
+		data_list_year: 'Tahun Daftar Data',
+		data_list_ba_number: 'Nomor berita acara',
+		data_list_ba_date: 'Tanggal berita acara',
+		alias: 'Alias',
+		selection_ref: 'Referensi pemilihan',
+		time_ref: 'Referensi waktu',
+		value_domain: 'Klasifikasi isian',
+		question_text: 'Kalimat pertanyaan',
+		is_public: 'Dapat diakses umum'
 	}
 } as const satisfies Record<string, Record<string, string>>;
 

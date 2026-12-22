@@ -1,10 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { goto } from '$app/navigation';
-  import { api, type Dataset, type Variable, type BuatVariableInput, type EntriAuditLog } from '#lib/api';
+  import { afterNavigate, goto } from '$app/navigation';
+  import { api, type Dataset, type Variable, type BuatVariableInput, type EntriAuditLog,
+           type MetadataVariabel } from '#lib/api';
   import Tabs from '#lib/ui/Tabs.svelte';
   import StatusPeriode from '#lib/StatusPeriode.svelte';
+  import TabMetadata from '#lib/metadata/TabMetadata.svelte';
+  import DialogVariabel from '#lib/metadata/DialogVariabel.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import { label, adalahStatusNilaiKosong } from '#lib/labels';
   import { formatAngka, formatWaktu } from '#lib/format';
@@ -13,9 +16,11 @@
   let dataset   = $state<Dataset | null>(null);
   let variabel  = $state<Variable[]>([]);
   let audit     = $state<EntriAuditLog[]>([]);
-  let tab       = $state<'variabel' | 'data' | 'status' | 'riwayat'>(
-    page.url.searchParams.get('tab') === 'status' ? 'status' : 'variabel'
-  );
+  type NamaTab = 'variabel' | 'metadata' | 'data' | 'status' | 'riwayat';
+  const TAB_LANGSUNG: NamaTab[] = ['variabel', 'metadata', 'status'];
+  let tab       = $state<NamaTab>('variabel');
+  afterNavigate(() => { tab = TAB_LANGSUNG.find((t) => t === page.url.searchParams.get('tab')) ?? tab; });
+  let ubah_var  = $state<MetadataVariabel | null>(null);
   let obs_period = $state('');
   let obs = $state<{periods:string[];period:string;variabel:{id:number;name:string;code:string}[];baris:Record<string,unknown>[];total:number;ditampilkan:number}|null>(null);
   let obs_loading = $state(false);
@@ -70,6 +75,15 @@
       audit    = await api.audit.log('dataset', id, 50);
     } catch (e) { form_var_error = String(e); }
     finally { form_var_loading = false; }
+  }
+
+  async function buka_ubah(var_id: number) {
+    try { ubah_var = (await api.metadata.variabel(id)).find((v) => v.variable_id === var_id) ?? null; }
+    catch (e) { error = String(e); }
+  }
+
+  async function segarkan() {
+    [variabel, audit] = await Promise.all([api.variable.daftar(id), api.audit.log('dataset', id, 50)]);
   }
 
   let arsip_target = $state<{ id: number; nama: string } | null>(null);
@@ -136,6 +150,7 @@
     <Tabs
       tabs={[
         { nilai: 'variabel', label: 'Variabel' },
+        { nilai: 'metadata', label: 'Metadata' },
         { nilai: 'data', label: 'Data' },
         { nilai: 'status', label: 'Status per periode' },
         { nilai: 'riwayat', label: 'Riwayat Perubahan' },
@@ -147,6 +162,11 @@
     <!-- Tab: Status per periode -->
     {#if tab === 'status'}
       <StatusPeriode datasetId={id} onberubah={async () => { audit = await api.audit.log('dataset', id, 50); }} />
+    {/if}
+
+    <!-- Tab: Metadata -->
+    {#if tab === 'metadata'}
+      <TabMetadata datasetId={id} onberubah={segarkan} />
     {/if}
 
     <!-- Tab: Variabel -->
@@ -243,6 +263,10 @@
                   <td class="px-4 py-2.5" style="color:var(--muted)">{v.unit ?? '—'}</td>
                   <td class="px-4 py-2.5">{v.is_required ? '✓' : ''}</td>
                   <td class="px-4 py-2.5 text-right">
+                    <button onclick={() => buka_ubah(v.id)}
+                            class="text-xs hover:underline mr-3" style="color:var(--primary)">
+                      Ubah
+                    </button>
                     <button onclick={() => arsipkan(v.id, v.name)}
                             class="text-xs hover:underline" style="color:var(--muted)">
                       Arsipkan
@@ -385,3 +409,5 @@
   labelKonfirmasi="Arsipkan"
   onkonfirmasi={konfirmasi_arsip}
 />
+
+<DialogVariabel bind:variabel={ubah_var} ondisimpan={segarkan} />

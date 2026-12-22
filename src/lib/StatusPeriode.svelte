@@ -237,9 +237,15 @@
 					<p class="text-red-700" role="alert">
 						{fGalat}
 						{#if aksi.l.ke === 'diperiksa'}
-							<a class="underline" href={tautanKualitas(datasetId, aksi.p.period_value)}
-								>Buka Kualitas Data</a
+							<a
+								class="underline"
+								href={fGalat.includes('etadata')
+									? `/katalog/${datasetId}?tab=metadata`
+									: tautanKualitas(datasetId, aksi.p.period_value)}
+								>{fGalat.includes('etadata') ? 'Lengkapi metadata' : 'Buka Kualitas Data'}</a
 							>
+						{:else if aksi.l.ke === 'diserahkan'}
+							<a class="underline" href="/paket">Buka Paket serah data</a>
 						{/if}
 					</p>
 				{/if}

@@ -20,3 +20,5 @@ pub mod dataset_period_service;
 pub mod dashboard_service;
 pub mod quality_service;
 pub mod correction_service;
+pub mod metadata_service;
+pub mod package_service;

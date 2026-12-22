@@ -3,7 +3,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
-           type Dataset } from '#lib/api';
+           type Dataset, type PilihanMetadata } from '#lib/api';
+  import { page } from '$app/state';
   import Button from '#lib/ui/Button.svelte';
   import { formatNilai } from '#lib/format-dasbor';
 
@@ -38,10 +39,7 @@
   let simpan_galat = $state('');
   let menyimpan = $state(false);
 
-  const UKURAN: Record<string, string> = {
-    jumlah: 'Jumlah', persentase: 'Persentase', rasio: 'Rasio', indeks: 'Indeks',
-    rata_rata: 'Rata-rata', selisih: 'Selisih'
-  };
+  let ukuran = $state<PilihanMetadata[]>([]);
   const CARA: Record<string, string> = {
     sum: 'jumlah nilai', count: 'banyaknya wilayah yang berisi', count_text: 'banyaknya wilayah dengan isian',
   };
@@ -49,10 +47,14 @@
   async function muat() {
     loading = true; error = '';
     try {
-      [indicators, datasets] = await Promise.all([api.indicator.daftar(), api.dataset.daftar()]);
+      [indicators, datasets, ukuran] = await Promise.all([
+        api.indicator.daftar(), api.dataset.daftar(),
+        api.metadata.pilihan().then(p => p.filter(x => x.kind === 'ukuran')),
+      ]);
       for (const d of datasets) variables[d.id] = await api.variable.daftar(d.id);
       if (pilih === null || !indicators.some(i => i.id === pilih)) {
-        const awal = indicators.find(i => i.code === 'indeks_desa_persen_mandiri') ?? indicators[0];
+        const minta = Number(page.url.searchParams.get('indikator'));
+        const awal = indicators.find(i => i.id === minta) ?? indicators.find(i => i.code === 'indeks_desa_persen_mandiri') ?? indicators[0];
         if (awal) await pilihIndikator(awal.id);
       }
     } catch (e) { error = String(e); }
@@ -309,7 +311,7 @@
             <label class="flex flex-col gap-1"><span class="text-xs font-medium">Ukuran</span>
               <select bind:value={ms.measure} class="border rounded px-2 py-1.5" style="border-color:var(--border)">
                 <option value={null}>— pilih —</option>
-                {#each Object.entries(UKURAN) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+                {#each ukuran as u (u.code)}<option value={u.code}>{u.name}</option>{/each}
               </select></label>
             <label class="flex flex-col gap-1"><span class="text-xs font-medium">Satuan</span>
               <input bind:value={detail.unit} class="border rounded px-2 py-1.5" style="border-color:var(--border)" /></label>

@@ -2,35 +2,38 @@
 
 - **PRD:** KF-11 sampai KF-14
 - **Dasar:** Peraturan BPS 5/2020 (juknis metadata statistik), Peraturan BPS 10/2023 (standar data statistik)
-- **Status:** Rancangan. Daftar isian harus dicocokkan dengan formulir aplikasi metadata BPS sebelum migrasi ditulis
-  (pertanyaan terbuka PRD nomor 1).
+- **Dasar tambahan:** UU 28/2026 Pasal 23 sampai 25 (klaster, klasifikasi, jenis data) dan Pasal 53 (isi metadata)
+- **Status:** Diterapkan (migrasi 0013). Isian MS-Keg, MS-Var, dan MS-Ind mengikuti formulir Peraturan BPS 5/2020;
+  format nasional dari PP pelaksana UU 28/2026 belum terbit.
 
-## Keadaan sekarang
+## Tabel
 
-| Entitas     | Kolom yang sudah ada                                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `variable`  | `name`, `code`, `concept`, `definition`, `data_type`, `unit`, `is_required` (antarmuka hanya mengisi `definition`; `concept` tidak pernah terisi)      |
-| `indicator` | `code`, `name`, `definition`, `interpretation`, `unit`, `formula`, `aggregation_rule`, `method_version`, variabel pembangun lewat `indicator_variable` |
-| MS-Keg      | Belum ada                                                                                                                                              |
+| Tabel                  | Isi                                                                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ref_metadata_option`  | Pilihan klaster, klasifikasi, jenis data, cara pengumpulan, ukuran, dan daftar singkatan. Berubah lewat migrasi, bukan lewat kode. |
+| `statistical_activity` | MS-Keg. Satu kegiatan bisa memayungi banyak dataset.                                                                               |
+| `dataset_metadata`     | Penandaan UU 28/2026, produsen, pengompilasi, jadwal, kegiatan, dan rujukan Daftar Data.                                           |
+| `variable_metadata`    | Isian MS-Var yang belum ada di `variable`.                                                                                         |
+| `indicator_metadata`   | MS-Ind (migrasi 0009), kini dengan ukuran dari `ref_metadata_option`.                                                              |
 
-## Isian yang ditambahkan
+Setiap perubahan isian dataset, kegiatan, dan variabel tercatat di audit per kolom.
 
-**MS-Var** (tabel `variable` atau tabel pendamping `variable_metadata`):
-alias, referensi pemilihan, referensi waktu, klasifikasi isian, aturan validasi tertulis (diturunkan dari
-`validation_rule`), kalimat pertanyaan, dapat diakses umum (ya/tidak).
+Catatan isian:
 
-**MS-Ind** (tabel pendamping `indicator_metadata`, dibuat di migrasi 0009; diisi untuk indikator bawaan
-Indeks Desa, ditampilkan di menu Indikator, belum bisa diubah lewat antarmuka; ukuran ditambah `selisih`):
-konsep, ukuran (`jumlah`, `persentase`, `rasio`, `indeks`, `rata_rata`), klasifikasi penyajian,
-komposit (ya/tidak), indikator pembangun, level estimasi (`kabupaten`, `kecamatan`, `desa`), kumulatif
-(ya/tidak), kegiatan penghasil (FK ke `statistical_activity`).
+- Klaster memuat enam pilihan Pasal 23 ditambah "Belum ada klaster yang sesuai", karena rinciannya
+  menunggu peraturan pemerintah.
+- Blok rancangan sampel MS-Keg tidak disediakan, karena kegiatan DPMD adalah kompilasi.
+- Isian "kumulatif" tidak ada di formulir MS-Ind Peraturan BPS 5/2020, jadi tidak ditambahkan.
+- Tahun kegiatan, alias, referensi pemilihan, dan referensi waktu boleh kosong. Saat diekspor nilainya
+  mengikuti periode data, kode variabel, sumber dataset, dan periode data.
+- Produsen dan pengompilasi diusulkan otomatis bila sumbernya Prodeskel, Siskeudes, atau SID: produsen
+  pemerintah desa, pengompilasi DPMD (keputusan pengguna 21 Des 2026). Pengguna tetap yang menyimpan.
 
-**MS-Keg** (tabel baru `statistical_activity`):
-judul, tahun, jenis kegiatan (bawaan: kompilasi produk administrasi), penyelenggara, penanggung jawab,
-tujuan, cakupan wilayah (bawaan 51.07), frekuensi, jadwal, metode pengumpulan, sarana pengumpulan, unit
-observasi, daftar variabel (dari dataset yang dipayungi). Dataset mendapat kolom `activity_id`.
+## Klasifikasi terbatas dan tertutup
 
-**Rujukan Daftar Data** pada `dataset`: `data_list_year`, `data_list_ba_number`, `data_list_ba_date`.
+Data berklasifikasi terbatas atau tertutup tidak masuk Lembar Input SDI, lembar input portal di paket, dan
+publikasi. Indikator yang memakai salah satu dataset seperti itu ikut dibatasi. Klasifikasi yang belum diisi
+tidak membatasi, tetapi metadatanya belum lengkap.
 
 ## Pemeriksaan kaidah nama (KF-12)
 
@@ -42,12 +45,17 @@ Peringatan (bukan galat) bila:
 
 Daftar ukuran dan singkatan disimpan sebagai data referensi, bukan di kode.
 
+Peringatan tampil sebagai saran di tab Metadata dan di laporan pemeriksaan. Saran tidak menghalangi, karena
+nama indikator RPJMD ditetapkan dengan Perda.
+
 ## Kelengkapan
 
-Setiap entitas punya status kelengkapan metadata (lengkap/belum) yang dihitung dari isian wajib.
-Dataset-periode tidak bisa pindah ke `diperiksa` bila metadata variabel atau indikatornya belum lengkap.
+Kelengkapan dihitung dari isian wajib dataset, kegiatannya, variabelnya, dan indikator yang memakainya.
+Dataset-periode tidak bisa pindah ke `diperiksa` dan paket tidak bisa dibuat selama masih ada yang kurang.
 
 ## Ekspor
 
-- XLSX dengan satu sheet per jenis (MS-Keg, MS-Var, MS-Ind), urutan kolom mengikuti formulir BPS.
-- JSON dengan struktur yang sama, untuk arsip dan pertukaran.
+Metadata diekspor sebagai bagian paket serah data (`paket-serah-data.md`):
+
+- XLSX: sheet Dataset, MS-Keg, MS-Var, MS-Ind, dan Riwayat.
+- JSON dengan isi yang sama, karena UU 28/2026 Pasal 53 meminta metadata yang bisa dibaca mesin.

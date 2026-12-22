@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-import json, tempfile, pathlib, re
+import io, json, tempfile, pathlib, re, zipfile
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
@@ -155,8 +155,27 @@ def _write_xlsx(params):
         ws.column_dimensions["A"].width = 28
         for i in range(2, len(columns) + 1):
             ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 18
-    wb.save(out_path)
+    if params.get("deterministic"):
+        _simpan_tetap(wb, out_path)
+    else:
+        wb.save(out_path)
     return {"out_path": out_path}
+
+# Waktu paling awal yang bisa dicatat ZIP.
+_WAKTU_TETAP = (1980, 1, 1, 0, 0, 0)
+
+def _simpan_tetap(wb, out_path):
+    """Simpan tanpa jejak waktu, supaya isi yang sama menghasilkan berkas yang sama persis."""
+    buf = io.BytesIO()
+    wb.save(buf)
+    with zipfile.ZipFile(buf) as asal, zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as tujuan:
+        for nama in asal.namelist():
+            isi = asal.read(nama)
+            if nama == "docProps/core.xml":
+                isi = re.sub(rb"(<dcterms:(created|modified)[^>]*>)[^<]*", rb"\g<1>1980-01-01T00:00:00Z", isi)
+            info = zipfile.ZipInfo(nama, _WAKTU_TETAP)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            tujuan.writestr(info, isi)
 
 METHODS = {"write_xlsx": _write_xlsx, "inspect_file": _inspect_file, "read_table": _read_table, "generate_template": _generate_template, "match_units": _match_units}
 
