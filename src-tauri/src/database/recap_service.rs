@@ -213,7 +213,7 @@ pub(crate) fn buat_tx(tx: &Transaction, i: &RekapInput, batch: i64, oleh: &str) 
             unit: satuan,
             formula: "n".into(),
             aggregation_rule: None,
-            variables: vec![IndicatorVariabel {
+            unit_counts: vec![], variables: vec![IndicatorVariabel {
                 variable_id: id,
                 alias: "n".into(),
                 aggregate: "sum".into(),
@@ -242,7 +242,8 @@ pub fn arsipkan(conn: &mut Connection, variable_id: i64, oleh: &str) -> Result<(
         .query_row(
             "SELECT i.name FROM indicator i JOIN indicator_variable iv ON iv.indicator_id = i.id
              WHERE iv.variable_id = ?1 AND i.archived_at IS NULL
-               AND EXISTS (SELECT 1 FROM indicator_variable x WHERE x.indicator_id = i.id AND x.variable_id <> ?1) LIMIT 1",
+               AND (EXISTS (SELECT 1 FROM indicator_variable x WHERE x.indicator_id = i.id AND x.variable_id <> ?1)
+                    OR EXISTS (SELECT 1 FROM indicator_unit_count c WHERE c.indicator_id = i.id)) LIMIT 1",
             [variable_id],
             |r| r.get(0),
         )

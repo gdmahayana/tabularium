@@ -102,6 +102,7 @@ pub fn run() {
             commands::cmd_baca_jsonl,
             commands::cmd_match_units,
             commands::cmd_daftar_acuan,
+            commands::cmd_pilihan_hitung_acuan,
             commands::cmd_isi_acuan,
             commands::cmd_pilihan_hubungan,
             commands::cmd_simpan_baris_acuan,

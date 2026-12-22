@@ -891,14 +891,15 @@ pub fn pasang_rujukan(conn: &mut Connection, kode: &str, oleh: &str) -> Result<i
     Ok(list)
 }
 
-/// Hapus daftar yang belum dipakai dataset atau daftar lain, misalnya yang salah dibuat.
+/// Hapus daftar yang belum dipakai dataset, daftar lain, atau indikator, misalnya yang salah dibuat.
 pub fn hapus(conn: &mut Connection, list: i64, oleh: &str) -> Result<(), String> {
     let nama = nama_daftar(conn, list)?;
     let dipakai: bool = conn
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM dataset WHERE list_id = ?1)
                  OR EXISTS (SELECT 1 FROM ref_list WHERE link_list_id = ?1)
-                 OR EXISTS (SELECT 1 FROM record_column WHERE list_id = ?1)",
+                 OR EXISTS (SELECT 1 FROM record_column WHERE list_id = ?1)
+                 OR EXISTS (SELECT 1 FROM indicator_unit_count WHERE list_id = ?1)",
             [list],
             |r| r.get(0),
         )

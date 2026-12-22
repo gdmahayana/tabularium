@@ -36,6 +36,8 @@ mod dataset_umum_tests;
 #[cfg(test)]
 mod daftar_acuan_tests;
 #[cfg(test)]
+mod indikator_lintas_tests;
+#[cfg(test)]
 mod baris_bebas_tests;
 #[cfg(test)]
 mod data_pribadi_tests;

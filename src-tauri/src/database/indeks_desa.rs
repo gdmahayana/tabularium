@@ -680,7 +680,7 @@ pub fn daftar_indikator_bawaan(
                 unit: Some("desa".into()),
                 formula: "n".into(),
                 aggregation_rule: None,
-                variables: vec![var_hitung(
+                unit_counts: vec![], variables: vec![var_hitung(
                     &vars,
                     KODE_STATUS,
                     "n",
@@ -730,7 +730,7 @@ pub fn daftar_indikator_bawaan(
                 unit: Some("persen".into()),
                 formula: "n / total * 100".into(),
                 aggregation_rule: None,
-                variables: vec![
+                unit_counts: vec![], variables: vec![
                     var_hitung(&vars, KODE_STATUS, "n", "count_text", Some(&s.name), 0)?,
                     var_hitung(&vars, KODE_STATUS, "total", "count", None, 0)?,
                 ],
@@ -756,7 +756,7 @@ pub fn daftar_indikator_bawaan(
             unit: Some("nilai indeks (0-100)".into()),
             formula: "s / n".into(),
             aggregation_rule: None,
-            variables: vec![
+            unit_counts: vec![], variables: vec![
                 var_hitung(&vars, KODE_SKOR, "s", "sum", None, 0)?,
                 var_hitung(&vars, KODE_SKOR, "n", "count", None, 0)?,
             ],
@@ -787,7 +787,7 @@ pub fn daftar_indikator_bawaan(
                 unit: Some("skor".into()),
                 formula: "s / n".into(),
                 aggregation_rule: None,
-                variables: vec![
+                unit_counts: vec![], variables: vec![
                     var_hitung(&vars, kode, "s", "sum", None, 0)?,
                     var_hitung(&vars, kode, "n", "count", None, 0)?,
                 ],
@@ -828,7 +828,7 @@ pub fn daftar_indikator_bawaan(
             unit: Some("poin".into()),
             formula: "s / n - s0 / n0".into(),
             aggregation_rule: None,
-            variables: vec![
+            unit_counts: vec![], variables: vec![
                 var_hitung(&vars, KODE_SKOR, "s", "sum", None, 0)?,
                 var_hitung(&vars, KODE_SKOR, "n", "count", None, 0)?,
                 var_hitung(&vars, KODE_SKOR, "s0", "sum", None, -1)?,
