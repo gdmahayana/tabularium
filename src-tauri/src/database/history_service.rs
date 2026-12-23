@@ -5,7 +5,7 @@
 //! catatan satu batch digabung, dan catatan tanpa batch digabung per entitas per detik.
 //! Spesifikasi: `docs/spec/riwayat-perubahan.md`.
 use crate::database::record_column_service::{self as kolom_service, Isi, Kolom, Penampil};
-use crate::database::{personal_service, quality_service};
+use crate::database::{form_import_service, personal_service, quality_service};
 use crate::pdf::Pdf;
 use rusqlite::{named_params, params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -187,6 +187,17 @@ fn tertutup(conn: &Connection, ds: Option<i64>, pada: i64) -> Result<bool, Strin
     }
 }
 
+/// Impor isian formulir (`form_import_service`), bukan impor data.
+fn impor_isian(conn: &Connection, kunci: &str) -> Result<bool, String> {
+    let Some(batch) = kunci.strip_prefix('b').and_then(|b| b.parse::<i64>().ok()) else { return Ok(false) };
+    conn.query_row(
+        "SELECT COALESCE(note, '') LIKE ?2 || '%' FROM batch WHERE id = ?1",
+        params![batch, form_import_service::PENANDA_BATCH],
+        |r| r.get(0),
+    )
+    .map_err(err)
+}
+
 fn status(kode: &str) -> &str {
     match kode {
         "draf" => "Draf",
@@ -295,6 +306,32 @@ fn peristiwa(conn: &Connection, g: Grup) -> Result<Peristiwa, String> {
     } else if batal {
         rinci = berapa("record", "baris").or_else(|| Some(format!("{} nilai dihapus", jumlah("observation", "delete"))));
         "Impor dibatalkan".into()
+    } else if impor && impor_isian(conn, &g.kunci)? {
+        if conn.query_row(
+            &format!("SELECT count(DISTINCT a.dataset_id) FROM audit_log a WHERE a.id BETWEEN ?1 AND ?2 AND {KUNCI} = ?3"),
+            params![g.awal, g.akhir, g.kunci],
+            |r| r.get::<_, i64>(0),
+        )
+        .map_err(err)?
+            > 1
+        {
+            objek = None;
+        }
+        let baru: Vec<String> = [
+            ("ref_list", "daftar acuan"),
+            ("statistical_activity", "kegiatan"),
+            ("dataset", "dataset"),
+            ("record_column", "kolom"),
+            ("variable", "variabel"),
+            ("validation_rule", "aturan"),
+        ]
+        .iter()
+        .map(|(e, sebutan)| (jumlah(e, "create"), sebutan))
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, sebutan)| format!("{n} {sebutan}"))
+        .collect();
+        rinci = (!baru.is_empty()).then(|| format!("{} baru", baru.join(", ")));
+        "Isian diimpor dari berkas".into()
     } else if ada("dataset") {
         if let Some(b) = pertama("dataset", "create") {
             objek = objek.or_else(|| b.baru.clone());

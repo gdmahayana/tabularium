@@ -2,6 +2,7 @@
 <!-- Aturan validasi satu dataset: aturan standar (otomatis) dan aturan silang buatan operator. -->
 <script lang="ts">
 	import { api, type Aturan } from '#lib/api';
+	import ImporIsian from '#lib/ImporIsian.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import DialogAturan from './DialogAturan.svelte';
@@ -84,7 +85,10 @@
 	<p class="text-sm max-w-[640px]" style="color:var(--muted)">
 		Galat harus diperbaiki sebelum data bisa ditandai Diperiksa. Peringatan cukup diberi catatan.
 	</p>
-	<Button varian="utama" onclick={() => buka(null)}>Tambah aturan</Button>
+	<div class="flex gap-2 shrink-0">
+		<ImporIsian lembar={['Aturan']} {datasetId} onselesai={segarkan} />
+		<Button varian="utama" onclick={() => buka(null)}>Tambah aturan</Button>
+	</div>
 </div>
 <ul class="rounded-lg border bg-white text-sm" style="border-color:var(--border)">
 	{#each umum as a (a.id)}{@render baris(a)}{/each}

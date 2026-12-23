@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Kegiatan } from '#lib/api';
+	import ImporIsian from '#lib/ImporIsian.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -68,7 +69,10 @@
 <div class="p-6 max-w-[1000px] flex flex-col gap-4">
 	<div class="flex items-center justify-between">
 		<h1 class="text-xl font-semibold">Kegiatan statistik</h1>
-		<Button varian="utama" onclick={() => buka(kegiatanBaru())}>Kegiatan baru</Button>
+		<div class="flex gap-2">
+			<ImporIsian lembar={['Kegiatan']} onselesai={muat} />
+			<Button varian="utama" onclick={() => buka(kegiatanBaru())}>Kegiatan baru</Button>
+		</div>
 	</div>
 	{#if galat}<p class="text-sm text-red-700" role="alert">{galat}</p>{/if}
 	{#if memuat}

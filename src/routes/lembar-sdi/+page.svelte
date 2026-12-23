@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, type SelLembar, type RefUnit, type RingkasanLembar,
            type Mapping, type MappingInput, type Indicator, type Variable, type Dataset } from '#lib/api';
+  import ImporIsian from '#lib/ImporIsian.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 
@@ -344,6 +345,7 @@
         Hubungkan variabel atau indikator ke kolom portal SDI.
       </p>
       <div class="flex gap-2">
+        <ImporIsian lembar={['Pemetaan Portal']} onselesai={muat_semua} />
         {#if mappings.length === 0}
           <button onclick={isi_dari_profil} disabled={form_loading}
             class="px-3 py-1.5 text-sm border rounded-md" style="border-color:var(--border)">

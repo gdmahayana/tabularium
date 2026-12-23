@@ -45,6 +45,7 @@ use crate::database::{
     recap_service::{self, Rekap, RekapInput},
     record_column_service::{self, Kolom, KolomInput},
     record_service::{self, BerkasInput, HalamanBaris, HasilBanding, HasilImpor, PilihanImpor},
+    form_import_service::{self, Berkas, HasilIsian, LembarBaca},
     correction_service::{self, HasilPerbaikan, Perbaikan, PerbaikanInput},
     wilayah_seed,
 };
@@ -1305,6 +1306,56 @@ fn tulis_xlsx(state: &DbState, path: &str, lembar: &str, kolom: Vec<String>, row
         "out_path": path,
         "sheets": [{ "name": lembar, "columns": kolom, "rows": rows }],
     }))?;
+    Ok(())
+}
+
+// ============================================================
+// IMPOR ISIAN FORMULIR
+// ============================================================
+
+fn baca_isian(state: &State<DbState>, path: &str) -> Result<Berkas, String> {
+    let sc = state.sidecar.as_ref().ok_or("Sidecar tidak tersedia. Impor Excel tidak dapat dijalankan.")?;
+    let daftar = sc.call("inspect_file", json!({ "path": path }))?;
+    let mut lembar = Vec::new();
+    for nama in daftar.as_object().into_iter().flatten().map(|(nama, _)| nama) {
+        // Nama seperti "Jumlah BUM Desa" bukan baris total, jadi tidak ada baris yang dilewati.
+        let isi = sc.call("read_table", json!({ "path": path, "sheet": nama, "out_dir": null, "keep_skipped": true }))?;
+        lembar.push(LembarBaca {
+            nama: nama.clone(),
+            kolom: isi["columns"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect(),
+            baris: cmd_baca_jsonl(isi["out_path"].as_str().unwrap_or("").to_string())?,
+            nomor: isi["row_numbers"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect(),
+        });
+    }
+    form_import_service::susun(lembar)
+}
+
+/// Pratinjau impor isian; tidak ada yang tersimpan.
+#[tauri::command]
+pub fn cmd_periksa_isian(state: State<DbState>, path: String, dataset_id: Option<i64>) -> Result<HasilIsian, String> {
+    let berkas = baca_isian(&state, &path)?;
+    let mut conn = kunci!(state);
+    form_import_service::periksa(&mut conn, &berkas, dataset_id, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_impor_isian(state: State<DbState>, path: String, dataset_id: Option<i64>) -> Result<HasilIsian, String> {
+    let berkas = baca_isian(&state, &path)?;
+    let nama = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut conn = kunci!(state);
+    let (hasil, indikator) = form_import_service::terapkan(&mut conn, &berkas, dataset_id, &nama, PENGGUNA)?;
+    hitung_ulang(&conn);
+    for id in indikator {
+        hitung_tersedia(&conn, id);
+    }
+    Ok(hasil)
+}
+
+/// Tulis templat kosong. `lembar` kosong berarti semua lembar.
+#[tauri::command]
+pub fn cmd_templat_isian(state: State<DbState>, path: String, lembar: Vec<String>) -> Result<(), String> {
+    let sc = state.sidecar.as_ref().ok_or("Sidecar tidak tersedia. Berkas Excel tidak dapat dibuat.")?;
+    sc.call("write_xlsx", json!({ "out_path": path, "sheets": form_import_service::templat(&lembar) }))?;
     Ok(())
 }
 

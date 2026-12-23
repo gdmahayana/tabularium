@@ -10,6 +10,7 @@
 		type Widget,
 		type WidgetInput
 	} from '#lib/api';
+	import ImporIsian from '#lib/ImporIsian.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
@@ -318,6 +319,14 @@
 						dlgWidget = true;
 					}}>+ Tambah widget</Button
 				>
+				<ImporIsian
+					label="Impor widget"
+					lembar={['Widget']}
+					onselesai={async () => {
+						await muatIndikator();
+						await muat();
+					}}
+				/>
 				{#if tampil.length > 0 && indikatorDs.length > 0}
 					<Button onclick={() => (dlgStandar = true)} disabled={membuat}
 						>Kembalikan ke widget standar</Button

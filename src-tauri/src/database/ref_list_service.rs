@@ -150,6 +150,15 @@ fn catat(tx: &Transaction, tabel: &str, id: i64, nama: &str, batch: i64, oleh: &
 /// Buat daftar umum beserta baris-barisnya. Nama ganda ditolak supaya tidak ada baris yang hilang
 /// tanpa diketahui.
 pub fn buat(conn: &mut Connection, nama: &str, baris: &[String], oleh: &str) -> Result<i64, String> {
+    let tx = conn.transaction().map_err(err)?;
+    let batch = buat_batch(&tx, "manual", Some(&format!("Buat daftar acuan {}", nama.trim())), oleh)?;
+    let id = buat_tx(&tx, nama, baris, batch, oleh)?;
+    tx.commit().map_err(err)?;
+    Ok(id)
+}
+
+/// Seperti [buat], di dalam transaksi dan batch pemanggil.
+pub(crate) fn buat_tx(tx: &Transaction, nama: &str, baris: &[String], batch: i64, oleh: &str) -> Result<i64, String> {
     let nama = nama.trim();
     if nama.is_empty() {
         return Err("Nama daftar wajib diisi, misalnya OPD atau Sekolah.".into());
@@ -163,8 +172,6 @@ pub fn buat(conn: &mut Connection, nama: &str, baris: &[String], oleh: &str) -> 
     if !ganda.is_empty() {
         return Err(format!("Nama ini ditulis lebih dari sekali: {}.", ganda.join(", ")));
     }
-    let tx = conn.transaction().map_err(err)?;
-    let batch = buat_batch(&tx, "manual", Some(&format!("Buat daftar acuan {nama}")), oleh)?;
     tx.execute("INSERT INTO ref_list (name, kind) VALUES (?1, 'umum')", [nama]).map_err(|e| {
         if e.to_string().contains("UNIQUE") {
             format!("Daftar bernama {nama} sudah ada.")
@@ -173,14 +180,13 @@ pub fn buat(conn: &mut Connection, nama: &str, baris: &[String], oleh: &str) -> 
         }
     })?;
     let id = tx.last_insert_rowid();
-    catat(&tx, "ref_list", id, nama, batch, oleh)?;
+    catat(tx, "ref_list", id, nama, batch, oleh)?;
     tx.execute(
         "INSERT INTO ref_unit (list_id, name, level) VALUES (?1, ?2, 'total')",
         params![id, format!("Semua {nama}")],
     )
     .map_err(err)?;
-    sisipkan(&tx, id, &baris, batch, oleh)?;
-    tx.commit().map_err(err)?;
+    sisipkan(tx, id, &baris, batch, oleh)?;
     Ok(id)
 }
 
@@ -199,10 +205,20 @@ fn sisipkan(tx: &Transaction, list_id: i64, baris: &[String], batch: i64, oleh: 
 
 /// Tambah nama ke daftar umum. Nama yang sudah ada dilewati.
 pub fn tambah_baris(conn: &mut Connection, list_id: i64, baris: &[String], oleh: &str) -> Result<usize, String> {
-    if jenis(conn, list_id)? != "umum" {
+    let tx = conn.transaction().map_err(err)?;
+    let batch = buat_batch(&tx, "manual", Some("Tambah baris daftar acuan"), oleh)?;
+    let n = tambah_baris_tx(&tx, list_id, baris, batch, oleh)?;
+    if n > 0 {
+        tx.commit().map_err(err)?;
+    }
+    Ok(n)
+}
+
+/// Seperti [tambah_baris], di dalam transaksi dan batch pemanggil.
+pub(crate) fn tambah_baris_tx(tx: &Transaction, list_id: i64, baris: &[String], batch: i64, oleh: &str) -> Result<usize, String> {
+    if jenis(tx, list_id)? != "umum" {
         return Err("Baris baru hanya bisa ditambahkan ke daftar buatan sendiri.".into());
     }
-    let tx = conn.transaction().map_err(err)?;
     let mut ada: HashSet<String> = tx
         .prepare("SELECT name FROM ref_unit WHERE list_id = ?1 AND level = 'item'")
         .map_err(err)?
@@ -212,11 +228,7 @@ pub fn tambah_baris(conn: &mut Connection, list_id: i64, baris: &[String], oleh:
         .collect::<Result<_, _>>()
         .map_err(err)?;
     let baru: Vec<String> = rapikan(baris).into_iter().filter(|b| ada.insert(padat(b))).collect();
-    if !baru.is_empty() {
-        let batch = buat_batch(&tx, "manual", Some("Tambah baris daftar acuan"), oleh)?;
-        sisipkan(&tx, list_id, &baru, batch, oleh)?;
-    }
-    tx.commit().map_err(err)?;
+    sisipkan(tx, list_id, &baru, batch, oleh)?;
     Ok(baru.len())
 }
 

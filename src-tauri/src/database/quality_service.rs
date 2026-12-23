@@ -469,6 +469,7 @@ fn audit_aturan(
     lama: Option<&str>,
     baru: Option<&str>,
     alasan: Option<&str>,
+    batch: Option<i64>,
     oleh: &str,
 ) -> Result<(), String> {
     catat_audit(
@@ -482,7 +483,7 @@ fn audit_aturan(
             old_value: lama,
             new_value: baru,
             reason: alasan,
-            batch_id: None,
+            batch_id: batch,
             changed_by: oleh,
         },
     )
@@ -563,7 +564,7 @@ pub fn pastikan_aturan_standar(tx: &Transaction, dataset_id: i64, oleh: &str) ->
             .map_err(err)?;
         if n > 0 {
             let id = tx.last_insert_rowid();
-            audit_aturan(tx, (id, dataset_id), "create", None, Some(kind), Some("Aturan standar"), oleh)?;
+            audit_aturan(tx, (id, dataset_id), "create", None, Some(kind), Some("Aturan standar"), None, oleh)?;
         }
     }
     Ok(())
@@ -675,24 +676,30 @@ fn ambil_aturan(tx: &Transaction, id: i64) -> Result<(i64, String, String, bool)
 
 /// Tambah aturan baru, atau ubah isian dan tingkat aturan yang ada (versi naik satu).
 pub fn simpan_aturan(conn: &mut Connection, i: &AturanInput, oleh: &str) -> Result<i64, String> {
-    periksa_isian_aturan(conn, i)?;
     let tx = conn.transaction().map_err(err)?;
+    let id = simpan_aturan_tx(&tx, i, "pengguna", None, oleh)?;
+    tx.commit().map_err(err)?;
+    Ok(id)
+}
+
+fn simpan_aturan_tx(tx: &Transaction, i: &AturanInput, asal: &str, batch: Option<i64>, oleh: &str) -> Result<i64, String> {
+    periksa_isian_aturan(tx, i)?;
     let isian = i.params.to_string();
     let id = match i.id {
         None => {
             tx.execute(
-                "INSERT INTO validation_rule (dataset_id, kind, variable_id, params_json, severity)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![i.dataset_id, i.kind, i.variable_id, isian, i.severity],
+                "INSERT INTO validation_rule (dataset_id, kind, variable_id, params_json, severity, origin)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![i.dataset_id, i.kind, i.variable_id, isian, i.severity, asal],
             )
             .map_err(err)?;
             let id = tx.last_insert_rowid();
-            audit_aturan(&tx, (id, i.dataset_id), "create", None, Some(&format!("{} {isian} {}", i.kind, i.severity)), i.reason.as_deref(), oleh)?;
+            audit_aturan(tx, (id, i.dataset_id), "create", None, Some(&format!("{} {isian} {}", i.kind, i.severity)), i.reason.as_deref(), batch, oleh)?;
             id
         }
         Some(id) => {
             let alasan = alasan_wajib(i.reason.as_deref())?;
-            let (ds, lama, tingkat, _) = ambil_aturan(&tx, id)?;
+            let (ds, lama, tingkat, _) = ambil_aturan(tx, id)?;
             let n = tx
                 .execute(
                     "UPDATE validation_rule SET params_json = ?1, severity = ?2, version = version + 1
@@ -703,12 +710,72 @@ pub fn simpan_aturan(conn: &mut Connection, i: &AturanInput, oleh: &str) -> Resu
             if n == 0 {
                 return Err("Jenis aturan tidak bisa diganti. Buat aturan baru.".into());
             }
-            audit_aturan(&tx, (id, ds), "update", Some(&format!("{lama} {tingkat}")), Some(&format!("{isian} {}", i.severity)), Some(alasan), oleh)?;
+            audit_aturan(tx, (id, ds), "update", Some(&format!("{lama} {tingkat}")), Some(&format!("{isian} {}", i.severity)), Some(alasan), batch, oleh)?;
             id
         }
     };
-    tx.commit().map_err(err)?;
     Ok(id)
+}
+
+/// Nasib satu aturan saat diimpor dari berkas.
+#[derive(Debug, PartialEq)]
+pub(crate) enum AturanImpor {
+    Baru,
+    /// Aturan standar yang belum pernah disentuh operator menerima isian dari berkas.
+    Disesuaikan,
+    Sama,
+    /// Operator sudah mengubahnya, jadi isiannya dipertahankan.
+    Berbeda,
+}
+
+fn isian_sama(a: &Value, b: &Value) -> bool {
+    let (Some(x), Some(y)) = (a.as_object(), b.as_object()) else { return a == b };
+    let sama = |k: &String| match (a[k].as_f64(), b[k].as_f64()) {
+        (Some(p), Some(q)) => p == q,
+        _ => a[k] == b[k],
+    };
+    x.keys().chain(y.keys()).all(sama)
+}
+
+/// Pasang aturan dari berkas. Cakupan, kelengkapan, rentang, dan perubahan hanya satu per variabel
+/// dan dibuat otomatis; bila belum ada, dibuat sebagai aturan standar supaya tidak menjadi ganda
+/// saat pemeriksaan pertama.
+pub(crate) fn impor_aturan_tx(tx: &Transaction, i: &AturanInput, batch: i64, oleh: &str) -> Result<AturanImpor, String> {
+    let standar = matches!(i.kind.as_str(), "coverage" | "completeness" | "validity" | "period_change");
+    let ada: Vec<(i64, String, String, i64, String)> = tx
+        .prepare(
+            "SELECT id, params_json, severity, version, origin FROM validation_rule
+             WHERE dataset_id = ?1 AND kind = ?2 AND variable_id IS ?3 AND archived_at IS NULL ORDER BY id",
+        )
+        .map_err(err)?
+        .query_map(params![i.dataset_id, i.kind, i.variable_id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    let isian = |t: &str| serde_json::from_str::<Value>(t).unwrap_or_default();
+    if ada.iter().any(|a| isian_sama(&isian(&a.1), &i.params) && a.2 == i.severity) {
+        return Ok(AturanImpor::Sama);
+    }
+    if !standar {
+        simpan_aturan_tx(tx, i, "pengguna", Some(batch), oleh)?;
+        return Ok(AturanImpor::Baru);
+    }
+    match ada.first() {
+        None => {
+            simpan_aturan_tx(tx, i, "standar", Some(batch), oleh)?;
+            Ok(AturanImpor::Baru)
+        }
+        Some(a) if a.3 == 1 && a.4 == "standar" => {
+            simpan_aturan_tx(tx, &AturanInput { id: Some(a.0), ..i.clone() }, "standar", Some(batch), oleh)?;
+            Ok(AturanImpor::Disesuaikan)
+        }
+        Some(_) => {
+            periksa_isian_aturan(tx, i)?;
+            Ok(AturanImpor::Berbeda)
+        }
+    }
 }
 
 /// Nyalakan atau matikan aturan. Mematikan melonggarkan pemeriksaan, jadi alasannya dicatat.
@@ -723,7 +790,7 @@ pub fn atur_aktif(conn: &mut Connection, id: i64, aktif: bool, alasan: &str, ole
         )
         .map_err(err)?;
         let teks = |a: bool| if a { "aktif" } else { "dimatikan" };
-        audit_aturan(&tx, (id, ds), "update", Some(teks(lama)), Some(teks(aktif)), Some(alasan), oleh)?;
+        audit_aturan(&tx, (id, ds), "update", Some(teks(lama)), Some(teks(aktif)), Some(alasan), None, oleh)?;
     }
     tx.commit().map_err(err)
 }
@@ -743,7 +810,7 @@ pub fn hapus_aturan(conn: &mut Connection, id: i64, alasan: &str, oleh: &str) ->
     if n == 0 {
         return Err("Aturan standar tidak bisa dihapus, hanya bisa dimatikan.".into());
     }
-    audit_aturan(&tx, (id, ds), "archive", None, None, Some(alasan), oleh)?;
+    audit_aturan(&tx, (id, ds), "archive", None, None, Some(alasan), None, oleh)?;
     tx.commit().map_err(err)
 }
 

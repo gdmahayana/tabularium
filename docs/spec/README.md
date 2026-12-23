@@ -6,6 +6,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 - `validasi-silang.md`: aturan validasi tersimpan, validasi silang, halaman Kualitas Data (KF-07 sampai KF-10)
 - `dataset-umum.md`: apa yang diwakili satu baris (wilayah, daftar buatan, tanpa acuan), impor, dan isi langsung
 - `daftar-acuan.md`: mengelola daftar, memperbarui dari berkas, menghubungkan daftar, dan rujukan wilayah nasional
+- `impor-isian.md`: mengimpor dataset, variabel, indikator, aturan, widget, dan isian formulir lain dari satu berkas
 - `baris-bebas.md`: data per barang atau kegiatan, impor ulang, rekap otomatis, dan pemeriksaannya
 - `data-pribadi.md`: kolom pribadi, daftar pegawai, menghapus data seseorang, dan kelompok kecil
 - `perbaikan-data.md`: mengubah nilai tersimpan dengan alasan, jejak nilai lama, dan pembukaan revisi

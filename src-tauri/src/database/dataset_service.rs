@@ -2,7 +2,7 @@
 //! Service dataset — semua operasi tulis dataset lewat fungsi ini.
 //! Rust satu-satunya penulis database (K-02); setiap perubahan dicatat audit.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction};
 use crate::database::{
     audit::{buat_batch, catat_audit, EntriAudit},
     models::{BuatDatasetInput, Dataset, UbahDatasetInput},
@@ -42,10 +42,17 @@ fn baris_ke_dataset(r: &rusqlite::Row) -> rusqlite::Result<Dataset> {
 
 pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) -> Result<Dataset, String> {
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
-    let (list_id, row_level) =
-        ref_list_service::acuan_dataset(&tx, input.list_id, input.row_level.as_deref())?;
-    let row_kind = input.row_kind.as_deref().unwrap_or("acuan");
     let batch_id = buat_batch(&tx, "manual", Some("Buat dataset baru"), oleh)?;
+    let dataset = buat_tx(&tx, input, batch_id, oleh)?;
+    tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;
+    Ok(dataset)
+}
+
+/// Seperti [buat_dataset], di dalam transaksi dan batch pemanggil.
+pub(crate) fn buat_tx(tx: &Transaction, input: BuatDatasetInput, batch_id: i64, oleh: &str) -> Result<Dataset, String> {
+    let (list_id, row_level) =
+        ref_list_service::acuan_dataset(tx, input.list_id, input.row_level.as_deref())?;
+    let row_kind = input.row_kind.as_deref().unwrap_or("acuan");
     tx.execute(
         "INSERT INTO dataset (name, description, domain, grain_desc, period_type, owner, source, list_id, row_level, row_kind)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
@@ -53,7 +60,7 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
                 input.period_type, input.owner, input.source, list_id, row_level, row_kind],
     ).map_err(|e| format!("Gagal menyimpan dataset: {e}"))?;
     let id = tx.last_insert_rowid();
-    catat_audit(&tx, &EntriAudit {
+    catat_audit(tx, &EntriAudit {
         entity_type: "dataset", entity_id: id, dataset_id: Some(id),
         action: "create", field: None, old_value: None,
         new_value: Some(&input.name), reason: None,
@@ -61,11 +68,11 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
     })?;
     if row_kind == "bebas" {
         if list_id != ref_list_service::TUNGGAL {
-            record_column_service::buat_perinci(&tx, id, list_id, &row_level, batch_id, oleh)?;
+            record_column_service::buat_perinci(tx, id, list_id, &row_level, batch_id, oleh)?;
         }
         // Rekap pertama: banyaknya baris, supaya dasbor langsung berisi.
         let sebutan = input.row_noun.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or("baris");
-        recap_service::buat_tx(&tx, &RekapInput {
+        recap_service::buat_tx(tx, &RekapInput {
             dataset_id: id,
             name: format!("Jumlah {sebutan}"),
             unit: Some(sebutan.into()),
@@ -74,16 +81,12 @@ pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) 
         }, batch_id, oleh)?;
         match input.row_preset.as_deref() {
             None => {}
-            Some("pegawai") => kolom_pegawai(&tx, id, batch_id, oleh)?,
+            Some("pegawai") => kolom_pegawai(tx, id, batch_id, oleh)?,
             Some(p) => return Err(format!("Susunan kolom {p} tidak dikenal.")),
         }
     }
-    let dataset = tx.query_row(
-        KUERI_SATU,
-        [id], baris_ke_dataset,
-    ).map_err(|e| format!("Gagal membaca dataset setelah dibuat: {e}"))?;
-    tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;
-    Ok(dataset)
+    tx.query_row(KUERI_SATU, [id], baris_ke_dataset)
+        .map_err(|e| format!("Gagal membaca dataset setelah dibuat: {e}"))
 }
 
 /// Kolom daftar pegawai yang secukupnya untuk rekap. NIK, alamat, nomor telepon, dan gaji sengaja
