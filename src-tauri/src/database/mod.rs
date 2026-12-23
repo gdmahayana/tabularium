@@ -32,6 +32,7 @@ pub mod record_quality;
 pub mod recap_service;
 pub mod personal_service;
 pub mod history_service;
+pub mod form_import_service;
 #[cfg(test)]
 mod dataset_umum_tests;
 #[cfg(test)]
@@ -44,3 +45,5 @@ mod baris_bebas_tests;
 mod data_pribadi_tests;
 #[cfg(test)]
 mod riwayat_tests;
+#[cfg(test)]
+mod impor_isian_tests;

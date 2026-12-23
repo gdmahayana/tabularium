@@ -70,7 +70,7 @@ pub(crate) fn terapkan_tanda(tx: &Transaction, ds: i64, kolom_id: i64, oleh: &st
     let mut m = metadata_service::ambil_dataset(tx, ds)?;
     if !matches!(m.access_class.as_deref(), Some("terbatas" | "tertutup")) {
         m.access_class = Some("terbatas".into());
-        metadata_service::simpan_dataset_tx(tx, &m, oleh)?;
+        metadata_service::simpan_dataset_tx(tx, &m, None, oleh)?;
     }
     buang_bekal(tx, ds, None)?;
     // Audit bersifat tambah-saja. Pengecualian ini hanya mengganti isi kolom pribadi dengan samaran;

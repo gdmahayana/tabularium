@@ -8,6 +8,7 @@
 `audit_log` menyimpan satu catatan per nilai, jadi satu impor bisa berisi ratusan catatan. Layar menampilkan
 **peristiwa**: catatan dalam satu batch digabung, dan catatan tanpa batch digabung per entitas per detik.
 Perpindahan status selalu berdiri sendiri.
+Impor isian formulir (`impor-isian.md`) menjadi satu peristiwa walaupun mengisi beberapa jenis entitas.
 
 Tiap peristiwa menyebut waktu setempat, apa yang terjadi, datasetnya, periode, jumlah nilai, dan alasan. Rincian
 (nilai lama dan baru, paling banyak 200 catatan) dan pelakunya terbuka saat diklik.

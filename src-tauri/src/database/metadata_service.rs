@@ -81,6 +81,7 @@ struct Tujuan<'a> {
     id: i64,
     entitas: &'static str,
     dataset_id: Option<i64>,
+    batch: Option<i64>,
     oleh: &'a str,
 }
 
@@ -118,7 +119,7 @@ fn simpan_kolom(tx: &Transaction, t: &Tujuan, kolom: &[(&'static str, Option<Str
                 old_value: lama.as_deref(),
                 new_value: baru.as_deref(),
                 reason: None,
-                batch_id: None,
+                batch_id: t.batch,
                 changed_by: t.oleh,
             },
         )?;
@@ -238,7 +239,7 @@ pub fn daftar_kegiatan(conn: &Connection) -> Result<Vec<Kegiatan>, String> {
     Ok(daftar)
 }
 
-pub(crate) fn simpan_kegiatan_tx(tx: &Transaction, k: &Kegiatan, oleh: &str) -> Result<i64, String> {
+pub(crate) fn simpan_kegiatan_tx(tx: &Transaction, k: &Kegiatan, batch: Option<i64>, oleh: &str) -> Result<i64, String> {
     let judul = k.title.trim();
     if judul.is_empty() {
         return Err("Judul kegiatan wajib diisi.".into());
@@ -282,7 +283,7 @@ pub(crate) fn simpan_kegiatan_tx(tx: &Transaction, k: &Kegiatan, oleh: &str) -> 
                     old_value: None,
                     new_value: Some(judul),
                     reason: None,
-                    batch_id: None,
+                    batch_id: batch,
                     changed_by: oleh,
                 },
             )?;
@@ -295,6 +296,7 @@ pub(crate) fn simpan_kegiatan_tx(tx: &Transaction, k: &Kegiatan, oleh: &str) -> 
         id,
         entitas: "statistical_activity",
         dataset_id: None,
+        batch,
         oleh,
     };
     simpan_kolom(
@@ -328,7 +330,7 @@ pub(crate) fn simpan_kegiatan_tx(tx: &Transaction, k: &Kegiatan, oleh: &str) -> 
 
 pub fn simpan_kegiatan(conn: &mut Connection, k: &Kegiatan, oleh: &str) -> Result<i64, String> {
     let tx = conn.transaction().map_err(err)?;
-    let id = simpan_kegiatan_tx(&tx, k, oleh)?;
+    let id = simpan_kegiatan_tx(&tx, k, None, oleh)?;
     tx.commit().map_err(err)?;
     Ok(id)
 }
@@ -435,7 +437,7 @@ pub fn ambil_dataset(conn: &Connection, dataset_id: i64) -> Result<MetadataDatas
     .ok_or_else(|| "Dataset tidak ditemukan.".to_string())
 }
 
-pub(crate) fn simpan_dataset_tx(tx: &Transaction, m: &MetadataDataset, oleh: &str) -> Result<(), String> {
+pub(crate) fn simpan_dataset_tx(tx: &Transaction, m: &MetadataDataset, batch: Option<i64>, oleh: &str) -> Result<(), String> {
     ambil_dataset(tx, m.dataset_id)?;
     periksa_pilihan(tx, "klaster", "Klaster", &m.cluster)?;
     periksa_pilihan(tx, "klasifikasi", "Klasifikasi", &m.access_class)?;
@@ -456,6 +458,7 @@ pub(crate) fn simpan_dataset_tx(tx: &Transaction, m: &MetadataDataset, oleh: &st
         id: m.dataset_id,
         entitas: "dataset",
         dataset_id: Some(m.dataset_id),
+        batch,
         oleh,
     };
     simpan_kolom(
@@ -481,9 +484,24 @@ pub(crate) fn simpan_dataset_tx(tx: &Transaction, m: &MetadataDataset, oleh: &st
     Ok(())
 }
 
+/// Isi keterangan dataset yang tidak ada di formulir metadata.
+pub(crate) fn simpan_keterangan_tx(
+    tx: &Transaction,
+    dataset_id: i64,
+    description: Option<String>,
+    domain: Option<String>,
+    owner: Option<String>,
+    batch: Option<i64>,
+    oleh: &str,
+) -> Result<(), String> {
+    let t = Tujuan { tabel: "dataset", kunci: "id", id: dataset_id, entitas: "dataset", dataset_id: Some(dataset_id), batch, oleh };
+    simpan_kolom(tx, &t, &[("description", description), ("domain", domain), ("owner", owner)])?;
+    Ok(())
+}
+
 pub fn simpan_dataset(conn: &mut Connection, m: &MetadataDataset, oleh: &str) -> Result<(), String> {
     let tx = conn.transaction().map_err(err)?;
-    simpan_dataset_tx(&tx, m, oleh)?;
+    simpan_dataset_tx(&tx, m, None, oleh)?;
     tx.commit().map_err(err)
 }
 
@@ -574,7 +592,7 @@ pub fn daftar_variabel(conn: &Connection, dataset_id: i64) -> Result<Vec<Metadat
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-pub(crate) fn simpan_variabel_tx(tx: &Transaction, m: &MetadataVariabel, oleh: &str) -> Result<(), String> {
+pub(crate) fn simpan_variabel_tx(tx: &Transaction, m: &MetadataVariabel, batch: Option<i64>, oleh: &str) -> Result<(), String> {
     if m.name.trim().is_empty() {
         return Err("Nama variabel wajib diisi.".into());
     }
@@ -595,6 +613,7 @@ pub(crate) fn simpan_variabel_tx(tx: &Transaction, m: &MetadataVariabel, oleh: &
         id: m.variable_id,
         entitas: "variable",
         dataset_id: Some(dataset_id),
+        batch,
         oleh,
     };
     simpan_kolom(
@@ -627,7 +646,7 @@ pub(crate) fn simpan_variabel_tx(tx: &Transaction, m: &MetadataVariabel, oleh: &
 
 pub fn simpan_variabel(conn: &mut Connection, m: &MetadataVariabel, oleh: &str) -> Result<(), String> {
     let tx = conn.transaction().map_err(err)?;
-    simpan_variabel_tx(&tx, m, oleh)?;
+    simpan_variabel_tx(&tx, m, None, oleh)?;
     tx.commit().map_err(err)
 }
 

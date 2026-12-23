@@ -5,6 +5,7 @@
   import { api, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
            type Dataset, type PilihanMetadata, type PilihanHitung } from '#lib/api';
   import { page } from '$app/state';
+  import ImporIsian from '#lib/ImporIsian.svelte';
   import Button from '#lib/ui/Button.svelte';
   import { formatNilai } from '#lib/format-dasbor';
   import { barisSumber, hitunganPertama, keSumber, periksaSumber, pilihHitungan, pilihVariabel,
@@ -238,7 +239,10 @@
         Kelola definisi dan MS-Ind. Hasilnya dihitung otomatis setiap impor dan tampil di Beranda.
       </p>
     </div>
-    <Button varian="utama" onclick={() => buka_form()}>+ Indikator baru</Button>
+    <div class="flex gap-2">
+      <ImporIsian lembar={['Indikator']} onselesai={muat} />
+      <Button varian="utama" onclick={() => buka_form()}>+ Indikator baru</Button>
+    </div>
   </div>
 
   {#if error}

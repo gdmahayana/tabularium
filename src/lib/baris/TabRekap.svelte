@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { api, type Kolom, type Rekap } from '#lib/api';
 	import { namaRekap, numerik } from '#lib/format-baris';
+	import ImporIsian from '#lib/ImporIsian.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 
@@ -56,6 +57,11 @@
 		}
 	}
 	onMount(muat);
+
+	async function segarkan() {
+		await muat();
+		await onberubah();
+	}
 
 	async function gantiSaring() {
 		f.nilai = '';
@@ -118,7 +124,12 @@
 		Rekap dihitung sendiri setiap kali data berubah{rincian ? `, dirinci per ${rincian}` : ''}, lalu
 		tampil di Indikator dan dasbor.
 	</p>
-	{#if !tampil}<Button varian="utama" onclick={() => (tampil = true)}>Tambah rekap</Button>{/if}
+	{#if !tampil}
+		<div class="flex gap-2 shrink-0">
+			<ImporIsian lembar={['Rekap']} {datasetId} onselesai={segarkan} />
+			<Button varian="utama" onclick={() => (tampil = true)}>Tambah rekap</Button>
+		</div>
+	{/if}
 </div>
 
 {#if tampil}

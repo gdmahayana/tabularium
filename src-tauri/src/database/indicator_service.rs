@@ -450,6 +450,22 @@ pub fn ubah(conn: &Connection, id: i64, input: &IndicatorInput) -> Result<(), St
     Ok(())
 }
 
+/// Apakah bilangan pembangun keduanya sama.
+pub(crate) fn sumber_sama(a: &Indicator, b: &IndicatorInput) -> bool {
+    kunci_variabel(&a.variables) == kunci_variabel(&b.variables) && urut(&a.unit_counts) == urut(&b.unit_counts)
+}
+
+/// Isi keterangan indikator. Cara hitungnya tidak tersentuh, jadi versi metodenya tetap.
+pub(crate) fn simpan_keterangan(conn: &Connection, i: &Indicator) -> Result<(), String> {
+    conn.execute(
+        "UPDATE indicator SET definition = ?1, interpretation = ?2, unit = ?3,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?4",
+        params![i.definition, i.interpretation, i.unit, i.id],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
 pub fn arsipkan(conn: &Connection, id: i64) -> Result<(), String> {
     let n = conn
         .execute(

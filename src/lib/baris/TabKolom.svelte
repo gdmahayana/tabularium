@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { api, type DaftarAcuan, type Kolom } from '#lib/api';
 	import { label } from '#lib/labels';
+	import ImporIsian from '#lib/ImporIsian.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -44,7 +45,8 @@
 
 {#if galat}<p class="text-sm text-red-700 mb-3" role="alert">{galat}</p>{/if}
 {#if kolom}
-	<div class="flex justify-end mb-3">
+	<div class="flex justify-end gap-2 mb-3">
+		<ImporIsian lembar={['Kolom']} {datasetId} onselesai={segarkan} />
 		<Button varian="utama" onclick={() => (dialog = { kolom: null })}>Tambah kolom</Button>
 	</div>
 	{#if kolom.length === 0}

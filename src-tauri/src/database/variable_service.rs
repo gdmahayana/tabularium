@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Service variable — semua operasi tulis variable lewat fungsi ini.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction};
 use crate::database::{
     audit::{buat_batch, catat_audit, EntriAudit},
     models::{BuatVariableInput, Variable, UbahVariableInput},
@@ -26,9 +26,16 @@ fn baris_ke_variable(r: &rusqlite::Row) -> rusqlite::Result<Variable> {
 }
 
 pub fn buat_variable(conn: &mut Connection, input: BuatVariableInput, oleh: &str) -> Result<Variable, String> {
-    crate::database::record_column_service::tolak_bebas(conn, input.dataset_id)?;
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
     let batch_id = buat_batch(&tx, "manual", Some("Buat variable baru"), oleh)?;
+    let variable = buat_tx(&tx, input, batch_id, oleh)?;
+    tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;
+    Ok(variable)
+}
+
+/// Seperti [buat_variable], di dalam transaksi dan batch pemanggil.
+pub(crate) fn buat_tx(tx: &Transaction, input: BuatVariableInput, batch_id: i64, oleh: &str) -> Result<Variable, String> {
+    crate::database::record_column_service::tolak_bebas(tx, input.dataset_id)?;
     let sort_order: i64 = tx.query_row(
         "SELECT COALESCE(MAX(sort_order),0)+1 FROM variable WHERE dataset_id=?1",
         [input.dataset_id], |r| r.get(0),
@@ -41,19 +48,17 @@ pub fn buat_variable(conn: &mut Connection, input: BuatVariableInput, oleh: &str
                 input.definition, input.data_type, input.unit, is_required, sort_order],
     ).map_err(|e| format!("Gagal menyimpan variable: {e}"))?;
     let id = tx.last_insert_rowid();
-    catat_audit(&tx, &EntriAudit {
+    catat_audit(tx, &EntriAudit {
         entity_type: "variable", entity_id: id, dataset_id: Some(input.dataset_id),
         action: "create", field: None, old_value: None,
         new_value: Some(&input.name), reason: None,
         batch_id: Some(batch_id), changed_by: oleh,
     })?;
-    let variable = tx.query_row(
+    tx.query_row(
         "SELECT id,dataset_id,name,code,concept,definition,data_type,unit,is_required,sort_order,archived_at,created_at,updated_at
          FROM variable WHERE id=?1",
         [id], baris_ke_variable,
-    ).map_err(|e| format!("Gagal membaca variable setelah dibuat: {e}"))?;
-    tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;
-    Ok(variable)
+    ).map_err(|e| format!("Gagal membaca variable setelah dibuat: {e}"))
 }
 
 pub fn daftar_variable(conn: &Connection, dataset_id: i64) -> Result<Vec<Variable>, String> {

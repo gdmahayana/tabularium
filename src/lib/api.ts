@@ -907,6 +907,19 @@ export interface TabelPerbaikan {
   baris: BarisTabel[];
 }
 
+/** Satu isian dari berkas impor (docs/spec/impor-isian.md). */
+export interface ItemIsian {
+  lembar: string;
+  baris: number;
+  nama: string;
+  status: 'baru' | 'dilengkapi' | 'ada' | 'galat';
+  pesan: string | null;
+}
+export interface HasilIsian {
+  items: ItemIsian[];
+  catatan: string[];
+}
+
 export const api = {
   dataset: {
     buat:   (input: BuatDatasetInput)              => invoke<Dataset>('cmd_buat_dataset', { input }),
@@ -1108,6 +1121,15 @@ export const api = {
   /** Nilai baru yang diketik langsung; nilai yang sudah ada diubah lewat perbaikan data. */
   isiLangsung: (dataset_id: number, period_value: string, items: ItemPerbaikan[]) =>
     invoke<number>('cmd_isi_langsung', { input: { dataset_id, period_value, items } }),
+  isian: {
+    /** Pratinjau impor isian formulir; belum ada yang tersimpan. */
+    periksa:  (path: string, datasetId: number | null) =>
+      invoke<HasilIsian>('cmd_periksa_isian', { path, datasetId }),
+    terapkan: (path: string, datasetId: number | null) =>
+      invoke<HasilIsian>('cmd_impor_isian', { path, datasetId }),
+    /** Daftar lembar kosong berarti semua lembar. */
+    templat:  (path: string, lembar: string[]) => invoke<void>('cmd_templat_isian', { path, lembar }),
+  },
   impor: {
     inspeksiFile:   (path: string) =>
       invoke<Record<string, InfoSheet>>('cmd_inspeksi_file', { path }),

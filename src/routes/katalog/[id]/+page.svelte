@@ -4,6 +4,7 @@
   import { afterNavigate, goto } from '$app/navigation';
   import { api, type Dataset, type Variable, type BuatVariableInput,
            type MetadataVariabel } from '#lib/api';
+  import ImporIsian from '#lib/ImporIsian.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
   import TabBaris from '#lib/baris/TabBaris.svelte';
   import TabKolom from '#lib/baris/TabKolom.svelte';
@@ -195,7 +196,8 @@
 
     <!-- Tab: Variabel -->
     {#if tab === 'variabel'}
-      <div class="flex justify-end mb-3">
+      <div class="flex justify-end gap-2 mb-3">
+        <ImporIsian lembar={['Variabel']} datasetId={id} onselesai={muat} />
         <button onclick={() => tampil_form_var = !tampil_form_var}
                 class="px-3 py-1.5 rounded text-sm text-white"
                 style="background:var(--primary)">

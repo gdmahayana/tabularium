@@ -110,16 +110,22 @@ fn kode_unik(tx: &Transaction, ds: i64, nama: &str) -> Result<String, String> {
 pub fn buat(conn: &mut Connection, i: &RekapInput, oleh: &str) -> Result<Vec<String>, String> {
     let tx = conn.transaction().map_err(err)?;
     let batch = buat_batch(&tx, "manual", Some("Buat rekap"), oleh)?;
-    buat_tx(&tx, i, batch, oleh)?;
+    let dilewati = buat_dan_hitung_tx(&tx, i, batch, oleh)?;
+    tx.commit().map_err(err)?;
+    Ok(dilewati)
+}
+
+/// Seperti [buat], di dalam transaksi dan batch pemanggil.
+pub(crate) fn buat_dan_hitung_tx(tx: &Transaction, i: &RekapInput, batch: i64, oleh: &str) -> Result<Vec<String>, String> {
+    buat_tx(tx, i, batch, oleh)?;
     let mut dilewati = Vec::new();
-    for p in crate::database::dataset_period_service::daftar(&tx, i.dataset_id)? {
+    for p in crate::database::dataset_period_service::daftar(tx, i.dataset_id)? {
         if p.status == "draf" {
-            hitung(&tx, i.dataset_id, &p.period_value, batch, oleh)?;
+            hitung(tx, i.dataset_id, &p.period_value, batch, oleh)?;
         } else {
             dilewati.push(p.period_value);
         }
     }
-    tx.commit().map_err(err)?;
     Ok(dilewati)
 }
 
