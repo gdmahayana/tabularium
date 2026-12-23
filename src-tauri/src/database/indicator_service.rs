@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Indicator Registry, penghitungan indikator, dan penandaan hasil usang.
+use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
 use crate::database::{metadata_service, ref_list_service};
 use crate::expression::{self, Context, Expr};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 const FUNGSI_DIKENAL: [&str; 5] = ["sum", "avg", "count", "ratio", "if"];
 
@@ -400,9 +401,11 @@ fn urut(hs: &[HitungAcuan]) -> Vec<HitungAcuan> {
     h
 }
 
-pub fn ubah(conn: &Connection, id: i64, input: &IndicatorInput) -> Result<(), String> {
-    validasi(conn, input)?;
-    let lama = ambil(conn, id)?;
+/// Simpan perubahan di dalam transaksi pemanggil. Mengembalikan apakah cara hitungnya berubah;
+/// bila ya, hasil lama ditandai usang dan belum dihitung ulang.
+fn ubah_tx(tx: &Connection, id: i64, input: &IndicatorInput) -> Result<bool, String> {
+    validasi(tx, input)?;
+    let lama = ambil(tx, id)?;
     let aturan = input
         .aggregation_rule
         .clone()
@@ -411,7 +414,6 @@ pub fn ubah(conn: &Connection, id: i64, input: &IndicatorInput) -> Result<(), St
         || lama.aggregation_rule != aturan
         || kunci_variabel(&lama.variables) != kunci_variabel(&input.variables)
         || urut(&lama.unit_counts) != urut(&input.unit_counts);
-    let tx = conn.unchecked_transaction().map_err(err)?;
     tx.execute(
         "UPDATE indicator
          SET code = ?1, name = ?2, definition = ?3, interpretation = ?4,
@@ -439,15 +441,226 @@ pub fn ubah(conn: &Connection, id: i64, input: &IndicatorInput) -> Result<(), St
         )
         .map_err(err)?;
         tx.execute("DELETE FROM indicator_unit_count WHERE indicator_id = ?1", params![id]).map_err(err)?;
-        simpan_sumber(&tx, id, &input.variables, &input.unit_counts)?;
+        simpan_sumber(tx, id, &input.variables, &input.unit_counts)?;
         tx.execute(
             "UPDATE indicator_result SET is_stale = 1 WHERE indicator_id = ?1",
             params![id],
         )
         .map_err(err)?;
     }
-    tx.commit().map_err(err)?;
-    Ok(())
+    Ok(metode_berubah)
+}
+
+/// Hasil satu wilayah atau baris acuan di satu periode yang ikut berubah.
+struct Beda {
+    region: i64,
+    period: String,
+    lama: Option<String>,
+    baru: Option<String>,
+}
+
+type Hasil = HashMap<(String, i64), (Option<f64>, String)>;
+
+fn semua_hasil(conn: &Connection, id: i64) -> Result<Hasil, String> {
+    conn.prepare("SELECT period_value, region_id, value_num, value_status FROM indicator_result WHERE indicator_id = ?1")
+        .map_err(err)?
+        .query_map([id], |r| Ok(((r.get(0)?, r.get(1)?), (r.get(2)?, r.get(3)?))))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)
+}
+
+/// Baris yang mewakili seluruh daftar acuan indikator ini, misalnya kabupaten.
+fn baris_total(conn: &Connection, id: i64) -> Result<Option<i64>, String> {
+    match ref_list_service::acuan_indikator(conn, id)?.first() {
+        Some(l) => Ok(ref_list_service::total(conn, *l)?.map(|t| t.0)),
+        None => Ok(None),
+    }
+}
+
+struct Perubahan {
+    metode_berubah: bool,
+    lama: Indicator,
+    baru: Indicator,
+    hasil_lama: Hasil,
+    hasil_baru: Hasil,
+    total_lama: Option<i64>,
+    total_baru: Option<i64>,
+}
+
+impl Perubahan {
+    /// Hasil yang berbeda; yang mewakili seluruh daftar lebih dulu.
+    fn beda(&self) -> Vec<Beda> {
+        let kunci: BTreeSet<&(String, i64)> = self.hasil_lama.keys().chain(self.hasil_baru.keys()).collect();
+        // Kosong dan belum dihitung sama artinya bagi pembaca.
+        let isi = |h: &Hasil, k: &(String, i64)| {
+            h.get(k).and_then(|(n, s)| n.map(|n| n.to_string()).or_else(|| (s != "kosong").then(|| s.clone())))
+        };
+        let mut b: Vec<Beda> = kunci
+            .into_iter()
+            .map(|k| Beda { region: k.1, period: k.0.clone(), lama: isi(&self.hasil_lama, k), baru: isi(&self.hasil_baru, k) })
+            .filter(|b| b.lama != b.baru)
+            .collect();
+        b.sort_by_key(|b| Some(b.region) != self.total_lama && Some(b.region) != self.total_baru);
+        b
+    }
+}
+
+/// Simpan perubahan dan hitung ulang semua periode yang punya data atau pernah punya hasil.
+fn terapkan_tx(tx: &Connection, id: i64, input: &IndicatorInput) -> Result<Perubahan, String> {
+    let lama = ambil(tx, id)?;
+    let hasil_lama = semua_hasil(tx, id)?;
+    let total_lama = baris_total(tx, id)?;
+    let metode_berubah = ubah_tx(tx, id, input)?;
+    if metode_berubah {
+        let mut periode: BTreeSet<String> = hasil_lama.keys().map(|k| k.0.clone()).collect();
+        periode.extend(periode_tersedia(tx, id)?);
+        for p in &periode {
+            hitung_tx(tx, id, p)?;
+        }
+    }
+    Ok(Perubahan {
+        metode_berubah,
+        lama,
+        baru: ambil(tx, id)?,
+        hasil_baru: semua_hasil(tx, id)?,
+        hasil_lama,
+        total_lama,
+        total_baru: baris_total(tx, id)?,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DampakPeriode {
+    pub period: String,
+    /// Hasil keseluruhan (kabupaten atau total daftar) sebelum dan sesudah; kosong berarti tidak ada hasil.
+    pub lama: Option<f64>,
+    pub baru: Option<f64>,
+    /// Banyaknya wilayah atau baris acuan yang hasilnya berbeda.
+    pub berubah: usize,
+    /// Status data yang paling jauh di antara dataset pembangunnya.
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DampakIndikator {
+    pub metode_berubah: bool,
+    pub periode: Vec<DampakPeriode>,
+}
+
+/// Akibat perubahan terhadap hasil setiap periode. Dijalankan sungguhan lalu dibatalkan.
+pub fn dampak(conn: &mut Connection, id: i64, input: &IndicatorInput) -> Result<DampakIndikator, String> {
+    let tx = conn.transaction().map_err(err)?;
+    let p = terapkan_tx(&tx, id, input)?;
+    let mut berubah: std::collections::BTreeMap<String, usize> = Default::default();
+    for b in p.beda() {
+        *berubah.entry(b.period).or_default() += 1;
+    }
+    let nilai = |h: &Hasil, total: Option<i64>, periode: &str| {
+        total.and_then(|t| h.get(&(periode.to_string(), t))).and_then(|h| h.0)
+    };
+    let periode = berubah
+        .into_iter()
+        .map(|(period, berubah)| {
+            Ok(DampakPeriode {
+                lama: nilai(&p.hasil_lama, p.total_lama, &period),
+                baru: nilai(&p.hasil_baru, p.total_baru, &period),
+                berubah,
+                status: status_terjauh(&tx, &p, &period)?,
+                period,
+            })
+        })
+        .collect::<Result<_, String>>()?;
+    tx.rollback().map_err(err)?;
+    Ok(DampakIndikator { metode_berubah: p.metode_berubah, periode })
+}
+
+fn status_terjauh(conn: &Connection, p: &Perubahan, period: &str) -> Result<Option<String>, String> {
+    let variabel: BTreeSet<i64> = p.lama.variables.iter().chain(&p.baru.variables).map(|v| v.variable_id).collect();
+    let mut terjauh: Option<(i64, String)> = None;
+    for v in variabel {
+        let status: Option<(i64, String)> = conn
+            .prepare(
+                "SELECT CASE dp.status WHEN 'draf' THEN 0 WHEN 'diperiksa' THEN 1 WHEN 'disetujui' THEN 2
+                                       WHEN 'diserahkan' THEN 3 WHEN 'diterima' THEN 4 ELSE 0 END, dp.status
+                 FROM dataset_period dp JOIN variable v ON v.dataset_id = dp.dataset_id
+                 WHERE v.id = ?1 AND dp.period_value = ?2",
+            )
+            .map_err(err)?
+            .query_map(params![v, period], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(err)?
+            .next()
+            .transpose()
+            .map_err(err)?;
+        terjauh = terjauh.max(status);
+    }
+    Ok(terjauh.map(|t| t.1))
+}
+
+/// "cocok = banyaknya baris Status dengan isian Maju; n = jumlah Skor", untuk riwayat perubahan.
+fn uraian_sumber(conn: &Connection, i: &Indicator) -> Result<String, String> {
+    let mut bagian = Vec::new();
+    for v in &i.variables {
+        let nama: String =
+            conn.query_row("SELECT name FROM variable WHERE id = ?1", [v.variable_id], |r| r.get(0)).map_err(err)?;
+        let cara = match v.aggregate.as_str() {
+            "count" => format!("banyaknya baris {nama} yang berisi"),
+            "count_text" => format!("banyaknya baris {nama} dengan isian {}", v.filter_text.as_deref().unwrap_or("")),
+            _ => format!("jumlah {nama}"),
+        };
+        let geser = if v.period_offset == 0 { String::new() } else { format!(", {} periode sebelumnya", -v.period_offset) };
+        bagian.push(format!("{} = {cara}{geser}", v.alias));
+    }
+    for h in &i.unit_counts {
+        bagian.push(format!("{} = {}", h.alias, ref_list_service::sebutan_hitungan(conn, h.list_id, &h.unit_kind)?));
+    }
+    Ok(bagian.join("; "))
+}
+
+/// Ubah indikator, hitung ulang, dan catat isi serta hasil lamanya di riwayat. Alasan wajib bila
+/// cara hitungnya berubah, karena hasil periode lama ikut berubah.
+pub fn ubah(conn: &mut Connection, id: i64, input: &IndicatorInput, alasan: Option<&str>, oleh: &str) -> Result<(), String> {
+    let tx: Transaction = conn.transaction().map_err(err)?;
+    let sumber_lama = uraian_sumber(&tx, &ambil(&tx, id)?)?;
+    let p = terapkan_tx(&tx, id, input)?;
+    let alasan = alasan.map(str::trim).filter(|a| !a.is_empty());
+    if p.metode_berubah && alasan.is_none() {
+        return Err("Alasan mengubah cara hitung wajib diisi.".into());
+    }
+    let sumber_baru = uraian_sumber(&tx, &p.baru)?;
+    let (l, b) = (&p.lama, &p.baru);
+    let kolom: [(&str, Option<&str>, Option<&str>); 8] = [
+        ("formula", Some(&l.formula), Some(&b.formula)),
+        ("sumber", Some(&sumber_lama), Some(&sumber_baru)),
+        ("aggregation_rule", Some(&l.aggregation_rule), Some(&b.aggregation_rule)),
+        ("code", Some(&l.code), Some(&b.code)),
+        ("name", Some(&l.name), Some(&b.name)),
+        ("unit", l.unit.as_deref(), b.unit.as_deref()),
+        ("definition", l.definition.as_deref(), b.definition.as_deref()),
+        ("interpretation", l.interpretation.as_deref(), b.interpretation.as_deref()),
+    ];
+    let berubah: Vec<_> = kolom.into_iter().filter(|k| k.1.unwrap_or("") != k.2.unwrap_or("")).collect();
+    let beda = p.beda();
+    if !berubah.is_empty() || !beda.is_empty() {
+        let batch = buat_batch(&tx, "manual", Some("Ubah indikator"), oleh)?;
+        let dataset_id: Option<i64> = match b.variables.first() {
+            Some(v) => tx.query_row("SELECT dataset_id FROM variable WHERE id = ?1", [v.variable_id], |r| r.get(0)).map_err(err)?,
+            None => None,
+        };
+        let catat = |entity_type, entity_id, field, old_value, new_value| {
+            catat_audit(&tx, &EntriAudit {
+                entity_type, entity_id, dataset_id, action: "update", field: Some(field), old_value, new_value,
+                reason: alasan, batch_id: Some(batch), changed_by: oleh,
+            })
+        };
+        for (field, lama, baru) in berubah {
+            catat("indicator", id, field, lama, baru)?;
+        }
+        for h in &beda {
+            catat("indicator_result", h.region, &h.period, h.lama.as_deref(), h.baru.as_deref())?;
+        }
+    }
+    tx.commit().map_err(err)
 }
 
 /// Apakah bilangan pembangun keduanya sama.
@@ -637,11 +850,19 @@ pub fn hitung(
     indicator_id: i64,
     period: &str,
 ) -> Result<usize, String> {
-    let ind = ambil(conn, indicator_id)?;
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    let n = hitung_tx(&tx, indicator_id, period)?;
+    tx.commit().map_err(err)?;
+    Ok(n)
+}
+
+/// Seperti [hitung], di dalam transaksi pemanggil.
+fn hitung_tx(tx: &Connection, indicator_id: i64, period: &str) -> Result<usize, String> {
+    let ind = ambil(tx, indicator_id)?;
     if ind.archived_at.is_some() {
         return Err("Indikator sudah diarsipkan.".into());
     }
-    let mut st = conn
+    let mut st = tx
         .prepare(
             "WITH dipakai(id, tujuan) AS (
                  SELECT l.id, l.link_list_id FROM indicator_variable iv
@@ -658,7 +879,6 @@ pub fn hitung(
         .map_err(err)?
         .collect::<Result<Vec<i64>, _>>()
         .map_err(err)?;
-    let tx = conn.unchecked_transaction().map_err(err)?;
     // Baris yang tidak lagi terkait, misalnya sesudah hubungan daftar dilepas, tidak boleh
     // meninggalkan hasil lama.
     tx.execute(
@@ -667,7 +887,7 @@ pub fn hitung(
     )
     .map_err(err)?;
     for region in &regions {
-        let (nilai, status) = hitung_wilayah(&tx, &ind, *region, period)?;
+        let (nilai, status) = hitung_wilayah(tx, &ind, *region, period)?;
         tx.execute(
             "INSERT INTO indicator_result
                  (indicator_id, method_version, region_id, period_value,
@@ -691,7 +911,6 @@ pub fn hitung(
         )
         .map_err(err)?;
     }
-    tx.commit().map_err(err)?;
     Ok(regions.len())
 }
 
@@ -819,8 +1038,15 @@ pub fn hitung_untuk_dataset(conn: &Connection, dataset_id: i64, period: &str) ->
 /// Hitung satu indikator untuk setiap periode yang punya data di dataset pembangunnya, supaya
 /// indikator baru langsung berisi tanpa menunggu impor berikutnya.
 pub fn hitung_periode_tersedia(conn: &Connection, id: i64) -> Result<usize, String> {
-    let periode: Vec<String> = conn
-        .prepare(
+    let periode = periode_tersedia(conn, id)?;
+    for p in &periode {
+        hitung(conn, id, p)?;
+    }
+    Ok(periode.len())
+}
+
+fn periode_tersedia(conn: &Connection, id: i64) -> Result<Vec<String>, String> {
+    conn.prepare(
             "SELECT DISTINCT o.period_value FROM observation o
              WHERE o.dataset_id IN (SELECT v.dataset_id FROM indicator_variable iv
                                     JOIN variable v ON v.id = iv.variable_id WHERE iv.indicator_id = ?1)
@@ -830,11 +1056,7 @@ pub fn hitung_periode_tersedia(conn: &Connection, id: i64) -> Result<usize, Stri
         .query_map([id], |r| r.get(0))
         .map_err(err)?
         .collect::<Result<_, _>>()
-        .map_err(err)?;
-    for p in &periode {
-        hitung(conn, id, p)?;
-    }
-    Ok(periode.len())
+        .map_err(err)
 }
 
 /// Hitung semua indikator aktif untuk setiap periode yang punya data di dataset pembangunnya.
@@ -1034,14 +1256,14 @@ mod tests {
 
         let mut baru = pkk();
         baru.formula = "ratio(binaan, kelompok)".into();
-        ubah(&conn, id, &baru).unwrap();
+        ubah_tx(&conn, id, &baru).unwrap();
         assert_eq!(ambil(&conn, id).unwrap().method_version, 2);
         assert_eq!(jumlah_usang(&conn).unwrap(), 4);
 
         // ubah nama saja → versi tidak naik
         let mut nama = baru.clone();
         nama.name = "Rasio binaan".into();
-        ubah(&conn, id, &nama).unwrap();
+        ubah_tx(&conn, id, &nama).unwrap();
         assert_eq!(ambil(&conn, id).unwrap().method_version, 2);
     }
 }

@@ -35,6 +35,7 @@ dihubungkan ke nilai atau dataset yang sekarang ber-id sama.
 
 ## Batas
 
-- Pembuatan dan perubahan indikator, serta cadangan dan pemulihan, belum menulis audit, jadi tidak ada di riwayat.
+- Pembuatan, pengarsipan, dan metadata indikator, serta cadangan dan pemulihan, belum menulis audit, jadi tidak ada
+  di riwayat. Perubahan rumus dan keterangannya tercatat (`indikator-lintas-dataset.md`).
 - Desa dan variabel dari impor yang sudah dibatalkan tidak bisa disebut lagi.
 - Pelaku masih "pengguna" untuk semua perubahan, karena aplikasi belum punya akun.

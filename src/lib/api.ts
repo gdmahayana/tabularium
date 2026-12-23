@@ -907,6 +907,21 @@ export interface TabelPerbaikan {
   baris: BarisTabel[];
 }
 
+/** Akibat mengubah indikator (docs/spec/indikator-lintas-dataset.md). */
+export interface DampakIndikator {
+  metode_berubah: boolean;
+  periode: DampakPeriode[];
+}
+export interface DampakPeriode {
+  period: string;
+  /** Hasil keseluruhan sebelum dan sesudah. */
+  lama: number | null;
+  baru: number | null;
+  /** Banyaknya wilayah atau baris acuan yang hasilnya berbeda. */
+  berubah: number;
+  status: string | null;
+}
+
 /** Satu isian dari berkas impor (docs/spec/impor-isian.md). */
 export interface ItemIsian {
   lembar: string;
@@ -964,7 +979,11 @@ export const api = {
     buat:          (input: IndicatorInput)           => invoke<number>('cmd_buat_indicator', { input }),
     ambil:         (id: number)                      => invoke<Indicator>('cmd_ambil_indicator', { id }),
     daftar:        ()                                => invoke<Indicator[]>('cmd_daftar_indicator'),
-    ubah:          (id: number, input: IndicatorInput) => invoke<void>('cmd_ubah_indicator', { id, input }),
+    /** Alasan wajib bila cara hitungnya berubah. */
+    ubah:          (id: number, input: IndicatorInput, alasan: string | null) =>
+      invoke<void>('cmd_ubah_indicator', { id, input, alasan }),
+    /** Periode yang hasilnya akan berubah; belum ada yang tersimpan. */
+    dampak:        (id: number, input: IndicatorInput) => invoke<DampakIndikator>('cmd_dampak_indicator', { id, input }),
     arsipkan:      (id: number)                      => invoke<void>('cmd_arsipkan_indicator', { id }),
     hitung:        (indicatorId: number, period: string) => invoke<number>('cmd_hitung_indicator', { indicatorId, period }),
     hasil:         (indicatorId: number, period: string) => invoke<HasilIndikator[]>('cmd_hasil_indicator', { indicatorId, period }),

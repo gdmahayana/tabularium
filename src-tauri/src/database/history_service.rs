@@ -121,7 +121,8 @@ fn grup(conn: &Connection, s: &SaringanRiwayat, sebelum: Option<i64>, batas: i64
         Some("data") => "entity_type IN ('observation','record','recap_run')",
         Some("status") => "entity_type IN ('dataset_period','data_package')",
         Some("struktur") => {
-            "entity_type IN ('dataset','variable','record_column','validation_rule','statistical_activity')"
+            "entity_type IN ('dataset','variable','record_column','validation_rule','statistical_activity',
+             'indicator','indicator_result')"
         }
         Some("acuan") => "entity_type IN ('ref_list','ref_unit')",
         Some(lain) => return Err(format!("Jenis perubahan '{lain}' tidak dikenal.")),
@@ -332,6 +333,13 @@ fn peristiwa(conn: &Connection, g: Grup) -> Result<Peristiwa, String> {
         .collect();
         rinci = (!baru.is_empty()).then(|| format!("{} baru", baru.join(", ")));
         "Isian diimpor dari berkas".into()
+    } else if let Some(b) = bagian.iter().find(|b| b.entitas == "indicator") {
+        let nama = nama_di("indicator", "name", b.entity_id)?;
+        let periode: std::collections::BTreeSet<&str> =
+            bagian.iter().filter(|b| b.entitas == "indicator_result").filter_map(|b| b.kolom.as_deref()).collect();
+        rinci = (!periode.is_empty()).then(|| format!("hasil {} berubah", periode.into_iter().collect::<Vec<_>>().join(", ")));
+        let cara = bagian.iter().any(|b| matches!(b.kolom.as_deref(), Some("formula" | "sumber" | "aggregation_rule")));
+        sebut(if cara { "cara hitung indikator" } else { "keterangan indikator" }, "diubah", 1, nama)
     } else if ada("dataset") {
         if let Some(b) = pertama("dataset", "create") {
             objek = objek.or_else(|| b.baru.clone());
@@ -693,6 +701,18 @@ fn rincian_umum(
         "ref_unit" => satu("SELECT name FROM ref_unit WHERE id = ?1", c.entity_id)?
             .or_else(|| c.lama.clone())
             .unwrap_or_else(|| "Baris daftar acuan".into()),
+        "indicator" => String::new(),
+        "indicator_result" => {
+            // Kolomnya berisi periode.
+            let nama = satu("SELECT name FROM ref_unit WHERE id = ?1", c.entity_id)?.unwrap_or_else(|| "Hasil".into());
+            return Ok(Some(BarisRincian {
+                objek: format!("{nama}, {}", c.kolom.as_deref().unwrap_or("")),
+                aksi: c.aksi.clone(),
+                kolom: None,
+                lama,
+                baru,
+            }));
+        }
         "variable" => "Variabel".into(),
         "dataset" if c.aksi == "update" => String::new(),
         _ => "Dataset".into(),

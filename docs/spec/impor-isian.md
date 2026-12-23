@@ -42,5 +42,5 @@ Satu impor tercatat sebagai satu peristiwa "Isian diimpor dari berkas" di Riwaya
 ## Batas
 
 - Belum bisa diimpor: status per periode, perbaikan data, catatan temuan, dan kop publikasi.
-- Indikator, widget, dan pemetaan belum menulis audit di aplikasi ini, jadi tidak dihitung dalam jumlah di riwayat.
+- Pembuatan indikator, widget, dan pemetaan belum menulis audit di aplikasi ini, jadi tidak dihitung dalam jumlah di riwayat.
 - Mengubah isi yang sudah ada tetap lewat formulirnya.

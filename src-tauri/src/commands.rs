@@ -25,7 +25,7 @@ use crate::database::{
     },
     unit_service,
     variable_service,
-    indicator_service::{self, Indicator, IndicatorInput, IndicatorMetadata, HasilIndikator},
+    indicator_service::{self, DampakIndikator, Indicator, IndicatorInput, IndicatorMetadata, HasilIndikator},
     label_service::{self, Label as LabelItem, EntitasSektoral},
     mapping_service::{self, Mapping, MappingInput},
     sdi_service::{self, SelLembar, TandaiSelInput, SubmissionInput, Submission, RingkasanLembar},
@@ -650,7 +650,7 @@ pub fn cmd_buat_indicator(
     Ok(id)
 }
 
-/// Indikator baru atau yang cara hitungnya berubah langsung dihitung. Gagal hitung tidak
+/// Indikator baru langsung dihitung. Gagal hitung tidak
 /// membatalkan penyimpanannya.
 fn hitung_tersedia(conn: &rusqlite::Connection, id: i64) {
     if let Err(e) = indicator_service::hitung_periode_tersedia(conn, id) {
@@ -678,14 +678,17 @@ pub fn cmd_ubah_indicator(
     state: State<DbState>,
     id: i64,
     input: IndicatorInput,
+    alasan: Option<String>,
 ) -> Result<(), String> {
-    let conn = kunci!(state);
-    let versi = indicator_service::ambil(&conn, id)?.method_version;
-    indicator_service::ubah(&conn, id, &input)?;
-    if indicator_service::ambil(&conn, id)?.method_version != versi {
-        hitung_tersedia(&conn, id);
-    }
-    Ok(())
+    let mut conn = kunci!(state);
+    indicator_service::ubah(&mut conn, id, &input, alasan.as_deref(), PENGGUNA)
+}
+
+/// Periode yang hasilnya akan berubah bila indikator disimpan seperti ini; tidak ada yang tersimpan.
+#[tauri::command]
+pub fn cmd_dampak_indicator(state: State<DbState>, id: i64, input: IndicatorInput) -> Result<DampakIndikator, String> {
+    let mut conn = kunci!(state);
+    indicator_service::dampak(&mut conn, id, &input)
 }
 
 #[tauri::command]

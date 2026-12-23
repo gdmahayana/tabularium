@@ -6,6 +6,7 @@ import {
 	aliasBaru,
 	barisSumber,
 	keSumber,
+	peringatanDampak,
 	periksaSumber,
 	pilihHitungan,
 	pilihVariabel,
@@ -71,4 +72,19 @@ test('uraian menyebut apa yang dihitung', () => {
 		uraianHitungan({ alias: 'n', list_id: 1, unit_kind: 'desa' }, [desa]),
 		'n = banyaknya baris “Desa saja” di daftar acuan Wilayah'
 	);
+});
+
+test('peringatan dampak menyebut hasil yang hilang dan data yang sudah disetujui', () => {
+	const p = (period: string, baru: number | null, status: string | null) => ({
+		period,
+		lama: 10,
+		baru,
+		berubah: 1,
+		status
+	});
+	assert.deepEqual(peringatanDampak([p('2026', 12, 'draf')]), []);
+	const t = peringatanDampak([p('2024', null, 'diserahkan'), p('2025', 12, 'disetujui')]);
+	assert.equal(t.length, 2);
+	assert.match(t[0], /^Hasil 2024 menjadi kosong/);
+	assert.match(t[1], /^Data 2024, 2025 sudah disetujui/);
 });

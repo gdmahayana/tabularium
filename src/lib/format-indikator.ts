@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Pembantu formulir indikator (docs/spec/indikator-lintas-dataset.md). Pemeriksaan akhir ada di Rust.
-import type { HitungAcuan, IndicatorVariabel, PilihanHitung, Variable } from './api.ts';
+import type {
+	DampakPeriode,
+	HitungAcuan,
+	IndicatorVariabel,
+	PilihanHitung,
+	Variable
+} from './api.ts';
 
 /** Satu bilangan di rumus: variabel sebuah dataset, atau jumlah baris sebuah daftar acuan. */
 export interface BarisSumber {
@@ -134,4 +140,23 @@ export function uraianHitungan(h: HitungAcuan, pilihan: PilihanHitung[]): string
 	const p = pilihan.find((x) => x.list_id === h.list_id && x.unit_kind === h.unit_kind);
 	const yang = !p || h.unit_kind === 'item' ? '' : ` “${p.label}”`;
 	return `${h.alias} = banyaknya baris${yang} di daftar acuan ${p?.list_name ?? `#${h.list_id}`}`;
+}
+
+/** Peringatan sebelum cara hitung diganti: hasil yang hilang, dan data yang sudah disetujui atau diserahkan. */
+export function peringatanDampak(periode: DampakPeriode[]): string[] {
+	const sebut = (p: DampakPeriode[]) => p.map((x) => x.period).join(', ');
+	const hilang = periode.filter((p) => p.lama !== null && p.baru === null);
+	const resmi = periode.filter((p) =>
+		['disetujui', 'diserahkan', 'diterima'].includes(p.status ?? '')
+	);
+	const hasil: string[] = [];
+	if (hilang.length)
+		hasil.push(
+			`Hasil ${sebut(hilang)} menjadi kosong karena bilangan yang dipakai belum lengkap di periode itu. Kalau hasil lamanya masih diperlukan, buat indikator baru saja.`
+		);
+	if (resmi.length)
+		hasil.push(
+			`Data ${sebut(resmi)} sudah disetujui atau diserahkan. Statusnya tidak berubah, jadi periksa apakah angka yang sudah dibagikan perlu diperbarui.`
+		);
+	return hasil;
 }
