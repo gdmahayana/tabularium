@@ -34,6 +34,19 @@ sekolah) dihitung semua barisnya.
 - Setelah indikator dibuat atau cara hitungnya diubah, untuk semua periode yang sudah punya data.
 - Setelah isi daftar acuan berubah: trigger di 0018 menandai hasil usang, lalu dihitung ulang.
 
+## Mengganti cara hitung
+
+Cara hitung berlaku untuk semua periode, jadi hasil tahun lama ikut berubah. Sebelum disimpan, dialog menampilkan
+periode yang hasilnya berbeda (hasil keseluruhan lama dan baru, serta status datanya), dan memperingatkan bila hasil
+menjadi kosong atau datanya sudah disetujui atau diserahkan. Angkanya didapat dengan menjalankan perubahan itu lalu
+membatalkannya.
+
+- Alasan wajib. Rumus, bilangan, dan semua hasil lama yang berubah ditulis ke `audit_log` dalam satu transaksi dengan
+  perubahannya, dan tampil sebagai satu peristiwa di Riwayat perubahan.
+- Status periode tidak ikut berubah, karena datanya sendiri tidak berubah.
+- Mengubah nama, satuan, atau definisi juga tercatat, tanpa alasan.
+- Indikator lintas dataset muncul di tab riwayat dataset dari bilangan pertamanya.
+
 ## Data lama
 
 Migrasi 0018 hanya menambah tabel dan trigger. Indikator yang memakai variabel seperti `jumlah_desa_kelurahan`

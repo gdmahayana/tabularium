@@ -58,6 +58,7 @@ pub fn run() {
             commands::cmd_ambil_indicator,
             commands::cmd_daftar_indicator,
             commands::cmd_ubah_indicator,
+            commands::cmd_dampak_indicator,
             commands::cmd_arsipkan_indicator,
             commands::cmd_hitung_indicator,
             commands::cmd_hasil_indicator,

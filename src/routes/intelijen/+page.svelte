@@ -2,9 +2,10 @@
 <!-- Indikator: kelola definisi dan MS-Ind. Hasil dihitung otomatis dan tampil di Beranda. -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
+  import { api, type DampakIndikator, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
            type Dataset, type PilihanMetadata, type PilihanHitung } from '#lib/api';
   import { page } from '$app/state';
+  import DialogDampak from '#lib/DialogDampak.svelte';
   import ImporIsian from '#lib/ImporIsian.svelte';
   import Button from '#lib/ui/Button.svelte';
   import { formatNilai } from '#lib/format-dasbor';
@@ -154,7 +155,7 @@
         interpretation: detail.interpretation || undefined, unit: detail.unit || undefined,
         formula: sel.formula, aggregation_rule: sel.aggregation_rule, variables: sel.variables,
         unit_counts: sel.unit_counts,
-      });
+      }, null);
       const kosongJadiNull = (t: string | null) => (t && t.trim() ? t.trim() : null);
       await api.indicator.simpanMetadata(sel.id, {
         ...ms,
@@ -221,11 +222,24 @@
       aggregation_rule: form.aggregation_rule, ...keSumber(sumber),
     };
     try {
-      if (edit_id) await api.indicator.ubah(edit_id, input);
+      if (edit_id) {
+        const d = await api.indicator.dampak(edit_id, input);
+        if (d.metode_berubah) { menunggu = { id: edit_id, input }; dampak = d; return; }
+        await api.indicator.ubah(edit_id, input, null);
+      }
       else await api.indicator.buat(input);
       tampil_form = false; await muat(); if (pilih) await pilihIndikator(pilih);
     } catch (e) { form_error = String(e); }
     finally { form_loading = false; }
+  }
+
+  // Cara hitung berubah: tunjukkan akibatnya dan minta alasan sebelum disimpan.
+  let dampak = $state<DampakIndikator | null>(null);
+  let menunggu = $state<{ id: number; input: IndicatorInput } | null>(null);
+  async function simpanCaraHitung(alasan: string) {
+    if (!menunggu) return;
+    await api.indicator.ubah(menunggu.id, menunggu.input, alasan);
+    tampil_form = false; await muat(); if (pilih) await pilihIndikator(pilih);
   }
 
   onMount(muat);
@@ -500,3 +514,5 @@
     </div>
   </div>
 {/if}
+
+<DialogDampak bind:dampak measure={edit_id === pilih ? ms.measure ?? null : null} unit={form.unit || null} onsimpan={simpanCaraHitung} />

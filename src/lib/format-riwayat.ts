@@ -8,7 +8,7 @@ export const JENIS_PERUBAHAN: { nilai: SaringanRiwayat['jenis']; label: string }
 	{ nilai: '', label: 'Semua perubahan' },
 	{ nilai: 'data', label: 'Isi data' },
 	{ nilai: 'status', label: 'Status dan paket' },
-	{ nilai: 'struktur', label: 'Dataset, variabel, dan aturan' },
+	{ nilai: 'struktur', label: 'Dataset, variabel, indikator, dan aturan' },
 	{ nilai: 'acuan', label: 'Daftar acuan' }
 ];
 
