@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"mainBinaryName": "tabularium",
+	"build": {
+		"beforeBuildCommand": "npm run build && npm run build:sidecar"
+	},
+	"bundle": {
+		"targets": ["deb"],
+		"publisher": "gdmahayana",
+		"category": "Business",
+		"license": "AGPL-3.0-only",
+		"shortDescription": "Pengelolaan data dan statistik sektoral",
+		"resources": {
+			"../sidecar/dist/tabularium-sidecar": "sidecar"
+		}
+	}
+}

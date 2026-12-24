@@ -47,6 +47,7 @@ Indonesia**; identifier, kode, nama berkas, dan komentar kode **berbahasa Inggri
 # Rust      : cargo test --manifest-path src-tauri/Cargo.toml
 # Python    : cd sidecar && uv run pytest
 # Frontend  : npm run check && npm run test
+# Paket Arch: npm run bundle  (lihat docs/spec/pemasang.md)
 ```
 
 ## Konvensi

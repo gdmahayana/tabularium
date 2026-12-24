@@ -7,7 +7,7 @@
 //!   * State koneksi database dikelola lewat `tauri::State<DbState>`.
 //!   * Frontend tidak pernah mengakses database langsung.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use rusqlite::Connection;
 use tauri::State;
@@ -62,13 +62,9 @@ pub struct DbState {
 }
 
 impl DbState {
-    pub fn buka(db_path: PathBuf, backup_dir: PathBuf) -> Result<Self, String> {
+    pub fn buka(db_path: PathBuf, backup_dir: PathBuf, program_sidecar: &Path) -> Result<Self, String> {
         let mut conn = migrations::buka_dengan_cadangan(&db_path, &backup_dir)?;
-        let sidecar_exe = std::env::current_exe().ok()
-            .and_then(|p| Some(p.parent()?.join("tabularium-sidecar")))
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| "tabularium-sidecar".to_string());
-        let sidecar = Sidecar::spawn(&sidecar_exe).ok();
+        let sidecar = Sidecar::spawn(program_sidecar).ok();
         // Versi awal menanam wilayah Karangasem dengan kode yang salah (5108). Database yang masih
         // memuatnya diperbaiki; selain itu daftar wilayah sepenuhnya milik pengguna.
         match wilayah_seed::perbaiki_bila_perlu(&mut conn) {

@@ -7,6 +7,7 @@ pub mod pdf;
 pub mod sidecar;
 
 use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -174,9 +175,29 @@ pub fn run() {
                 .expect("Gagal membuat folder data aplikasi.");
             let db_path     = data_dir.join("tabularium.sqlite");
             let backup_dir  = data_dir.join("backups");
-            let db_state = commands::DbState::buka(db_path, backup_dir)
-                .expect("Gagal membuka database TABULARIUM.");
-            app.manage(db_state);
+            let program_sidecar = sidecar::cari_program(
+                app.path().resource_dir().ok().as_deref(),
+                std::env::current_exe().ok().as_deref().and_then(|p| p.parent()),
+            );
+            match commands::DbState::buka(db_path, backup_dir, &program_sidecar) {
+                Ok(db_state) => {
+                    app.manage(db_state);
+                }
+                // Aplikasi terpasang tidak punya terminal: tanpa pesan ini ia menutup tanpa sebab.
+                Err(e) => {
+                    eprintln!("Gagal membuka database: {e}");
+                    for (_, jendela) in app.webview_windows() {
+                        let _ = jendela.hide();
+                    }
+                    let app = app.handle().clone();
+                    app.clone()
+                        .dialog()
+                        .message(format!("{e}\n\nData Anda tidak diubah. Lokasi data: {}", data_dir.display()))
+                        .title("Tabularium tidak dapat dibuka")
+                        .kind(MessageDialogKind::Error)
+                        .show(move |_| app.exit(1));
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -20,6 +20,10 @@ requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
+# Alat pembuat pemasang saja, tidak ikut sebagai pustaka. GPL dengan pengecualian untuk hasil bundel.
+bundle = [
+    "pyinstaller>=6.22.3",
+]
 dev = [
     "pytest>=9.2.0",
 ]
