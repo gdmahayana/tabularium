@@ -10,7 +10,9 @@
   const PROFILE_ID = 'karangasem-sdi-sektoral';
 
   // ── State Lembar ─────────────────────────────────────────────
-  let period    = $state('2024');
+  let period    = $state('');
+  /** Tahun yang punya data, terbaru dulu. */
+  let tahun     = $state<string[]>([]);
   let region_id = $state(0);
   let wilayah   = $state<RefUnit[]>([]);
   let lembar    = $state<SelLembar[]>([]);
@@ -60,6 +62,20 @@
       for (const d of datasets) variables[d.id] = await api.variable.daftar(d.id);
     } catch (e) { error = String(e); }
     finally { loading = false; }
+  }
+
+  /** Tahun data yang dipetakan ke portal; bila belum ada pemetaan, tahun semua dataset. */
+  async function muat_tahun() {
+    const kode = new Set<string>();
+    const id_var = new Set<number>();
+    for (const m of mappings) {
+      if (m.source_type === 'variable') kode.add(m.source_ref);
+      else indicators.find(i => i.code === m.source_ref)?.variables.forEach(v => id_var.add(v.variable_id));
+    }
+    const dipakai = datasets.filter(d => variables[d.id]?.some(v => kode.has(v.code) || id_var.has(v.id)));
+    const semua = await Promise.all((dipakai.length ? dipakai : datasets).map(d => api.periode.daftar(d.id)));
+    tahun = [...new Set(semua.flat().map(p => p.period_value).filter(Boolean))].sort().reverse();
+    period ||= tahun[0] ?? String(new Date().getFullYear());
   }
 
   async function muat_lembar() {
@@ -185,7 +201,11 @@
     setTimeout(() => pesan = '', 4000);
   }
 
-  onMount(async () => { await muat_semua(); await muat_lembar(); });
+  onMount(async () => {
+    await muat_semua();
+    try { await muat_tahun(); } catch (e) { error = String(e); }
+    await muat_lembar();
+  });
 </script>
 
 <div class="p-6">
@@ -218,9 +238,10 @@
     <div class="flex gap-3 mb-5 items-end flex-wrap">
       <label class="block">
         <span class="text-xs font-medium text-gray-600">Tahun data</span>
-        <input bind:value={period} type="text"
+        <input bind:value={period} type="text" list="tahun-data"
           class="mt-1 block border rounded px-2 py-1.5 text-sm w-24"
           style="border-color:var(--border)" />
+        <datalist id="tahun-data">{#each tahun as t (t)}<option value={t}></option>{/each}</datalist>
       </label>
       <label class="block">
         <span class="text-xs font-medium text-gray-600">Wilayah</span>

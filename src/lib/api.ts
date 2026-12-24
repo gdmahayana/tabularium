@@ -656,6 +656,8 @@ export interface KesiapanDataset {
   sumber: string | null;
   diimpor_pada: string | null;
   temuan: string[];
+  /** Periode yang punya data di dataset ini, dari yang terlama. */
+  periode: string[];
 }
 
 export interface DataBeranda {
@@ -1061,9 +1063,11 @@ export const api = {
     hapus:  (id: number)                             => invoke<void>('cmd_hapus_mapping', { id }),
     daftar: (profileId: string)                      => invoke<Mapping[]>('cmd_daftar_mapping', { profileId }),
   },
+  /** Buka folder yang memuat `path` di pengelola berkas. */
+  bukaFolder: (path: string) => invoke<void>('cmd_buka_file', { path }),
   template: {
-    generate: (datasetId: number, periodValue?: string) =>
-      invoke<string>('cmd_generate_template', { datasetId, periodValue }),
+    generate: (datasetId: number, periodValue: string | undefined, path: string) =>
+      invoke<void>('cmd_generate_template', { datasetId, periodValue, path }),
   },
   observasi: {
     daftar: (datasetId: number, periodValue?: string, limit?: number) =>

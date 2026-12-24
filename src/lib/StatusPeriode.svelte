@@ -164,7 +164,7 @@
 <dialog
 	bind:this={dialog}
 	aria-labelledby="judul-dlg-status"
-	class="rounded-lg p-0 w-[560px] max-w-[95vw]"
+	class="rounded-lg p-0 w-[560px] max-w-[95vw] m-auto"
 	onclose={() => (aksi = null)}
 >
 	{#if aksi}

@@ -43,10 +43,11 @@ export type NilaiIsian = Pick<ItemPerbaikan, 'value_status' | 'value_num' | 'val
 
 /**
  * Angka gaya Indonesia: titik pemisah ribuan, koma desimal. "79.63" (bukan kelompok tiga angka)
- * tetap dibaca 79,63 karena sering disalin dari Excel. Null bila bukan angka.
+ * tetap dibaca 79,63 karena sering disalin dari Excel. Null bila bukan angka, termasuk yang berisi
+ * spasi atau tab: "32 8 9" adalah beberapa sel, bukan 3289.
  */
 export function bacaAngka(teks: string): number | null {
-	let t = teks.trim().replace(/\s/g, '');
+	let t = teks.trim();
 	if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
 	else if (/^-?\d+,\d+$/.test(t)) t = t.replace(',', '.');
 	return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;

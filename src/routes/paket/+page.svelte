@@ -17,6 +17,16 @@
 	let proses = $state<number | null>(null);
 	let hasil = $state<{ untuk: string; isi: HasilPaket } | null>(null);
 
+	/** Yang dibuka adalah folder yang memuat berkas ini, jadi tunjuk satu berkas di dalam paket. */
+	async function bukaFolder(folder: string) {
+		galat = '';
+		try {
+			await api.bukaFolder(`${folder}/manifest.json`);
+		} catch (e) {
+			galat = String(e);
+		}
+	}
+
 	let kecil = $state<PeriodePaket | null>(null);
 	let dlgKecil = $state(false);
 
@@ -67,6 +77,9 @@
 			<p class="mt-1" style="color:var(--muted)">
 				{hasil.isi.berkas.map((b) => b.nama).join(', ')}, manifest.json
 			</p>
+			<div class="mt-3">
+				<Button onclick={() => hasil && bukaFolder(hasil.isi.folder)}>Buka folder</Button>
+			</div>
 		</div>
 	{/if}
 	{#if memuat}
@@ -108,6 +121,10 @@
 								{/if}
 							</td>
 							<td class="px-4 py-2 text-right whitespace-nowrap">
+								{#if p.paket}
+									{@const folder = p.paket.folder}
+									<Button varian="teks" onclick={() => bukaFolder(folder)}>Buka folder</Button>
+								{/if}
 								<Button
 									varian={p.paket ? 'teks' : 'utama'}
 									disabled={proses !== null || p.metadata_kurang > 0}

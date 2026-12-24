@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { open, save } from "@tauri-apps/plugin-dialog";
   import { api } from "#lib/api";
   import type { Dataset, HasilKomit, InfoSheet, Variable } from "#lib/api";
-  import { bagiPeriode, namaBaris, nomorBerkas, petakanOtomatis, type BarisBerkas } from "#lib/impor-bantu";
+  import { bagiPeriode, namaBaris, pesanBerkas, petakanOtomatis, type BarisBerkas } from "#lib/impor-bantu";
   import { periksaPeriode, contohPeriode } from "#lib/periode";
   import { tampilNilai, tautanKualitas, type Perubahan } from "#lib/format-kualitas";
+  import { namaBerkas } from "#lib/format-dasbor";
   import { page } from "$app/state";
   import ImporBaris from "#lib/baris/ImporBaris.svelte";
   import DialogPerbaikan from "#lib/kualitas/DialogPerbaikan.svelte";
@@ -51,6 +52,8 @@
   const sebutanBaris = $derived(
     datasetPilih?.list_kind === "umum" ? datasetPilih.list_name
       : datasetPilih?.row_level === "kecamatan" ? "Kecamatan" : "Desa/Kelurahan");
+  /** Judul kolom seperti tertulis di berkas, bukan kode dalamnya. */
+  const judulKolom = $derived(infoFile[sheetPilih]?.labels ?? {});
   const colMap = $derived(Object.entries(pemetaan).filter(([k, v]) => v > 0 && k !== kolomWilayah && k !== kolomPeriode));
 
   onMount(async () => {
@@ -86,7 +89,7 @@
   }
 
   async function lanjutKePetakan() {
-    if (!filePath || !sheetPilih || !datasetId) { error = "Pilih file, sheet, dan dataset."; return; }
+    if (!filePath || !sheetPilih || !datasetId) { error = "Pilih dataset tujuannya dulu."; return; }
     error = "";
     if (datasetPilih?.row_kind === "bebas") { langkah = "baris"; return; }
     try { variables = await api.variable.daftar(datasetId); }
@@ -123,8 +126,8 @@
       const semua: BarisBerkas[] = await invoke("cmd_baca_jsonl", { path: tabel.out_path });
       if (!semua.length) throw "Berkas tidak berisi baris data.";
       const { bagian, galat } = kolomPeriode
-        ? bagiPeriode(semua, kolomPeriode, datasetPilih?.period_type ?? "")
-        : { bagian: [{ periode: periodValue.trim(), baris: semua, nomor: semua.map((_, i) => i + 1) }], galat: null };
+        ? bagiPeriode(semua, kolomPeriode, datasetPilih?.period_type ?? "", tabel.row_numbers)
+        : { bagian: [{ periode: periodValue.trim(), baris: semua, nomor: tabel.row_numbers }], galat: null };
       if (galat) throw galat;
       const nama = [...new Set(semua.map(b => namaBaris(b, kolomWilayah)))];
       const matches = await api.acuan.cocokkan(datasetId, nama);
@@ -141,7 +144,7 @@
         await api.impor.simpanStaging(id, rows);
         await api.impor.simpanUnitMatch(id, matches);
         const h = await api.impor.validasi(id, datasetId, tipe, kolomWilayah, periode);
-        issues.push(...h.issues.map((i: { severity: string; message: string }) => ({ ...i, message: nomorBerkas(i.message, nomor) })));
+        issues.push(...h.issues.map((i: { severity: string; message: string }) => ({ ...i, message: pesanBerkas(i.message, nomor, judulKolom) })));
         if (h.result === "gagal" || result === "lolos") result = h.result;
         sesi.push({ id, periode, rows });
       }
@@ -220,28 +223,52 @@
       konfirmasiUndo = false;
     }
   }
+  function imporLain() {
+    langkah = "pilih_file";
+    filePath = ""; infoFile = {}; sheetList = [];
+    gantiSheet("");
+    periodValue = ""; sesi = []; batchIds = []; perubahan = [];
+    hasilKomit = null; konfirmasiUndo = false; error = ""; pesanPerbaikan = "";
+  }
+
   let tmpl_dataset_id = $state(0);
   let tmpl_period = $state('');
   let tmpl_loading = $state(false);
   let tmpl_pesan = $state('');
+  let tmpl_path = $state('');
+  let tmpl_galat = $state(false);
 
   async function unduh_template() {
     if (!tmpl_dataset_id) { tmpl_pesan = 'Pilih dataset dulu.'; return; }
-    tmpl_loading = true; tmpl_pesan = '';
+    tmpl_loading = true; tmpl_pesan = ''; tmpl_path = ''; tmpl_galat = false;
     try {
-      const path = await api.template.generate(tmpl_dataset_id, tmpl_period || undefined);
-      await invoke('cmd_buka_file', { path }).catch(() => {});
-      tmpl_pesan = 'Template disimpan di: ' + (path as string).split('/').pop();
-    } catch (e) { tmpl_pesan = String(e); }
+      const nama = datasets.find(d => d.id === tmpl_dataset_id)?.name ?? 'dataset';
+      const path = await save({
+        defaultPath: `${[namaBerkas(`template ${nama}`), tmpl_period.trim()].filter(Boolean).join('-')}.xlsx`,
+        filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+      });
+      if (!path) return;
+      await api.template.generate(tmpl_dataset_id, tmpl_period.trim() || undefined, path);
+      tmpl_path = path;
+      tmpl_pesan = `Template tersimpan di ${path}`;
+    } catch (e) { tmpl_pesan = String(e); tmpl_galat = true; }
     finally { tmpl_loading = false; }
+  }
+
+  async function buka_folder_template() {
+    try { await api.bukaFolder(tmpl_path); }
+    catch (e) { tmpl_pesan = String(e); tmpl_galat = true; }
   }
 </script>
 
-<div class="max-w-3xl">
-
+<!-- Galat tampil di dekat tombol yang ditekan, supaya terlihat walau halamannya panjang. -->
+{#snippet pesanGalat()}
   {#if error}
-    <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">{error}</div>
+    <div role="alert" class="p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">{error}</div>
   {/if}
+{/snippet}
+
+<div class="max-w-3xl">
 
   <!-- Langkah 1: Pilih File -->
   {#if langkah === "pilih_file"}
@@ -274,7 +301,13 @@
           </button>
         </div>
         {#if tmpl_pesan}
-          <p class="mt-2 text-xs text-blue-600">{tmpl_pesan}</p>
+          <div class="mt-3 text-sm flex flex-wrap items-center gap-3" role={tmpl_galat ? 'alert' : 'status'}>
+            <span class="break-all {tmpl_galat ? 'text-red-700' : 'text-green-700'}">{tmpl_pesan}</span>
+            {#if tmpl_path && !tmpl_galat}
+              <button onclick={buka_folder_template} class="px-3 py-1.5 text-sm border rounded-md"
+                style="border-color:var(--border)">Buka folder</button>
+            {/if}
+          </div>
         {/if}
       </div>
 
@@ -299,7 +332,9 @@
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Dataset Tujuan</label>
-            <select bind:value={datasetId} class="border rounded px-2 py-1 text-sm">
+            <select bind:value={datasetId} aria-label="Dataset Tujuan" onchange={() => error = ""}
+              aria-invalid={error && !datasetId ? "true" : undefined}
+              class="border rounded px-2 py-1 text-sm {error && !datasetId ? 'border-red-500 bg-red-50' : ''}">
               <option value={0}>-- pilih --</option>
               {#each datasets as d}<option value={d.id}>{d.name}</option>{/each}
             </select>
@@ -309,7 +344,7 @@
           <div class="overflow-x-auto border rounded">
             <table class="text-xs w-full">
               <thead class="bg-gray-50">
-                <tr>{#each kolomFile as k}<th class="px-2 py-1 text-left font-medium">{k}</th>{/each}</tr>
+                <tr>{#each kolomFile as k}<th class="px-2 py-1 text-left font-medium">{judulKolom[k] ?? k}</th>{/each}</tr>
               </thead>
               <tbody>
                 {#each preview as row}
@@ -326,10 +361,13 @@
         {#if datasetPilih?.row_kind !== "bebas" && infoFile[sheetPilih]?.skipped.length}
           <p class="text-xs" style="color:var(--muted)">Dikira baris jumlah atau catatan, jadi tidak ikut dibaca: {infoFile[sheetPilih].skipped.join("; ")}</p>
         {/if}
+        {@render pesanGalat()}
         <button onclick={lanjutKePetakan}
           class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
           Lanjut →
         </button>
+      {:else}
+        {@render pesanGalat()}
       {/if}
       {#if loading}<p class="text-sm text-gray-400">Membaca file...</p>{/if}
     </div>
@@ -355,7 +393,7 @@
         <label class="block text-xs text-gray-500">Kolom nama {sebutanBaris}
           <select bind:value={kolomWilayah} class="mt-1 block border rounded px-2 py-1 text-sm text-black">
             <option value="">-- pilih --</option>
-            {#each kolomFile as k}<option>{k}</option>{/each}
+            {#each kolomFile as k}<option value={k}>{judulKolom[k] ?? k}</option>{/each}
           </select>
         </label>
       {/if}
@@ -364,7 +402,7 @@
           <label class="block text-xs text-gray-500">Periode
             <select bind:value={kolomPeriode} class="mt-1 block border rounded px-2 py-1 text-sm text-black">
               <option value="">Sama untuk semua baris</option>
-              {#each kolomFile as k}<option value={k}>Dari kolom {k}</option>{/each}
+              {#each kolomFile as k}<option value={k}>Dari kolom {judulKolom[k] ?? k}</option>{/each}
             </select>
           </label>
           {#if !kolomPeriode}
@@ -374,7 +412,7 @@
       {/if}
       {#each kolomFile.filter(k => k !== kolomWilayah && k !== kolomPeriode) as kol}
         <div class="flex items-center gap-3">
-          <span class="font-mono text-xs w-48 truncate">{kol}</span>
+          <span class="text-sm w-48 truncate" title={judulKolom[kol] ?? kol}>{judulKolom[kol] ?? kol}</span>
           <span class="text-gray-400">→</span>
           <select
             value={pemetaan[kol] ?? 0}
@@ -385,6 +423,7 @@
           </select>
         </div>
       {/each}
+      {@render pesanGalat()}
       <div class="flex gap-2">
         <button onclick={() => langkah = "pilih_file"} class="px-4 py-2 border rounded text-sm">← Kembali</button>
         <button onclick={lanjutKeValidasi} class="px-4 py-2 bg-blue-600 text-white rounded text-sm">Validasi →</button>
@@ -427,6 +466,7 @@
             </button>
           </div>
         {/if}
+        {@render pesanGalat()}
         <div class="flex gap-2">
           <button onclick={() => langkah = "petakan"} class="px-4 py-2 border rounded text-sm">← Kembali</button>
           {#if hasilValidasi.result !== "gagal"}
@@ -440,6 +480,7 @@
   {:else if langkah === "konfirmasi"}
     <div class="space-y-4">
       <p class="text-sm">{sesi.reduce((n, s) => n + s.rows.length, 0)} baris siap diimpor ke {datasetPilih?.name}{sesi.length > 1 ? `, untuk periode ${sesi.map(s => s.periode).join(", ")}` : sesi[0]?.periode ? `, periode ${sesi[0].periode}` : ""}. Impor bisa dibatalkan sesudahnya.</p>
+      {@render pesanGalat()}
       <div class="flex gap-2">
         <button onclick={() => langkah = "validasi"} class="px-4 py-2 border rounded text-sm">← Kembali</button>
         <button onclick={komitImpor} disabled={loading} class="px-4 py-2 bg-green-600 text-white rounded text-sm">
@@ -464,8 +505,11 @@
         </div>
       {/if}
       {#if pesanPerbaikan}<p class="text-sm text-green-700" role="status">{pesanPerbaikan}</p>{/if}
-      <div class="flex gap-2">
+      {@render pesanGalat()}
+      <div class="flex flex-wrap gap-2">
         <a href={tautanKualitas(datasetId, sesi[0]?.periode ?? periodValue)} class="px-4 py-2 bg-blue-600 text-white rounded text-sm">Periksa kualitas data</a>
+        <button onclick={imporLain} class="px-4 py-2 border rounded text-sm bg-white" style="border-color:var(--border)">Impor berkas lain</button>
+        <a href="/?dataset={datasetId}" class="px-4 py-2 border rounded text-sm bg-white" style="border-color:var(--border)">Lihat di Beranda</a>
         {#if !konfirmasiUndo}
           <button onclick={() => konfirmasiUndo = true} class="px-4 py-2 border border-red-300 text-red-600 rounded text-sm">
             Batalkan Impor Ini

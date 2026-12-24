@@ -14,6 +14,8 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { bacaIsian, tampilNilai, tautanKualitas } from '#lib/format-kualitas';
 	import { contohPeriode, periksaPeriode } from '#lib/periode';
+	import { jagaIsian, tanyaDulu } from '#lib/belum-simpan.svelte';
+	import { pesanTempel, sebarkan, selTempelan } from '#lib/tempel';
 
 	let datasets = $state<Dataset[]>([]);
 	let datasetId = $state(0);
@@ -25,6 +27,8 @@
 	let galat = $state('');
 	let pesan = $state('');
 	let proses = $state(false);
+	let kabarTempel = $state('');
+	jagaIsian(() => tabel !== null && Object.values(isian).some((t) => t.trim() !== ''));
 
 	const ds = $derived(datasets.find((d) => d.id === datasetId));
 	const tunggal = $derived(ds?.list_kind === 'tunggal');
@@ -48,6 +52,7 @@
 			return;
 		}
 		isian = {};
+		kabarTempel = '';
 		try {
 			tabel = await api.perbaikan.tabel(datasetId, periode.trim());
 			dibuka = periode.trim();
@@ -71,6 +76,41 @@
 		return { items, salah };
 	});
 	const jumlahSalah = $derived(Object.keys(olahan.salah).length);
+
+	function gantiDataset(e: Event & { currentTarget: HTMLSelectElement }) {
+		const id = Number(e.currentTarget.value);
+		// Tampilan pilihan dikembalikan dulu; berganti hanya bila operator setuju.
+		e.currentTarget.value = String(datasetId);
+		tanyaDulu(() => {
+			datasetId = id;
+			tabel = null;
+			isian = {};
+			kabarTempel = '';
+		});
+	}
+
+	/** Tempelan beberapa sel dari Excel disebar ke kanan dan ke bawah. */
+	function tempel(e: ClipboardEvent, b: BarisTabel, v: VariabelTabel) {
+		const sel = selTempelan(e.clipboardData?.getData('text/plain') ?? '');
+		if (!sel) return;
+		e.preventDefault();
+		const variabel = tabel?.variabel ?? [];
+		const baris = tabel?.baris ?? [];
+		// Dataset satu nilai ditampilkan menurun: satu kolom Excel mengisi variabel berurutan.
+		const susunan = tunggal && sel.every((s) => s.length === 1) ? [sel.map((s) => s[0])] : sel;
+		const h = sebarkan(
+			susunan,
+			{ baris: baris.indexOf(b), kolom: variabel.indexOf(v) },
+			{ baris: baris.length, kolom: variabel.length },
+			(r, k, teks) => {
+				// Nilai yang sudah tersimpan hanya diubah lewat Kualitas Data.
+				if (baris[r].nilai[variabel[k].id]) return false;
+				isian[kunci(baris[r], variabel[k])] = teks;
+				return true;
+			}
+		);
+		kabarTempel = pesanTempel(h);
+	}
 
 	async function simpan() {
 		proses = true;
@@ -97,6 +137,7 @@
 		<input
 			value={isian[kk] ?? ''}
 			oninput={(e) => (isian[kk] = e.currentTarget.value)}
+			onpaste={(e) => tempel(e, b, v)}
 			aria-label="{v.name}, {b.unit_name}"
 			aria-invalid={olahan.salah[kk] ? 'true' : undefined}
 			placeholder={v.data_type === 'date' ? 'TTTT-BB-HH' : ''}
@@ -111,14 +152,14 @@
 	class="flex flex-wrap items-end gap-3 mb-4 text-sm"
 	onsubmit={(e) => {
 		e.preventDefault();
-		buka();
+		tanyaDulu(buka);
 	}}
 >
 	<label
 		>Dataset
 		<select
-			bind:value={datasetId}
-			onchange={() => (tabel = null)}
+			value={datasetId}
+			onchange={gantiDataset}
 			class="mt-1 block border rounded px-2 py-1.5 bg-white"
 			style="border-color:var(--border)"
 		>
@@ -213,6 +254,7 @@
 		</div>
 	{/if}
 	{#if tabel.variabel.length > 0}
+		{#if kabarTempel}<p class="text-sm mt-3" role="status">{kabarTempel}</p>{/if}
 		<div class="flex flex-wrap items-center gap-3 mt-3 text-sm">
 			<Button
 				varian="utama"

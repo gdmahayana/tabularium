@@ -95,7 +95,7 @@
 	bind:this={dialog}
 	onclose={() => (terbuka = false)}
 	aria-labelledby="judul-dlg-widget"
-	class="rounded-lg p-0 w-[640px] max-w-[95vw]"
+	class="rounded-lg p-0 w-[640px] max-w-[95vw] m-auto"
 >
 	<form
 		method="dialog"

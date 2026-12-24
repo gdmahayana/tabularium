@@ -1292,15 +1292,13 @@ pub fn cmd_daftar_observasi(
 }
 
 /// Templat baris bebas: judul kolomnya saja, karena barisnya belum diketahui.
-fn templat_baris(state: &DbState, conn: &Connection, dataset_id: i64) -> Result<String, String> {
+fn templat_baris(state: &DbState, conn: &Connection, dataset_id: i64, path: &str) -> Result<(), String> {
     let kolom = record_column_service::daftar(conn, dataset_id)?;
     if kolom.is_empty() {
         return Err("Dataset ini belum punya kolom. Impor berkas yang sudah ada, atau tambahkan kolom di Katalog Data.".into());
     }
     let nama = dataset_service::ambil_dataset(conn, dataset_id)?.name;
-    let path = std::env::temp_dir().join(format!("template_{dataset_id}.xlsx")).to_string_lossy().to_string();
-    tulis_xlsx(state, &path, &nama, kolom.iter().map(|k| k.name.clone()).collect(), Vec::new())?;
-    Ok(path)
+    tulis_xlsx(state, path, &nama, kolom.iter().map(|k| k.name.clone()).collect(), Vec::new())
 }
 
 fn tulis_xlsx(state: &DbState, path: &str, lembar: &str, kolom: Vec<String>, rows: Vec<Vec<Value>>) -> Result<(), String> {
@@ -1520,10 +1518,11 @@ pub fn cmd_generate_template(
     state: State<DbState>,
     dataset_id: i64,
     period_value: Option<String>,
-) -> Result<String, String> {
+    path: String,
+) -> Result<(), String> {
     let conn = kunci!(state);
     if record_column_service::bebas(&conn, dataset_id)? {
-        return templat_baris(&state, &conn, dataset_id);
+        return templat_baris(&state, &conn, dataset_id, &path);
     }
 
     let dataset: (String,) = conn
@@ -1557,10 +1556,6 @@ pub fn cmd_generate_template(
         .into_iter()
         .map(|b| b.label)
         .collect();
-    let out_path = std::env::temp_dir()
-        .join(format!("template_{}_{}.xlsx", dataset_id,
-            period_value.as_deref().unwrap_or("kosong")));
-
     let sidecar = state.sidecar.as_ref()
         .ok_or_else(|| "Sidecar tidak tersedia. Template Excel membutuhkan sidecar.".to_string())?;
 
@@ -1570,10 +1565,10 @@ pub fn cmd_generate_template(
         "columns": variabel,
         "units": baris,
         "with_unit": acuan != ref_list_service::TUNGGAL,
-        "out_path": out_path.to_string_lossy(),
+        "out_path": path,
     })).map_err(|e| format!("Gagal membuat template: {e}"))?;
 
-    Ok(out_path.to_string_lossy().to_string())
+    Ok(())
 }
 
 #[tauri::command]
@@ -1583,6 +1578,9 @@ pub fn cmd_buka_file(path: String) -> Result<(), String> {
         .parent()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or(path.clone());
+    if !std::path::Path::new(&folder).is_dir() {
+        return Err(format!("Folder {folder} tidak ditemukan. Mungkin sudah dipindah atau dihapus."));
+    }
     #[cfg(target_os = "linux")]
     std::process::Command::new("xdg-open").arg(&folder).spawn().ok();
     #[cfg(target_os = "windows")]

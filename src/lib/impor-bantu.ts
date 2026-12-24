@@ -37,23 +37,26 @@ const teksSel = (v: unknown) => (v === null || v === undefined ? '' : String(v).
 
 /**
  * Bagi baris menurut kolom periode. Baris tanpa periode atau dengan periode yang salah tulis
- * dikembalikan sebagai galat, tidak dibuang diam-diam.
+ * dikembalikan sebagai galat, tidak dibuang diam-diam. `nomorBaris` berisi nomor tiap baris di berkas;
+ * tanpa itu baris data dihitung dari 1.
  */
 export function bagiPeriode(
 	baris: BarisBerkas[],
 	kolom: string,
-	tipe: string
+	tipe: string,
+	nomorBaris?: number[]
 ): { bagian: BagianPeriode[]; galat: string | null } {
 	const peta = new Map<string, BagianPeriode>();
 	for (const [i, b] of baris.entries()) {
+		const no = nomorBaris?.[i] ?? i + 1;
 		const p = teksSel(b[kolom]);
 		const salah = periksaPeriode(tipe, p);
-		if (salah) return { bagian: [], galat: `Baris ${i + 1}: ${salah}` };
+		if (salah) return { bagian: [], galat: `Baris ${no}: ${salah}` };
 		const isi = peta.get(p);
 		if (isi) {
 			isi.baris.push(b);
-			isi.nomor.push(i + 1);
-		} else peta.set(p, { periode: p, baris: [b], nomor: [i + 1] });
+			isi.nomor.push(no);
+		} else peta.set(p, { periode: p, baris: [b], nomor: [no] });
 	}
 	const bagian = [...peta.values()].sort((a, b) => a.periode.localeCompare(b.periode));
 	return { bagian, galat: null };
@@ -63,6 +66,15 @@ export function bagiPeriode(
 export const namaBaris = (b: BarisBerkas, kolom: string): string =>
 	kolom ? teksSel(b[kolom]) : '';
 
-/** Pesan validasi menghitung baris per periode; ganti dengan nomor baris di berkas. */
-export const nomorBerkas = (pesan: string, nomor: number[]): string =>
-	pesan.replace(/^Baris (\d+)/, (utuh, n) => (nomor[n - 1] ? `Baris ${nomor[n - 1]}` : utuh));
+/**
+ * Pesan validasi menghitung baris per periode dan menyebut kode kolom; ganti dengan nomor baris dan
+ * judul kolom yang terlihat di berkas.
+ */
+export const pesanBerkas = (
+	pesan: string,
+	nomor: number[],
+	judul: Record<string, string> = {}
+): string =>
+	pesan
+		.replace(/^Baris (\d+)/, (utuh, n) => (nomor[n - 1] ? `Baris ${nomor[n - 1]}` : utuh))
+		.replace(/kolom '([^']+)'/, (utuh, k) => (judul[k] ? `kolom '${judul[k]}'` : utuh));

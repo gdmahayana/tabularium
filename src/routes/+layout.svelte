@@ -2,7 +2,26 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import { MENU_UTAMA, MENU_BAWAH, menuAktif, type ItemMenu } from '#lib/navigasi';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { adaBelumSimpan, tunda } from '#lib/belum-simpan.svelte';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	let { children } = $props();
+
+	// Isian yang belum disimpan hilang bila halamannya ditinggalkan, jadi tanya dulu.
+	let diizinkan = false;
+	beforeNavigate((nav) => {
+		const tujuan = nav.to?.url;
+		if (diizinkan || nav.willUnload || !tujuan || !adaBelumSimpan()) return;
+		nav.cancel();
+		tunda.aksi = async () => {
+			diizinkan = true;
+			try {
+				await goto(tujuan);
+			} finally {
+				diizinkan = false;
+			}
+		};
+	});
 </script>
 
 {#snippet item(m: ItemMenu)}
@@ -64,3 +83,19 @@
 		{@render children()}
 	</main>
 </div>
+
+<ConfirmDialog
+	bind:terbuka={
+		() => tunda.aksi !== null,
+		(v) => {
+			if (!v) tunda.aksi = null;
+		}
+	}
+	judul="Buang isian yang belum disimpan?"
+	pesan="Isian di halaman ini belum disimpan dan akan hilang. Pilih Batal untuk kembali dan menyimpannya."
+	labelKonfirmasi="Buang dan lanjutkan"
+	bahaya
+	onkonfirmasi={async () => {
+		await tunda.aksi?.();
+	}}
+/>
