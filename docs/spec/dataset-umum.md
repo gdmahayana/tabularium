@@ -6,7 +6,7 @@
 
 ## Satu baris mewakili apa
 
-Setiap dataset memilihnya saat dibuat di Katalog Data. Pilihan tidak bisa diganti sesudahnya, karena
+Setiap dataset memilihnya saat dibuat di Katalog. Pilihan tidak bisa diganti sesudahnya, karena
 nilai yang sudah masuk menunjuk ke baris daftar itu.
 
 | Pilihan       | Contoh                       | `list_id` | `row_level`          |
@@ -26,7 +26,7 @@ sebagai induk, sehingga penjumlahan indikator berlaku sama seperti desa ke kecam
   dan satu batch. Bila satu periode gagal, periode sebelumnya tetap tersimpan dan bisa dibatalkan.
 - **Nama baris** harus sama persis setelah huruf besar, spasi, dan tanda baca diabaikan. Nama yang mirip tidak
   ditebak. Untuk daftar buatan, nama yang belum ada bisa ditambahkan dari hasil validasi.
-- **Isi langsung** (Template dan Impor) hanya menambah nilai yang belum ada. Mengubah nilai tersimpan tetap
+- **Isi langsung** (Templat dan impor) hanya menambah nilai yang belum ada. Mengubah nilai tersimpan tetap
   lewat perbaikan data yang beralasan (`perbaikan-data.md`).
 - Sel kosong berarti belum ada nilai, bukan nol. Teks di kolom teks disimpan apa adanya.
 

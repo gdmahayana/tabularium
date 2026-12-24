@@ -43,18 +43,18 @@
 </script>
 
 <div class="p-6">
-  <h1 class="text-xl font-semibold mb-1">Cadangan dan Pengaturan</h1>
-  <p class="text-sm mb-6" style="color:var(--muted)">Kelola backup dan pemulihan data.</p>
+  <h1 class="text-xl font-semibold mb-1">Cadangan dan pengaturan</h1>
+  <p class="text-sm mb-6" style="color:var(--muted)">Buat cadangan data dan pulihkan bila diperlukan.</p>
 
   {#if pesan}<div class="mb-4 p-3 rounded-lg text-sm bg-green-50 text-green-700">{pesan}</div>{/if}
   {#if error}<p class="text-sm text-red-600 mb-4">{error}</p>{/if}
 
   <div class="max-w-lg">
     <div class="flex items-center justify-between mb-4">
-      <h2 class="font-medium">Backup & Pemulihan</h2>
+      <h2 class="font-medium">Cadangan dan pemulihan</h2>
       <button onclick={buat_backup} disabled={loading}
         class="px-3 py-1.5 text-sm rounded-md text-white" style="background:var(--primary)">
-        {loading ? 'Memproses...' : '+ Buat Backup'}
+        {loading ? 'Memproses…' : '+ Buat cadangan'}
       </button>
     </div>
 
@@ -65,7 +65,7 @@
     </p>
 
     {#if backups.length === 0}
-      <p class="text-sm" style="color:var(--muted)">Belum ada backup.</p>
+      <p class="text-sm" style="color:var(--muted)">Belum ada cadangan.</p>
     {:else}
       <div class="border rounded-lg overflow-hidden" style="border-color:var(--border)">
         {#each backups as b, i}

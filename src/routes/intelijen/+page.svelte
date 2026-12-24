@@ -13,8 +13,8 @@
   import { pesanArsip } from '#lib/format-arsip';
   import { jagaIsian, tanyaDulu } from '#lib/belum-simpan.svelte';
   import { formatNilai } from '#lib/format-dasbor';
-  import { barisSumber, hitunganPertama, keSumber, periksaSumber, pilihHitungan, pilihVariabel,
-           sumberDari, uraianHitungan, type BarisSumber } from '#lib/format-indikator';
+  import { aliasBaru, barisSumber, CARA_HITUNG, hitunganPertama, kenaliCara, keSumber, periksaSumber, pilihHitungan,
+           pilihVariabel, sumberDari, sumberUntukCara, susunRumus, uraianHitungan, type BarisSumber, type CaraHitung } from '#lib/format-indikator';
 
   let indicators = $state<Indicator[]>([]);
   let datasets   = $state<Dataset[]>([]);
@@ -36,6 +36,10 @@
   let form = $state({ ...FORM_KOSONG });
   /** Bilangan yang dipakai rumus: variabel dari dataset mana pun, atau jumlah baris daftar acuan. */
   let sumber = $state<BarisSumber[]>([]);
+  let cara = $state<CaraHitung>('persentase');
+  /** Kode dan satuan masih usulan aplikasi, jadi boleh ikut berganti. */
+  let kode_otomatis = $state(true);
+  let satuan_otomatis = $state(true);
   let hitungan = $state<PilihanHitung[]>([]);
   const daftarAcuan = $derived([...new Map(hitungan.map(h => [h.list_id, h.list_name]))]);
 
@@ -200,13 +204,33 @@
         unit: ind.unit ?? '', formula: ind.formula,
         aggregation_rule: ind.aggregation_rule,
       };
-      sumber = barisSumber(ind, id => varInfo(id).ds?.id ?? 0);
+      ({ cara, sumber } = kenaliCara(ind.formula, barisSumber(ind, id => varInfo(id).ds?.id ?? 0)));
     } else {
       edit_id = null;
-      form = { ...FORM_KOSONG };
-      sumber = [sumberDari(`dataset:${datasets[0]?.id ?? 0}`)];
+      form = { ...FORM_KOSONG, unit: 'persen' };
+      cara = 'persentase';
+      sumber = sumberUntukCara(cara, [], sumberKosong());
     }
+    kode_otomatis = satuan_otomatis = !ind;
     tampil_form = true;
+  }
+
+  const sumberKosong = () => sumberDari(`dataset:${datasets[0]?.id ?? 0}`);
+
+  function ganti_cara(baru: CaraHitung) {
+    if (baru === 'rumus') {
+      // Lanjutkan dari rumus siap pakai yang sudah lengkap, supaya tidak mulai dari kosong.
+      if (!periksaSumber(sumber)) ({ formula: form.formula, sumber } = susunRumus(cara, sumber, form.formula));
+      else form.formula = '';
+    } else sumber = sumberUntukCara(baru, sumber, sumberKosong());
+    cara = baru;
+    if (satuan_otomatis) form.unit = baru === 'persentase' ? 'persen' : '';
+  }
+
+  function isi_kode() {
+    if (!kode_otomatis) return;
+    const dipakai = indicators.map(i => ({ ...sumberKosong(), alias: i.code }));
+    form.code = form.name.trim() ? aliasBaru(form.name, dipakai) : '';
   }
 
   function tambah_sumber(asal: string) {
@@ -226,18 +250,18 @@
   }
 
   async function simpan() {
-    if (!form.code.trim() || !form.name.trim() || !form.formula.trim()) {
-      form_error = 'Kode, nama, dan formula wajib diisi.'; return;
-    }
+    if (!form.name.trim() || !form.code.trim()) { form_error = 'Nama dan kode wajib diisi.'; return; }
+    if (cara === 'rumus' && !form.formula.trim()) { form_error = 'Rumus wajib diisi.'; return; }
     const masalah = periksaSumber(sumber);
     if (masalah) { form_error = masalah; return; }
+    const susunan = susunRumus(cara, sumber, form.formula);
     form_loading = true; form_error = '';
     const input: IndicatorInput = {
       code: form.code.trim(), name: form.name.trim(),
       definition: form.definition || undefined,
       interpretation: form.interpretation || undefined,
-      unit: form.unit || undefined, formula: form.formula.trim(),
-      aggregation_rule: form.aggregation_rule, ...keSumber(sumber),
+      unit: form.unit || undefined, formula: susunan.formula,
+      aggregation_rule: form.aggregation_rule, ...keSumber(susunan.sumber),
     };
     try {
       if (edit_id) {
@@ -386,7 +410,7 @@
               <textarea rows="2" bind:value={ms.method_text} class="border rounded px-2 py-1.5" style="border-color:var(--border)"></textarea></label>
             <label class="flex flex-col gap-1"><span class="text-xs font-medium">Ukuran</span>
               <select bind:value={ms.measure} class="border rounded px-2 py-1.5" style="border-color:var(--border)">
-                <option value={null}>— pilih —</option>
+                <option value={null}>Pilih</option>
                 {#each ukuran as u (u.code)}<option value={u.code}>{u.name}</option>{/each}
               </select></label>
             <label class="flex flex-col gap-1"><span class="text-xs font-medium">Satuan</span>
@@ -428,137 +452,173 @@
   onkonfirmasi={arsipkan}
 />
 
+{#snippet pilihSumber(v: BarisSumber, i: number, judul: string)}
+    <div class="rounded-md border p-3 mb-2 text-sm flex flex-col gap-2">
+      {#if judul}<div class="font-medium">{judul}</div>{/if}
+      <div class="flex gap-2 items-end">
+        <label class="flex-1 min-w-0">
+          <span class="text-gray-600">Diambil dari</span>
+          <select value={`${v.jenis}:${v.asal_id}`} onchange={e => ganti_asal(i, e.currentTarget.value)}
+            class="mt-0.5 w-full border rounded px-2 py-1">
+            {#if v.jenis === 'dataset' && !datasets.some(d => d.id === v.asal_id)}
+              <option value={`dataset:${v.asal_id}`}>Pilih dataset</option>
+            {/if}
+            <optgroup label="Dataset">
+              {#each datasets as d (d.id)}<option value={`dataset:${d.id}`}>{d.name}</option>{/each}
+            </optgroup>
+            {#if cara === 'persentase' || cara === 'rumus'}
+              <optgroup label="Jumlah baris daftar acuan">
+                {#each daftarAcuan as [id, nama] (id)}<option value={`acuan:${id}`}>{nama}</option>{/each}
+              </optgroup>
+            {/if}
+          </select>
+        </label>
+        {#if cara === 'rumus'}
+          <label class="w-44">
+            <span class="text-gray-600">Nama pendek di rumus</span>
+            <input bind:value={v.alias} oninput={() => (v.alias_otomatis = false)} placeholder="mis. binaan"
+              class="mt-0.5 w-full border rounded px-2 py-1 font-mono" />
+          </label>
+          <button type="button" onclick={() => hapus_sumber(i)} aria-label="Hapus bilangan {v.alias}"
+            class="text-red-600 px-1 py-1">✕</button>
+        {/if}
+      </div>
+      {#if v.jenis === 'acuan'}
+        <label>
+          <span class="text-gray-600">Yang dihitung</span>
+          <select value={v.unit_kind} class="mt-0.5 w-full border rounded px-2 py-1"
+            onchange={e => (sumber[i] = pilihHitungan(v, hitungan.find(h => h.list_id === v.asal_id && h.unit_kind === e.currentTarget.value), sumber.filter((_, x) => x !== i)))}>
+            {#each hitungan.filter(h => h.list_id === v.asal_id) as h (h.unit_kind)}
+              <option value={h.unit_kind}>{h.label} ({h.jumlah})</option>
+            {/each}
+          </select>
+        </label>
+        <p style="color:var(--muted)">
+          Dihitung otomatis untuk tiap wilayah atau kelompok. Semua baris yang masih berlaku ikut dihitung, termasuk yang belum mengirim data.
+        </p>
+      {:else}
+        <label>
+          <span class="text-gray-600">Variabel</span>
+          <select value={v.variable_id} class="mt-0.5 w-full border rounded px-2 py-1"
+            onchange={e => (sumber[i] = pilihVariabel(v, variables[v.asal_id]?.find(x => x.id === Number(e.currentTarget.value)), sumber.filter((_, x) => x !== i)))}>
+            <option value={0}>Pilih variabel</option>
+            {#each variables[v.asal_id] ?? [] as va (va.id)}
+              <option value={va.id}>{va.name}</option>
+            {/each}
+          </select>
+        </label>
+        <div class="flex flex-wrap gap-2 items-center">
+          {#if cara !== 'rata'}
+            <select bind:value={v.aggregate} aria-label="Yang dihitung" class="border rounded px-2 py-1">
+              <option value="sum">Jumlahkan nilainya</option>
+              <option value="count">Hitung baris yang berisi</option>
+              <option value="count_text">Hitung baris yang isinya…</option>
+            </select>
+          {/if}
+          {#if v.aggregate === 'count_text'}
+            <input bind:value={v.filter_text} placeholder="mis. Mandiri" aria-label="Teks yang dihitung"
+              class="w-28 border rounded px-2 py-1" />
+          {/if}
+          <select bind:value={v.period_offset} aria-label="Periode data"
+            class="border rounded px-2 py-1">
+            <option value={0}>Periode yang sama</option>
+            <option value={-1}>Tahun sebelumnya</option>
+          </select>
+        </div>
+      {/if}
+    </div>
+{/snippet}
+
 <!-- Modal Form Indikator -->
 {#if tampil_form}
   <div class="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 overflow-y-auto max-h-[90vh]">
-      <h2 class="text-base font-semibold mb-4">
-        {edit_id ? 'Ubah Indikator' : 'Indikator Baru'}
+    <div role="dialog" aria-modal="true" aria-labelledby="judul-form-indikator"
+      class="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 overflow-y-auto max-h-[90vh]">
+      <h2 id="judul-form-indikator" class="text-base font-semibold mb-4">
+        {edit_id ? 'Ubah indikator' : 'Indikator baru'}
       </h2>
-      {#if form_error}
-        <p class="text-sm text-red-600 mb-3">{form_error}</p>
-      {/if}
-      <div class="space-y-3">
-        <div class="grid grid-cols-2 gap-3">
-          <label class="block">
-            <span class="text-xs font-medium text-gray-600">Kode *</span>
-            <input bind:value={form.code} class="mt-1 w-full border rounded px-2 py-1.5 text-sm font-mono"
-              style="border-color:var(--border)" placeholder="pkk_binaan_persen" />
-          </label>
-          <label class="block">
-            <span class="text-xs font-medium text-gray-600">Satuan</span>
-            <input bind:value={form.unit} class="mt-1 w-full border rounded px-2 py-1.5 text-sm"
-              style="border-color:var(--border)" placeholder="persen" />
-          </label>
-        </div>
+      <div class="space-y-4">
         <label class="block">
           <span class="text-xs font-medium text-gray-600">Nama *</span>
-          <input bind:value={form.name} class="mt-1 w-full border rounded px-2 py-1.5 text-sm"
-            style="border-color:var(--border)" />
+          <input bind:value={form.name} oninput={isi_kode} class="mt-1 w-full border rounded px-2 py-1.5 text-sm"
+            placeholder="mis. Persentase kelompok PKK binaan" />
         </label>
-        <label class="block">
-          <span class="text-xs font-medium text-gray-600">Formula *</span>
-          <input bind:value={form.formula} class="mt-1 w-full border rounded px-2 py-1.5 text-sm font-mono"
-            style="border-color:var(--border)" placeholder="ratio(binaan, kelompok) * 100" />
-          <p class="text-xs mt-1" style="color:var(--muted)">Fungsi: sum, avg, count, ratio, if. Pakai alias dari daftar di bawah.</p>
-        </label>
+
+        <fieldset>
+          <legend class="text-xs font-medium text-gray-600 mb-1">Cara hitung *</legend>
+          <div class="grid grid-cols-2 gap-2">
+            {#each CARA_HITUNG as c (c.nilai)}
+              <label class="flex gap-2 rounded-md border p-2.5 text-sm cursor-pointer {cara === c.nilai ? 'border-blue-600 bg-blue-50' : ''}">
+                <input type="radio" name="cara-hitung" class="mt-0.5" value={c.nilai} checked={cara === c.nilai}
+                  onchange={() => ganti_cara(c.nilai)} />
+                <span>
+                  <span class="block font-medium">{c.label}</span>
+                  <span class="block text-xs" style="color:var(--muted)">{c.penjelasan}</span>
+                </span>
+              </label>
+            {/each}
+          </div>
+        </fieldset>
+
+        {#if cara === 'rumus'}
+          <label class="block">
+            <span class="text-xs font-medium text-gray-600">Rumus *</span>
+            <input bind:value={form.formula} class="mt-1 w-full border rounded px-2 py-1.5 text-sm font-mono"
+              placeholder="ratio(binaan, kelompok) * 100" />
+            <span class="block text-xs mt-1" style="color:var(--muted)">
+              Tulis dengan nama pendek setiap bilangan di bawah. ratio(a, b) berarti a dibagi b. Fungsi lain: sum, avg, count, if.
+            </span>
+          </label>
+        {/if}
+
+        <div>
+          {#if cara === 'rumus'}
+            <div class="text-xs font-medium text-gray-600">Bilangan dalam rumus *</div>
+            <p class="text-xs mb-2" style="color:var(--muted)">
+              Setiap bilangan boleh dari dataset yang berbeda. Jumlah desa, sekolah, atau OPD bisa dihitung langsung dari daftar acuannya.
+            </p>
+          {/if}
+          {#each sumber as v, i (i)}
+            {@render pilihSumber(v, i, cara === 'persentase' ? (i === 0 ? 'Bagian yang dihitung' : 'Dibagi keseluruhan')
+              : cara === 'rata' ? 'Yang dirata-ratakan' : cara === 'jumlah' ? 'Yang dijumlahkan' : '')}
+          {/each}
+          {#if cara === 'rumus'}
+            <div class="flex flex-wrap gap-4 mt-1">
+              <button type="button" onclick={() => tambah_sumber(`dataset:${sumber.findLast(s => s.jenis === 'dataset')?.asal_id ?? datasets[0]?.id ?? 0}`)}
+                class="text-xs text-blue-600 hover:underline">+ Variabel dataset</button>
+              {#if daftarAcuan.length > 0}
+                <button type="button" onclick={() => tambah_sumber(`acuan:${daftarAcuan[0][0]}`)}
+                  class="text-xs text-blue-600 hover:underline">+ Jumlah baris daftar acuan</button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block">
+            <span class="text-xs font-medium text-gray-600">Satuan</span>
+            <input bind:value={form.unit} oninput={() => (satuan_otomatis = false)}
+              class="mt-1 w-full border rounded px-2 py-1.5 text-sm" placeholder="mis. persen, desa, orang" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-gray-600">Kode *</span>
+            <input bind:value={form.code} oninput={() => (kode_otomatis = false)}
+              class="mt-1 w-full border rounded px-2 py-1.5 text-sm font-mono" />
+            <span class="block text-xs mt-1" style="color:var(--muted)">Terisi dari nama. Boleh diganti.</span>
+          </label>
+        </div>
         <label class="block">
           <span class="text-xs font-medium text-gray-600">Definisi</span>
           <textarea bind:value={form.definition} rows="2"
-            class="mt-1 w-full border rounded px-2 py-1.5 text-sm" style="border-color:var(--border)"></textarea>
+            class="mt-1 w-full border rounded px-2 py-1.5 text-sm"></textarea>
         </label>
-        <div>
-          <div class="text-xs font-medium text-gray-600">Bilangan dalam formula *</div>
-          <p class="text-xs mb-2" style="color:var(--muted)">
-            Setiap bilangan boleh dari dataset yang berbeda. Jumlah desa, sekolah, atau OPD bisa dihitung langsung dari daftar acuannya.
-          </p>
-          {#each sumber as v, i (i)}
-            <div class="rounded-md border p-2 mb-2 text-xs flex flex-col gap-2" style="border-color:var(--border)">
-              <div class="flex gap-2 items-end">
-                <label class="flex-1 min-w-0">
-                  <span class="text-gray-600">Diambil dari</span>
-                  <select value={`${v.jenis}:${v.asal_id}`} onchange={e => ganti_asal(i, e.currentTarget.value)}
-                    class="mt-0.5 w-full border rounded px-2 py-1" style="border-color:var(--border)">
-                    {#if v.jenis === 'dataset' && !datasets.some(d => d.id === v.asal_id)}
-                      <option value={`dataset:${v.asal_id}`}>— pilih dataset —</option>
-                    {/if}
-                    <optgroup label="Dataset">
-                      {#each datasets as d (d.id)}<option value={`dataset:${d.id}`}>{d.name}</option>{/each}
-                    </optgroup>
-                    <optgroup label="Jumlah baris daftar acuan">
-                      {#each daftarAcuan as [id, nama] (id)}<option value={`acuan:${id}`}>{nama}</option>{/each}
-                    </optgroup>
-                  </select>
-                </label>
-                <label class="w-44">
-                  <span class="text-gray-600">Alias dalam formula</span>
-                  <input bind:value={v.alias} oninput={() => (v.alias_otomatis = false)} placeholder="alias"
-                    class="mt-0.5 w-full border rounded px-2 py-1 font-mono" style="border-color:var(--border)" />
-                </label>
-                <button type="button" onclick={() => hapus_sumber(i)} aria-label="Hapus bilangan {v.alias}"
-                  class="text-red-600 px-1 py-1">✕</button>
-              </div>
-              {#if v.jenis === 'acuan'}
-                <label>
-                  <span class="text-gray-600">Yang dihitung</span>
-                  <select value={v.unit_kind} class="mt-0.5 w-full border rounded px-2 py-1" style="border-color:var(--border)"
-                    onchange={e => (sumber[i] = pilihHitungan(v, hitungan.find(h => h.list_id === v.asal_id && h.unit_kind === e.currentTarget.value), sumber.filter((_, x) => x !== i)))}>
-                    {#each hitungan.filter(h => h.list_id === v.asal_id) as h (h.unit_kind)}
-                      <option value={h.unit_kind}>{h.label} ({h.jumlah})</option>
-                    {/each}
-                  </select>
-                </label>
-                <p style="color:var(--muted)">
-                  Dihitung otomatis untuk tiap wilayah atau kelompok. Semua baris yang masih berlaku ikut dihitung, termasuk yang belum mengirim data.
-                </p>
-              {:else}
-                <label>
-                  <span class="text-gray-600">Variabel</span>
-                  <select value={v.variable_id} class="mt-0.5 w-full border rounded px-2 py-1" style="border-color:var(--border)"
-                    onchange={e => (sumber[i] = pilihVariabel(v, variables[v.asal_id]?.find(x => x.id === Number(e.currentTarget.value)), sumber.filter((_, x) => x !== i)))}>
-                    <option value={0}>— pilih variabel —</option>
-                    {#each variables[v.asal_id] ?? [] as va (va.id)}
-                      <option value={va.id}>{va.name} ({va.code})</option>
-                    {/each}
-                  </select>
-                </label>
-                <div class="flex flex-wrap gap-2 items-center">
-                  <select bind:value={v.aggregate} aria-label="Cara hitung"
-                    class="border rounded px-2 py-1" style="border-color:var(--border)">
-                    <option value="sum">Jumlahkan nilai</option>
-                    <option value="count">Hitung baris yang berisi</option>
-                    <option value="count_text">Hitung baris dengan teks…</option>
-                  </select>
-                  {#if v.aggregate === 'count_text'}
-                    <input bind:value={v.filter_text} placeholder="mis. Mandiri" aria-label="Teks yang dihitung"
-                      class="w-28 border rounded px-2 py-1" style="border-color:var(--border)" />
-                  {/if}
-                  <select bind:value={v.period_offset} aria-label="Periode data"
-                    class="border rounded px-2 py-1" style="border-color:var(--border)">
-                    <option value={0}>periode ini</option>
-                    <option value={-1}>tahun sebelumnya</option>
-                  </select>
-                </div>
-              {/if}
-            </div>
-          {/each}
-          <div class="flex flex-wrap gap-4 mt-1">
-            <button type="button" onclick={() => tambah_sumber(`dataset:${sumber.findLast(s => s.jenis === 'dataset')?.asal_id ?? datasets[0]?.id ?? 0}`)}
-              class="text-xs text-blue-600 hover:underline">+ Variabel dataset</button>
-            {#if daftarAcuan.length > 0}
-              <button type="button" onclick={() => tambah_sumber(`acuan:${daftarAcuan[0][0]}`)}
-                class="text-xs text-blue-600 hover:underline">+ Jumlah baris daftar acuan</button>
-            {/if}
-          </div>
-        </div>
       </div>
+      {#if form_error}
+        <p class="text-sm text-red-700 mt-4" role="alert">{form_error}</p>
+      {/if}
       <div class="flex justify-end gap-2 mt-5">
-        <button onclick={() => tampil_form = false}
-          class="px-3 py-1.5 text-sm border rounded-md" style="border-color:var(--border)">Batal</button>
-        <button onclick={simpan} disabled={form_loading}
-          class="px-3 py-1.5 text-sm rounded-md text-white" style="background:var(--primary)">
-          {form_loading ? 'Menyimpan...' : 'Simpan'}
-        </button>
+        <Button onclick={() => tampil_form = false}>Batal</Button>
+        <Button varian="utama" onclick={simpan} disabled={form_loading}>{form_loading ? 'Menyimpan…' : 'Simpan'}</Button>
       </div>
     </div>
   </div>

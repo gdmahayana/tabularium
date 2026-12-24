@@ -119,9 +119,9 @@
 
 <div class="p-6">
   <div class="flex items-center justify-between mb-6">
-    <h1 class="text-xl font-semibold">Katalog Data</h1>
+    <h1 class="text-xl font-semibold">Katalog</h1>
     <div class="flex gap-2">
-      <ImporIsian label="Impor isian" onselesai={muat} />
+      <ImporIsian label="Impor susunan dataset" onselesai={muat} />
       <button
         onclick={() => dlg_acuan = true}
         class="px-3 py-1.5 rounded-md text-sm border bg-white"

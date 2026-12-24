@@ -3,7 +3,7 @@
 - **Sumber:** permintaan pengguna 23 Desember 2026: semua isian yang perlu salin-tempel diusahakan bisa diimpor
 - **Status:** Diterapkan (`form_import_service.rs`, `ImporIsian.svelte`). Tanpa migrasi dan tanpa metode sidecar baru.
 
-Impor data (nilai per baris) tetap di menu Template dan impor. Yang dibahas di sini adalah isian formulirnya.
+Impor data (nilai per baris) tetap di menu Templat dan impor. Yang dibahas di sini adalah isian formulirnya.
 
 ## Berkas
 
@@ -24,11 +24,11 @@ Daftar Acuan, Kegiatan, Dataset, Kolom, Variabel, Rekap, Indikator, Aturan, Widg
 Pratinjau menjalankan penyimpanan yang sebenarnya di dalam transaksi, lalu membatalkannya. Karena itu pemeriksaannya
 sama dengan formulir. Setiap isian mendapat satu status:
 
-| Status | Arti |
-| --- | --- |
-| Baru | Akan dibuat |
-| Dilengkapi | Sudah ada; hanya bagian yang masih kosong yang diisi |
-| Sudah ada | Tidak ada yang disimpan |
+| Status           | Arti                                                        |
+| ---------------- | ----------------------------------------------------------- |
+| Baru             | Akan dibuat                                                 |
+| Dilengkapi       | Sudah ada; hanya bagian yang masih kosong yang diisi        |
+| Sudah ada        | Tidak ada yang disimpan                                     |
 | Perlu diperbaiki | Tidak bisa disimpan; lembar, baris, dan sebabnya disebutkan |
 
 - Satu kesalahan menahan seluruh berkas. Isian lain tetap diperiksa supaya semua kesalahan terlihat sekaligus.

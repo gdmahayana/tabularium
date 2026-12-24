@@ -56,7 +56,7 @@ export const LABEL = {
 		name: 'Nama',
 		description: 'Deskripsi',
 		domain: 'Domain',
-		grain_desc: 'Grain',
+		grain_desc: 'Satu baris mewakili',
 		period_type: 'Tipe periode',
 		owner: 'Penanggung jawab',
 		source: 'Sumber',

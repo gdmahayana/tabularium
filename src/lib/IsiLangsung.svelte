@@ -15,6 +15,7 @@
 	import { bacaIsian, tampilNilai, tautanKualitas } from '#lib/format-kualitas';
 	import { contohPeriode, periksaPeriode } from '#lib/periode';
 	import { jagaIsian, tanyaDulu } from '#lib/belum-simpan.svelte';
+	import { enterPindah } from '#lib/pindah-sel';
 	import { pesanTempel, sebarkan, selTempelan } from '#lib/tempel';
 
 	let datasets = $state<Dataset[]>([]);
@@ -139,6 +140,7 @@
 			value={isian[kk] ?? ''}
 			oninput={(e) => (isian[kk] = e.currentTarget.value)}
 			onpaste={(e) => tempel(e, b, v)}
+			onkeydown={enterPindah}
 			aria-label="{v.name}, {b.unit_name}"
 			aria-invalid={olahan.salah[kk] ? 'true' : undefined}
 			placeholder={v.data_type === 'date' ? 'TTTT-BB-HH' : ''}
@@ -183,7 +185,7 @@
 		<a
 			href="/katalog/{ds.id}?tab=data"
 			class="px-3 py-1.5 rounded border bg-white"
-			style="border-color:var(--border)">Tambah baris di Katalog Data</a
+			style="border-color:var(--border)">Tambah baris di Katalog</a
 		>
 	{:else}
 		<Button type="submit">Buka isian</Button>
@@ -203,7 +205,7 @@
 		<p class="text-sm" style="color:var(--muted)">
 			Dataset ini belum punya variabel. Tambahkan dulu di <a
 				href="/katalog/{datasetId}"
-				class="underline">Katalog Data</a
+				class="underline">Katalog</a
 			>.
 		</p>
 	{:else if tunggal && tabel.baris[0]}
@@ -211,7 +213,7 @@
 			{#each tabel.variabel as v (v.id)}
 				<div>
 					<div class="mb-1">
-						{v.name}{#if v.unit}<span style="color:var(--muted)"> ({v.unit})</span>{/if}
+						{v.name}{#if v.unit}{' '}<span style="color:var(--muted)"> ({v.unit})</span>{/if}
 					</div>
 					{@render isi(tabel.baris[0], v)}
 				</div>
@@ -222,15 +224,20 @@
 			class="border rounded-lg overflow-auto max-h-[60vh] bg-white"
 			style="border-color:var(--border)"
 		>
-			<table class="text-sm w-full">
-				<thead class="sticky top-0" style="background:var(--bg)">
+			<table class="text-sm w-full border-separate border-spacing-0">
+				<thead>
 					<tr>
-						<th scope="col" class="text-left px-3 py-2 font-medium"
-							>{ds?.list_kind === 'umum' ? ds.list_name : 'Wilayah'}</th
+						<th
+							scope="col"
+							class="sticky top-0 left-0 z-20 text-left px-3 py-2 font-medium border-b"
+							style="background:var(--bg)">{ds?.list_kind === 'umum' ? ds.list_name : 'Wilayah'}</th
 						>
 						{#each tabel.variabel as v (v.id)}
-							<th scope="col" class="text-left px-3 py-2 font-medium min-w-32"
-								>{v.name}{#if v.unit}<span class="font-normal" style="color:var(--muted)">
+							<th
+								scope="col"
+								class="sticky top-0 z-10 text-left px-3 py-2 font-medium min-w-32 align-bottom border-b"
+								style="background:var(--bg)"
+								>{v.name}{#if v.unit}{' '}<span class="font-normal" style="color:var(--muted)">
 										({v.unit})</span
 									>{/if}</th
 							>
@@ -239,14 +246,17 @@
 				</thead>
 				<tbody>
 					{#each tabel.baris as b (b.unit_id)}
-						<tr class="border-t" style="border-color:var(--border)">
-							<th scope="row" class="text-left px-3 py-1 font-normal whitespace-nowrap"
+						<tr>
+							<th
+								scope="row"
+								class="sticky left-0 z-10 bg-white text-left px-3 py-1 font-normal whitespace-nowrap border-b"
 								>{b.unit_name}{#if b.unit_level === 'desa' && b.induk}<span
 										class="text-xs"
 										style="color:var(--muted)">, {b.induk}</span
 									>{/if}</th
 							>
-							{#each tabel.variabel as v (v.id)}<td class="px-2 py-1">{@render isi(b, v)}</td
+							{#each tabel.variabel as v (v.id)}<td class="px-2 py-1 border-b"
+									>{@render isi(b, v)}</td
 								>{/each}
 						</tr>
 					{/each}
@@ -264,7 +274,7 @@
 			>
 			{#if jumlahSalah}<span class="text-red-700">{jumlahSalah} isian belum benar</span>{/if}
 			<span style="color:var(--muted)"
-				>Yang tidak diisi dibiarkan belum ada nilainya, tidak dianggap nol.</span
+				>Enter pindah ke bawah. Yang tidak diisi dibiarkan belum ada nilainya, tidak dianggap nol.</span
 			>
 		</div>
 	{/if}

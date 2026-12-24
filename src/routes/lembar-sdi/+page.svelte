@@ -227,6 +227,14 @@
       : 'Contoh pemetaan dibuat. Buka tab Lembar Input untuk melihat hasilnya.';
   }
 
+  /** Nama sumber; kodenya ditampilkan hanya bila sumbernya belum ada. */
+  function namaSumber(m: Mapping): string {
+    const nama = m.source_type === 'indicator'
+      ? indicators.find(i => i.code === m.source_ref)?.name
+      : semua_variabel().find(v => v.code === m.source_ref)?.name;
+    return nama ?? `${m.source_ref} (belum ada)`;
+  }
+
   onMount(async () => {
     await muat_semua();
     try { await muat_tahun(); } catch (e) { error = String(e); }
@@ -238,7 +246,7 @@
   <div class="flex items-start justify-between mb-5">
     <div>
       <h1 class="text-xl font-semibold">Lembar Input SDI</h1>
-      <p class="text-sm mt-0.5" style="color:var(--muted)">Profil: {PROFILE_ID}</p>
+      <p class="text-sm mt-0.5" style="color:var(--muted)">Angka yang siap disalin ke portal Satu Data.</p>
     </div>
     {#if tab === 'lembar'}
       <button onclick={ekspor_csv} disabled={!lembar.length}
@@ -255,7 +263,7 @@
     <p class="text-sm text-red-600 mb-3">{error}</p>
   {/if}
   <Tabs
-    tabs={[{ nilai: 'lembar', label: 'Lembar Input' }, { nilai: 'pemetaan', label: 'Pemetaan Portal' }]}
+    tabs={[{ nilai: 'lembar', label: 'Lembar input' }, { nilai: 'pemetaan', label: 'Pemetaan portal' }]}
     bind:aktif={tab}
   />
 
@@ -302,7 +310,7 @@
       <p class="text-sm" style="color:var(--muted)">Memuat lembar...</p>
     {:else if wilayah.length === 0}
       <EmptyState judul="Belum ada daftar wilayah">
-        Lembar ini menjumlahkan data satu kabupaten. Buat daftar wilayah dulu di <a href="/katalog" class="underline">Katalog Data</a>.
+        Lembar ini menjumlahkan data satu kabupaten. Buat daftar wilayah dulu di <a href="/katalog" class="underline">Katalog</a>.
       </EmptyState>
     {:else if lembar.length === 0}
       <div class="rounded-lg border p-10 text-center" style="border-color:var(--border)">
@@ -445,9 +453,9 @@
                   <span class="text-xs px-1.5 py-0.5 rounded mr-1"
                     style="background:{m.source_type === 'indicator' ? '#eff6ff' : '#f0fdf4'};
                            color:{m.source_type === 'indicator' ? '#1d4ed8' : '#15803d'}">
-                    {m.source_type}
+                    {m.source_type === 'indicator' ? 'Indikator' : 'Variabel'}
                   </span>
-                  <span class="font-mono text-xs">{m.source_ref}</span>
+                  <span>{namaSumber(m)}</span>
                 </td>
                 <td class="px-4 py-2.5 text-xs" style="color:var(--muted)">{m.satuan_unit}</td>
                 <td class="px-4 py-2.5">
@@ -505,15 +513,15 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <label class="block">
-            <span class="text-xs font-medium text-gray-600">Tipe sumber</span>
+            <span class="text-xs font-medium text-gray-600">Jenis sumber</span>
             <select bind:value={form.source_type} onchange={() => form.source_ref = ''}
               class="mt-1 w-full border rounded px-2 py-1.5 text-sm" style="border-color:var(--border)">
-              <option value="indicator">indicator</option>
-              <option value="variable">variable</option>
+              <option value="indicator">Indikator</option>
+              <option value="variable">Variabel dataset</option>
             </select>
           </label>
           <label class="block">
-            <span class="text-xs font-medium text-gray-600">Ref sumber *</span>
+            <span class="text-xs font-medium text-gray-600">{form.source_type === 'indicator' ? 'Indikator' : 'Variabel'} *</span>
             {#if form.source_type === 'indicator'}
               <select bind:value={form.source_ref}
                 class="mt-1 w-full border rounded px-2 py-1.5 text-sm" style="border-color:var(--border)">

@@ -25,7 +25,7 @@
   let dataset   = $state<Dataset | null>(null);
   let variabel  = $state<Variable[]>([]);
   type NamaTab = 'variabel' | 'kolom' | 'rekap' | 'metadata' | 'data' | 'status' | 'riwayat';
-  const TAB_LANGSUNG: NamaTab[] = ['variabel', 'metadata', 'status'];
+  const TAB_LANGSUNG: NamaTab[] = ['variabel', 'metadata', 'data', 'status'];
   const bebas = $derived(dataset?.row_kind === 'bebas');
   /** Sebutan rincian rekap baris bebas. */
   const rincian = $derived(
@@ -38,6 +38,16 @@
   let obs_period = $state('');
   let obs = $state<{periods:string[];period:string;variabel:{id:number;name:string;code:string}[];baris:Record<string,unknown>[];total:number;ditampilkan:number}|null>(null);
   let obs_loading = $state(false);
+  let cari_baris = $state('');
+  const obs_tampil = $derived.by(() => {
+    const kata = cari_baris.trim().toLowerCase();
+    const semua = obs?.baris ?? [];
+    return kata ? semua.filter((b) => String(b.unit_name).toLowerCase().includes(kata)) : semua;
+  });
+  const sebutan_baris = $derived(
+    dataset?.list_kind === 'umum' ? dataset.list_name : dataset?.list_kind === 'tunggal' ? 'Data' : 'Wilayah');
+  /** Angka rata kanan supaya mudah dibandingkan; selain angka rata kiri. */
+  const kolom_angka = $derived(new Set(variabel.filter((v) => ['integer', 'decimal'].includes(v.data_type)).map((v) => v.id)));
   let loading   = $state(true);
   let error     = $state('');
 
@@ -69,6 +79,10 @@
       if (dataset.row_kind === 'bebas' && tab === 'variabel') {
         const minta = page.url.searchParams.get('tab');
         tab = minta === 'kolom' || minta === 'rekap' ? minta : 'data';
+      } else if (dataset.row_kind !== 'bebas') {
+        // Yang paling sering dicari adalah datanya; dataset kosong dibuka di tab Variabel.
+        if (!page.url.searchParams.has('tab') && (await api.periode.daftar(id)).length) tab = 'data';
+        await ganti_tab(tab);
       }
     } catch (e) { error = String(e); }
     finally { loading = false; }
@@ -177,7 +191,7 @@
     <div class="mb-6">
       <button onclick={() => goto('/katalog')}
               class="text-sm mb-2 hover:underline" style="color:var(--muted)">
-        ← Katalog Data
+        ← Katalog
       </button>
       <div class="flex items-start justify-between">
         <div>
@@ -222,12 +236,12 @@
               { nilai: 'metadata', label: 'Metadata' },
             ]
           : [
+              { nilai: 'data', label: 'Data' },
               { nilai: 'variabel', label: 'Variabel' },
               { nilai: 'metadata', label: 'Metadata' },
-              { nilai: 'data', label: 'Data' },
             ]),
         { nilai: 'status', label: 'Status per periode' },
-        { nilai: 'riwayat', label: 'Riwayat Perubahan' },
+        { nilai: 'riwayat', label: 'Riwayat perubahan' },
       ]}
       bind:aktif={tab}
       jaga
@@ -402,8 +416,14 @@
             <option>—</option>
           {/if}
         </select>
+        {#if obs && obs.baris.length > 10}
+          <input type="search" bind:value={cari_baris} placeholder="Cari {sebutan_baris?.toLowerCase()}"
+                 aria-label="Cari {sebutan_baris?.toLowerCase()}" class="border rounded px-2 py-1 text-sm w-56" />
+        {/if}
         <span class="text-xs" style="color:var(--muted)">
-          {obs
+          {obs && cari_baris.trim()
+            ? `${obs_tampil.length} dari ${obs.baris.length} baris cocok`
+            : obs
             ? obs.ditampilkan < obs.total
               ? `menampilkan ${obs.ditampilkan} dari ${obs.total} baris`
               : obs.total + ' baris'
@@ -416,31 +436,30 @@
       {:else if !obs || obs.baris.length === 0}
         <div class="rounded-lg border p-8 text-center" style="border-color:var(--border)">
           <p class="text-sm" style="color:var(--muted)">
-            Belum ada data. Impor atau isi langsung lewat menu <a href="/pengumpulan" class="underline">Template dan Impor</a>.
+            Belum ada data. Impor atau isi langsung lewat menu <a href="/pengumpulan" class="underline">Templat dan impor</a>.
           </p>
         </div>
       {:else}
-        <div class="border rounded-lg overflow-auto" style="border-color:var(--border)">
-          <table class="w-full text-sm">
-            <thead style="background:var(--surface)">
+        <div class="border rounded-lg overflow-auto max-h-[calc(100vh-300px)] min-h-[240px] bg-white">
+          <table class="w-full text-sm border-separate border-spacing-0">
+            <thead>
               <tr>
-                <th class="text-left px-4 py-2.5 font-medium sticky left-0" style="background:var(--surface)">{dataset.list_kind === 'umum' ? dataset.list_name : dataset.list_kind === 'tunggal' ? 'Data' : 'Wilayah'}</th>
-                {#if dataset.list_kind === 'wilayah'}<th class="text-left px-4 py-2.5 font-medium text-xs" style="color:var(--muted)">Tingkat</th>{/if}
+                <th class="text-left px-4 py-2.5 font-medium sticky top-0 left-0 z-20 border-b align-bottom" style="background:var(--bg)">{sebutan_baris}</th>
+                {#if dataset.list_kind === 'wilayah'}<th class="text-left px-4 py-2.5 font-medium text-xs sticky top-0 z-10 border-b align-bottom" style="background:var(--bg);color:var(--muted)">Tingkat</th>{/if}
                 {#each obs.variabel as v}
-                  <th class="text-right px-4 py-2.5 font-medium">{v.name}</th>
+                  <th class="{kolom_angka.has(v.id) ? 'text-right' : 'text-left'} px-4 py-2.5 font-medium sticky top-0 z-10 border-b align-bottom" style="background:var(--bg)">{v.name}</th>
                 {/each}
               </tr>
             </thead>
             <tbody>
-              {#each obs.baris as baris}
-                <tr class="border-t {baris.unit_level === 'kabupaten' ? 'bg-blue-50 font-medium' : baris.unit_level === 'kecamatan' ? 'bg-gray-50' : ''}"
-                  style="border-color:var(--border)">
-                  <td class="px-4 py-2 sticky left-0 {baris.unit_level === 'kabupaten' ? 'bg-blue-50' : baris.unit_level === 'kecamatan' ? 'bg-gray-50' : 'bg-white'}">
+              {#each obs_tampil as baris (baris.unit_id ?? baris.unit_name)}
+                <tr class="{baris.unit_level === 'kabupaten' ? 'bg-blue-50 font-medium' : baris.unit_level === 'kecamatan' ? 'bg-gray-50' : ''}">
+                  <td class="px-4 py-2 border-b sticky left-0 z-[5] {baris.unit_level === 'kabupaten' ? 'bg-blue-50' : baris.unit_level === 'kecamatan' ? 'bg-gray-50' : 'bg-white'}">
                     {baris.unit_name}
                   </td>
-                  {#if dataset?.list_kind === 'wilayah'}<td class="px-4 py-2 text-xs" style="color:var(--muted)">{label('tingkat_wilayah', String(baris.unit_level))}</td>{/if}
+                  {#if dataset?.list_kind === 'wilayah'}<td class="px-4 py-2 border-b text-xs" style="color:var(--muted)">{label('tingkat_wilayah', String(baris.unit_level))}</td>{/if}
                   {#each obs.variabel as v}
-                    <td class="px-4 py-2 text-right font-mono text-xs">
+                    <td class="px-4 py-2 border-b {kolom_angka.has(v.id) ? 'text-right tabular-nums' : 'text-left'}">
                       {#if baris[v.code] === null || baris[v.code] === undefined}
                         <span style="color:var(--muted)" title="Belum ada nilai">—</span>
                       {:else if adalahStatusNilaiKosong(baris[v.code])}

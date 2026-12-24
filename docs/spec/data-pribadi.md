@@ -51,7 +51,7 @@ Draf, atau aplikasi dibuka ulang. Sesudah itu impor tidak bisa dibatalkan.
 
 ## Daftar pegawai siap pakai
 
-Pilihan "Daftar pegawai per orang" di Katalog Data membuat kolom NIP (pengenal, pribadi), nama (pribadi), status
+Pilihan "Daftar pegawai per orang" di Katalog membuat kolom NIP (pengenal, pribadi), nama (pribadi), status
 kepegawaian, golongan, jabatan, dan jenis kelamin, serta rekap jumlah pegawai, PNS, dan PPPK. NIK, alamat, nomor
 telepon, dan gaji tidak disediakan, dan tidak dipilih secara bawaan saat impor.
 

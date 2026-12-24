@@ -22,7 +22,7 @@
 
 ## Dataset bawaan "Indeks Desa"
 
-Sejak migrasi 0015 dataset ini dipasang atas permintaan dari Katalog Data, untuk daftar wilayah yang dipilih.
+Sejak migrasi 0015 dataset ini dipasang atas permintaan dari Katalog, untuk daftar wilayah yang dipilih.
 Database yang sudah memilikinya tidak berubah.
 
 - Dibuat saat dipasang (batch `sistem`, tercatat di audit), id disimpan di `app_config`

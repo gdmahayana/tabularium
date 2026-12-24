@@ -18,14 +18,14 @@ export const MENU_UTAMA: KelompokMenu[] = [
 	{
 		judul: 'Perencanaan',
 		item: [
-			{ label: 'Katalog dan metadata', href: '/katalog' },
+			{ label: 'Katalog', href: '/katalog' },
 			{ label: 'Kegiatan statistik', href: '/kegiatan' },
 			{ label: 'Indikator', href: '/intelijen' }
 		]
 	},
 	{
 		judul: 'Pengumpulan',
-		item: [{ label: 'Template dan impor', href: '/pengumpulan' }]
+		item: [{ label: 'Templat dan impor', href: '/pengumpulan' }]
 	},
 	{
 		judul: 'Pemeriksaan',

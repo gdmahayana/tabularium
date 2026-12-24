@@ -16,6 +16,13 @@ Yang bisa dihitung dari daftar wilayah: desa dan kelurahan, desa saja, kelurahan
 memilihnya karena pembagi tiap data berbeda: PKK mencakup kelurahan, Indeks Desa tidak. Daftar buatan (OPD,
 sekolah) dihitung semua barisnya.
 
+## Cara hitung siap pakai
+
+Formulir menawarkan Persentase, Jumlah, Rata-rata, dan Rumus sendiri. Pilihannya tidak disimpan: aplikasi menyusun
+rumusnya, lalu mengenalinya lagi saat indikator dibuka (`kenaliCara`). Rumus lama yang artinya sama tidak ditulis
+ulang, jadi menyimpan tanpa perubahan tidak dicatat sebagai pergantian cara hitung. Alias disebut "nama pendek" di
+layar dan hanya tampil pada Rumus sendiri.
+
 ## Aturan hitung
 
 - Hitungan mengikuti wilayah yang sedang dihitung: per kecamatan, hanya baris di kecamatan itu. Daftar yang

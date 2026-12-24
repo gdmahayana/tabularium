@@ -180,7 +180,7 @@
 
 <div class="p-6 max-w-[1040px] flex flex-col gap-4">
 	<div>
-		<a href="/katalog" class="text-sm" style="color:var(--muted)">← Katalog Data</a>
+		<a href="/katalog" class="text-sm" style="color:var(--muted)">← Katalog</a>
 		{#if d}
 			<h1 class="text-xl font-semibold mt-2 flex items-center gap-2">{d.name} <LencanaAcuan /></h1>
 			<p class="text-sm mt-1" style="color:var(--muted)">

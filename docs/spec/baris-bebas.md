@@ -8,7 +8,7 @@
 ## Kapan dipakai
 
 Saat setiap baris adalah satu barang, kegiatan, atau kejadian, dan bukan satu baris daftar acuan. Dipilih di
-Katalog Data sebagai "Daftar rincian" dan tidak bisa diganti sesudahnya. Pengguna menulis sebutan satu baris
+Katalog sebagai "Daftar rincian" dan tidak bisa diganti sesudahnya. Pengguna menulis sebutan satu baris
 ("barang") dan memilih rekapnya dirinci menurut daftar apa, atau tidak dirinci.
 
 Data per orang mengikuti aturan tambahan di `data-pribadi.md`.

@@ -129,8 +129,8 @@ export function pilihHitungan(
 /** Pesan untuk isian yang belum lengkap, atau null bila sudah bisa disimpan. */
 export function periksaSumber(baris: BarisSumber[]): string | null {
 	if (baris.some((b) => (b.jenis === 'dataset' ? !b.variable_id : !b.unit_kind)))
-		return 'Pilih variabel untuk setiap bilangan, atau hapus barisnya.';
-	if (baris.some((b) => !b.alias.trim())) return 'Isi alias untuk setiap bilangan.';
+		return 'Pilih variabel untuk setiap bilangan.';
+	if (baris.some((b) => !b.alias.trim())) return 'Isi nama pendek untuk setiap bilangan.';
 	if (!baris.some((b) => b.jenis === 'dataset'))
 		return 'Pakai minimal satu variabel dari dataset. Jumlah baris daftar acuan saja tidak punya periode.';
 	return null;
@@ -159,4 +159,110 @@ export function peringatanDampak(periode: DampakPeriode[]): string[] {
 			`Data ${sebut(resmi)} sudah disetujui atau diserahkan. Statusnya tidak berubah, jadi periksa apakah angka yang sudah dibagikan perlu diperbarui.`
 		);
 	return hasil;
+}
+
+/** Cara hitung siap pakai; `rumus` berarti rumusnya ditulis sendiri. */
+export type CaraHitung = 'persentase' | 'jumlah' | 'rata' | 'rumus';
+
+export const CARA_HITUNG: { nilai: CaraHitung; label: string; penjelasan: string }[] = [
+	{
+		nilai: 'persentase',
+		label: 'Persentase',
+		penjelasan: 'Bagian dibagi keseluruhan, dikali 100.'
+	},
+	{ nilai: 'jumlah', label: 'Jumlah', penjelasan: 'Menjumlahkan satu variabel.' },
+	{
+		nilai: 'rata',
+		label: 'Rata-rata',
+		penjelasan: 'Jumlah nilai dibagi banyaknya baris yang berisi.'
+	},
+	{
+		nilai: 'rumus',
+		label: 'Rumus sendiri',
+		penjelasan: 'Untuk hitungan lain, misalnya pertumbuhan dari tahun sebelumnya.'
+	}
+];
+
+const rapat = (teks: string) => teks.replace(/\s+/g, '');
+
+function rumusSiapPakai(cara: CaraHitung, baris: BarisSumber[]): string {
+	const [a, b] = baris.map((x) => x.alias.trim());
+	if (cara === 'persentase') return `ratio(${a}, ${b}) * 100`;
+	if (cara === 'rata') return `ratio(${a}, ${b})`;
+	return a;
+}
+
+/** Rumus yang artinya sama dengan rumus siap pakai, termasuk yang memakai garis miring. */
+function samaDenganSiapPakai(formula: string, cara: CaraHitung, baris: BarisSumber[]): boolean {
+	const siap = rapat(rumusSiapPakai(cara, baris));
+	const miring = siap.replace(/^ratio\((.*),(.*)\)/, '$1/$2');
+	return [siap, miring].includes(rapat(formula));
+}
+
+/** Baris kedua rata-rata: variabel yang sama, dihitung banyaknya. */
+function pembagiRata(jumlah: BarisSumber, lama?: BarisSumber): BarisSumber {
+	return {
+		...jumlah,
+		aggregate: 'count',
+		alias: lama?.alias.trim() || aliasBaru(`banyak_${jumlah.alias.trim()}`, [jumlah])
+	};
+}
+
+/**
+ * Mengenali cara hitung siap pakai dari rumus yang tersimpan. Sumbernya diurutkan mengikuti rumus,
+ * jadi yang pertama selalu yang dibagi.
+ */
+export function kenaliCara(
+	formula: string,
+	baris: BarisSumber[]
+): { cara: CaraHitung; sumber: BarisSumber[] } {
+	const cocok = (cara: CaraHitung, s: BarisSumber[]) => samaDenganSiapPakai(formula, cara, s);
+	if (baris.length === 1 && baris[0].jenis === 'dataset' && cocok('jumlah', baris))
+		return { cara: 'jumlah', sumber: baris };
+	if (baris.length === 2)
+		for (const s of [baris, [baris[1], baris[0]]]) {
+			if (cocok('persentase', s)) return { cara: 'persentase', sumber: s };
+			const [a, b] = s;
+			const sama =
+				a.jenis === 'dataset' &&
+				b.jenis === 'dataset' &&
+				a.variable_id === b.variable_id &&
+				a.period_offset === b.period_offset;
+			if (sama && a.aggregate === 'sum' && b.aggregate === 'count' && cocok('rata', s))
+				return { cara: 'rata', sumber: s };
+		}
+	return { cara: 'rumus', sumber: baris };
+}
+
+/** Rumus dan sumber yang disimpan. Rumus lama dipakai apa adanya bila artinya sama. */
+export function susunRumus(
+	cara: CaraHitung,
+	baris: BarisSumber[],
+	rumusLama: string
+): { formula: string; sumber: BarisSumber[] } {
+	if (cara === 'rumus') return { formula: rumusLama.trim(), sumber: baris };
+	const sumber =
+		cara === 'rata'
+			? [{ ...baris[0], aggregate: 'sum' }, pembagiRata(baris[0], baris[1])]
+			: baris.slice(0, cara === 'persentase' ? 2 : 1);
+	const formula = samaDenganSiapPakai(rumusLama, cara, sumber)
+		? rumusLama.trim()
+		: rumusSiapPakai(cara, sumber);
+	return { formula, sumber };
+}
+
+/** Sumber yang tampil sesudah cara hitung diganti: pilihan yang masih berlaku tetap dipakai. */
+export function sumberUntukCara(
+	cara: CaraHitung,
+	baris: BarisSumber[],
+	kosong: BarisSumber
+): BarisSumber[] {
+	if (cara === 'rumus') return baris;
+	if (cara === 'persentase')
+		return [
+			baris[0] ?? kosong,
+			baris[1] ?? { ...kosong, asal_id: baris[0]?.asal_id ?? kosong.asal_id }
+		];
+	const pertama = baris.find((b) => b.jenis === 'dataset') ?? kosong;
+	return [cara === 'rata' ? { ...pertama, aggregate: 'sum', filter_text: null } : pertama];
 }

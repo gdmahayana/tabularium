@@ -241,26 +241,26 @@ fn validasi(conn: &Connection, input: &IndicatorInput) -> Result<(), String> {
         ));
     }
     let expr = expression::parse(&input.formula)
-        .map_err(|e| format!("Formula tidak valid: {e}"))?;
+        .map_err(|e| format!("Rumus tidak valid: {e}"))?;
 
     let mut aliases: HashSet<String> = HashSet::new();
     for v in &input.variables {
         if !aliases.insert(v.alias.clone()) {
-            return Err(format!("Alias '{}' dipakai lebih dari sekali.", v.alias));
+            return Err(format!("Nama pendek '{}' dipakai lebih dari sekali.", v.alias));
         }
         if !AGREGAT_DIKENAL.contains(&v.aggregate.as_str()) {
             return Err(format!(
-                "Cara hitung '{}' untuk alias '{}' tidak dikenal. Pilih: sum, count, atau count_text.",
+                "Cara hitung '{}' untuk bilangan '{}' tidak dikenal. Pilih: sum, count, atau count_text.",
                 v.aggregate, v.alias
             ));
         }
         let ada_filter = v.filter_text.as_deref().is_some_and(|t| !t.trim().is_empty());
         if v.aggregate == "count_text" && !ada_filter {
-            return Err(format!("Alias '{}' menghitung teks: isi teks yang dihitung.", v.alias));
+            return Err(format!("Bilangan '{}' menghitung teks: isi teks yang dihitung.", v.alias));
         }
         if !(-10..=0).contains(&v.period_offset) {
             return Err(format!(
-                "Pergeseran periode alias '{}' harus antara -10 dan 0 tahun.",
+                "Pergeseran periode bilangan '{}' harus antara -10 dan 0 tahun.",
                 v.alias
             ));
         }
@@ -285,10 +285,10 @@ fn validasi(conn: &Connection, input: &IndicatorInput) -> Result<(), String> {
     }
     for h in &input.unit_counts {
         if h.alias.trim().is_empty() {
-            return Err("Isi alias untuk setiap jumlah baris daftar acuan.".into());
+            return Err("Isi nama pendek untuk setiap jumlah baris daftar acuan.".into());
         }
         if !aliases.insert(h.alias.clone()) {
-            return Err(format!("Alias '{}' dipakai lebih dari sekali.", h.alias));
+            return Err(format!("Nama pendek '{}' dipakai lebih dari sekali.", h.alias));
         }
         ref_list_service::periksa_hitungan(conn, h.list_id, &h.unit_kind)?;
     }
@@ -306,12 +306,12 @@ fn validasi(conn: &Connection, input: &IndicatorInput) -> Result<(), String> {
     for n in &vars {
         if !aliases.contains(n) {
             return Err(format!(
-                "Formula memakai '{n}' yang belum dipetakan ke variabel."
+                "Rumus memakai '{n}' yang belum dipetakan ke variabel."
             ));
         }
     }
     let ctx: Context = aliases.iter().map(|a| (a.clone(), 1.0)).collect();
-    expression::eval(&expr, &ctx).map_err(|e| format!("Formula tidak valid: {e}"))?;
+    expression::eval(&expr, &ctx).map_err(|e| format!("Rumus tidak valid: {e}"))?;
     Ok(())
 }
 

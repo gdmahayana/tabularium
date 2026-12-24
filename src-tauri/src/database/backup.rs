@@ -74,7 +74,7 @@ fn hari_dalam_bulan(bulan: u32, tahun: u32) -> u32 {
 /// Mengembalikan path file backup yang dibuat.
 pub fn buat_backup(conn: &Connection, backup_dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(backup_dir)
-        .map_err(|e| format!("Gagal membuat folder backup: {e}"))?;
+        .map_err(|e| format!("Gagal membuat folder cadangan: {e}"))?;
 
     let nama = nama_file_backup();
     let tujuan = backup_dir.join(&nama);
@@ -87,13 +87,13 @@ pub fn buat_backup(conn: &Connection, backup_dir: &Path) -> Result<PathBuf, Stri
 /// berada di WAL, lalu pastikan salinannya utuh.
 fn salin_ke(conn: &Connection, tujuan: &Path) -> Result<(), String> {
     let mut dst = Connection::open(tujuan)
-        .map_err(|e| format!("Gagal membuat file backup '{}': {e}", tujuan.display()))?;
+        .map_err(|e| format!("Gagal membuat berkas cadangan '{}': {e}", tujuan.display()))?;
 
     let backup = rusqlite::backup::Backup::new(conn, &mut dst)
-        .map_err(|e| format!("Gagal memulai proses backup: {e}"))?;
+        .map_err(|e| format!("Gagal memulai pencadangan: {e}"))?;
 
     backup.run_to_completion(100, std::time::Duration::from_millis(5), None)
-        .map_err(|e| format!("Backup gagal di tengah jalan: {e}"))?;
+        .map_err(|e| format!("Pencadangan gagal di tengah jalan: {e}"))?;
 
     periksa_integritas(tujuan)
 }
@@ -118,7 +118,7 @@ pub fn daftar_backup(backup_dir: &Path) -> Result<Vec<PathBuf>, String> {
         return Ok(Vec::new());
     }
     let mut files: Vec<PathBuf> = std::fs::read_dir(backup_dir)
-        .map_err(|e| format!("Gagal membaca folder backup: {e}"))?
+        .map_err(|e| format!("Gagal membaca folder cadangan: {e}"))?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("sqlite"))
@@ -158,7 +158,7 @@ pub fn restore_dari_backup(
         ));
         // Bukan std::fs::copy: perubahan terbaru bisa masih di berkas WAL.
         std::fs::create_dir_all(backup_dir)
-            .map_err(|e| format!("Gagal membuat folder backup: {e}"))?;
+            .map_err(|e| format!("Gagal membuat folder cadangan: {e}"))?;
         let aktif = Connection::open(db_path)
             .map_err(|e| format!("Gagal membuka database aktif: {e}"))?;
         salin_ke(&aktif, &cadangan)
@@ -168,7 +168,7 @@ pub fn restore_dari_backup(
     // 3. Salin isi backup ke database aktif menggunakan Backup API.
     //    Ini lebih aman daripada std::fs::copy karena menangani WAL.
     let src = Connection::open(backup_path)
-        .map_err(|e| format!("Gagal membuka file backup untuk restore: {e}"))?;
+        .map_err(|e| format!("Gagal membuka berkas cadangan untuk dipulihkan: {e}"))?;
     let mut dst = Connection::open(db_path)
         .map_err(|e| format!("Gagal membuka database tujuan restore: {e}"))?;
 
