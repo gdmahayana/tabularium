@@ -25,7 +25,13 @@ export interface Dataset {
   row_level: 'desa' | 'kecamatan' | 'item' | 'total';
   /** bebas: satu baris satu barang atau kegiatan; daftar acuannya menentukan rincian rekap. */
   row_kind: 'acuan' | 'bebas';
+  archived_at: string | null;
 }
+
+export interface ItemArsip { id: number; name: string; archived_at: string }
+
+/** Akibat mengarsipkan, ditunjukkan sebelum operator menyetujui. */
+export interface DampakArsip { indikator: string[]; kolom_sdi: string[] }
 
 export type TipeKolom = 'integer' | 'decimal' | 'text' | 'date' | 'boolean' | 'list';
 
@@ -946,11 +952,20 @@ export const api = {
     daftar: ()                                     => invoke<Dataset[]>('cmd_daftar_dataset'),
     ubah:   (id: number, input: UbahDatasetInput)  => invoke<Dataset>('cmd_ubah_dataset', { id, input }),
     hapus:  (id: number)                           => invoke<void>('cmd_hapus_dataset', { id }),
+    /** Ditolak bila dipakai indikator lintas dataset. */
+    dampakArsip: (id: number)                      => invoke<DampakArsip>('cmd_dampak_arsip_dataset', { id }),
+    arsipkan:  (id: number)                        => invoke<void>('cmd_arsipkan_dataset', { id }),
+    pulihkan:  (id: number)                        => invoke<void>('cmd_pulihkan_dataset', { id }),
+  },
+  arsip: {
+    daftar: () => invoke<{ dataset: ItemArsip[]; indikator: ItemArsip[] }>('cmd_daftar_arsip'),
   },
   variable: {
     buat:      (input: BuatVariableInput)          => invoke<Variable>('cmd_buat_variable', { input }),
     daftar:    (datasetId: number)                 => invoke<Variable[]>('cmd_daftar_variable', { datasetId }),
     arsipkan:  (id: number)                        => invoke<void>('cmd_arsipkan_variable', { id }),
+    aturUrutan: (datasetId: number, urutanId: number[]) =>
+      invoke<void>('cmd_atur_urutan_variable', { datasetId, urutanId }),
   },
   riwayat: {
     daftar: (saringan: SaringanRiwayat, sebelum?: number) =>
@@ -989,6 +1004,8 @@ export const api = {
     /** Periode yang hasilnya akan berubah; belum ada yang tersimpan. */
     dampak:        (id: number, input: IndicatorInput) => invoke<DampakIndikator>('cmd_dampak_indicator', { id, input }),
     arsipkan:      (id: number)                      => invoke<void>('cmd_arsipkan_indicator', { id }),
+    dampakArsip:   (id: number)                      => invoke<DampakArsip>('cmd_dampak_arsip_indikator', { id }),
+    pulihkan:      (id: number)                      => invoke<void>('cmd_pulihkan_indikator', { id }),
     hitung:        (indicatorId: number, period: string) => invoke<number>('cmd_hitung_indicator', { indicatorId, period }),
     hasil:         (indicatorId: number, period: string) => invoke<HasilIndikator[]>('cmd_hasil_indicator', { indicatorId, period }),
     jumlahUsang:   ()                                => invoke<number>('cmd_jumlah_usang'),

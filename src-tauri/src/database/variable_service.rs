@@ -168,7 +168,19 @@ pub fn arsipkan_variable(conn: &mut Connection, id: i64, oleh: &str) -> Result<(
     Ok(())
 }
 
+/// Simpan urutan baru. `urutan_id` harus memuat setiap variabel aktif dataset ini tepat sekali.
 pub fn atur_urutan_variable(conn: &mut Connection, dataset_id: i64, urutan_id: Vec<i64>, oleh: &str) -> Result<(), String> {
+    let lama = daftar_variable(conn, dataset_id)?;
+    let baru: Vec<&Variable> = urutan_id.iter().filter_map(|id| lama.iter().find(|v| v.id == *id)).collect();
+    let berbeda: std::collections::BTreeSet<i64> = urutan_id.iter().copied().collect();
+    if baru.len() != urutan_id.len() || berbeda.len() != lama.len() || urutan_id.len() != lama.len() {
+        return Err("Daftar variabel sudah berubah. Muat ulang halaman ini, lalu atur urutannya lagi.".into());
+    }
+    if lama.iter().map(|v| v.id).eq(urutan_id.iter().copied()) {
+        return Ok(());
+    }
+    let nama = |vs: &mut dyn Iterator<Item = &Variable>| vs.map(|v| v.name.as_str()).collect::<Vec<_>>().join(", ");
+    let (nama_lama, nama_baru) = (nama(&mut lama.iter()), nama(&mut baru.iter().copied()));
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
     let batch_id = buat_batch(&tx, "manual", Some("Atur urutan variable"), oleh)?;
     for (i, var_id) in urutan_id.iter().enumerate() {
@@ -180,7 +192,7 @@ pub fn atur_urutan_variable(conn: &mut Connection, dataset_id: i64, urutan_id: V
     catat_audit(&tx, &EntriAudit {
         entity_type: "dataset", entity_id: dataset_id, dataset_id: Some(dataset_id),
         action: "update", field: Some("variable_order"),
-        old_value: None, new_value: None,
+        old_value: Some(&nama_lama), new_value: Some(&nama_baru),
         reason: None, batch_id: Some(batch_id), changed_by: oleh,
     })?;
     tx.commit().map_err(|e| format!("Gagal menyelesaikan transaksi: {e}"))?;

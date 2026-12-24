@@ -25,6 +25,7 @@ pub struct Dataset {
     pub row_level:   String,
     /// acuan | bebas. Pada baris bebas, daftar di atas menentukan rincian rekapnya.
     pub row_kind:    String,
+    pub archived_at: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

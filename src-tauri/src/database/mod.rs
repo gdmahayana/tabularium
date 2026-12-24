@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+pub mod archive_service;
 pub mod audit;
 pub mod backup;
 pub mod dataset_service;
@@ -47,3 +48,5 @@ mod data_pribadi_tests;
 mod riwayat_tests;
 #[cfg(test)]
 mod impor_isian_tests;
+#[cfg(test)]
+mod arsip_tests;

@@ -128,10 +128,11 @@ pub fn daftar(conn: &Connection, dataset_id: i64) -> Result<Vec<DatasetPeriod>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(err)
 }
 
-/// Semua pasangan dataset-periode.
+/// Semua pasangan dataset-periode, kecuali milik dataset yang diarsipkan.
 pub fn semua(conn: &Connection) -> Result<Vec<DatasetPeriod>, String> {
     let mut st = conn
-        .prepare(&format!("SELECT {KOLOM} FROM dataset_period ORDER BY dataset_id, period_value"))
+        .prepare(&format!("SELECT {KOLOM} FROM dataset_period
+             WHERE dataset_id IN (SELECT id FROM dataset WHERE archived_at IS NULL) ORDER BY dataset_id, period_value"))
         .map_err(err)?;
     let rows = st.query_map([], baca).map_err(err)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(err)

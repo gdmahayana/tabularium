@@ -3,7 +3,7 @@
 use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
 use crate::database::{metadata_service, ref_list_service};
 use crate::expression::{self, Context, Expr};
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -643,10 +643,7 @@ pub fn ubah(conn: &mut Connection, id: i64, input: &IndicatorInput, alasan: Opti
     let beda = p.beda();
     if !berubah.is_empty() || !beda.is_empty() {
         let batch = buat_batch(&tx, "manual", Some("Ubah indikator"), oleh)?;
-        let dataset_id: Option<i64> = match b.variables.first() {
-            Some(v) => tx.query_row("SELECT dataset_id FROM variable WHERE id = ?1", [v.variable_id], |r| r.get(0)).map_err(err)?,
-            None => None,
-        };
+        let dataset_id = dataset_pertama(&tx, id)?;
         let catat = |entity_type, entity_id, field, old_value, new_value| {
             catat_audit(&tx, &EntriAudit {
                 entity_type, entity_id, dataset_id, action: "update", field: Some(field), old_value, new_value,
@@ -679,20 +676,34 @@ pub(crate) fn simpan_keterangan(conn: &Connection, i: &Indicator) -> Result<(), 
     Ok(())
 }
 
-pub fn arsipkan(conn: &Connection, id: i64) -> Result<(), String> {
-    let n = conn
+/// Dataset variabel pertama indikator, untuk mengelompokkan riwayatnya.
+pub(crate) fn dataset_pertama(conn: &Connection, id: i64) -> Result<Option<i64>, String> {
+    conn.query_row(
+        "SELECT v.dataset_id FROM indicator_variable iv JOIN variable v ON v.id = iv.variable_id
+         WHERE iv.indicator_id = ?1 ORDER BY iv.alias LIMIT 1",
+        [id],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(err)
+}
+
+/// Arsipkan indikator di dalam transaksi dan batch pemanggil. `saat` = waktu pengarsipannya.
+pub(crate) fn arsipkan_tx(tx: &Transaction, id: i64, saat: &str, batch: i64, oleh: &str) -> Result<(), String> {
+    let nama = ambil(tx, id)?.name;
+    let n = tx
         .execute(
-            "UPDATE indicator
-             SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-                 updated_at  = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-             WHERE id = ?1 AND archived_at IS NULL",
-            params![id],
+            "UPDATE indicator SET archived_at = ?1, updated_at = ?1 WHERE id = ?2 AND archived_at IS NULL",
+            params![saat, id],
         )
         .map_err(err)?;
     if n == 0 {
-        return Err("Indikator tidak ditemukan atau sudah diarsipkan.".into());
+        return Err("Indikator sudah diarsipkan.".into());
     }
-    Ok(())
+    catat_audit(tx, &EntriAudit {
+        entity_type: "indicator", entity_id: id, dataset_id: dataset_pertama(tx, id)?, action: "archive", field: None,
+        old_value: Some(&nama), new_value: None, reason: None, batch_id: Some(batch), changed_by: oleh,
+    })
 }
 
 pub fn ambil(conn: &Connection, id: i64) -> Result<Indicator, String> {
@@ -958,7 +969,8 @@ pub fn hasil(
 
 pub fn jumlah_usang(conn: &Connection) -> Result<i64, String> {
     conn.query_row(
-        "SELECT COUNT(*) FROM indicator_result WHERE is_stale = 1",
+        "SELECT COUNT(*) FROM indicator_result r JOIN indicator i ON i.id = r.indicator_id
+         WHERE r.is_stale = 1 AND i.archived_at IS NULL",
         [],
         |r| r.get(0),
     )

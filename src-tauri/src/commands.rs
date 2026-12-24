@@ -16,6 +16,7 @@ use crate::sidecar::Sidecar;
 use serde_json::{json, Value};
 use crate::database::import_service::{self, KomitImporInput};
 use crate::database::{
+    archive_service::{self, Arsip, DampakArsip},
     backup,
     dataset_service,
     migrations,
@@ -692,8 +693,51 @@ pub fn cmd_arsipkan_indicator(
     state: State<DbState>,
     id: i64,
 ) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    archive_service::arsipkan_indikator(&mut conn, id, PENGGUNA)
+}
+
+// ============================================================
+// ARSIP
+// ============================================================
+
+#[tauri::command]
+pub fn cmd_daftar_arsip(state: State<DbState>) -> Result<Arsip, String> {
     let conn = kunci!(state);
-    indicator_service::arsipkan(&conn, id)
+    archive_service::daftar(&conn)
+}
+
+#[tauri::command]
+pub fn cmd_dampak_arsip_dataset(state: State<DbState>, id: i64) -> Result<DampakArsip, String> {
+    let conn = kunci!(state);
+    archive_service::dampak_dataset(&conn, id)
+}
+
+#[tauri::command]
+pub fn cmd_dampak_arsip_indikator(state: State<DbState>, id: i64) -> Result<DampakArsip, String> {
+    let conn = kunci!(state);
+    archive_service::dampak_indikator(&conn, id)
+}
+
+#[tauri::command]
+pub fn cmd_arsipkan_dataset(state: State<DbState>, id: i64) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    archive_service::arsipkan_dataset(&mut conn, id, PENGGUNA)
+}
+
+#[tauri::command]
+pub fn cmd_pulihkan_dataset(state: State<DbState>, id: i64) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    archive_service::pulihkan_dataset(&mut conn, id, PENGGUNA)
+}
+
+/// Pulihkan indikator, lalu hitung periode yang datanya masuk selama indikator diarsipkan.
+#[tauri::command]
+pub fn cmd_pulihkan_indikator(state: State<DbState>, id: i64) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    archive_service::pulihkan_indikator(&mut conn, id, PENGGUNA)?;
+    hitung_tersedia(&conn, id);
+    Ok(())
 }
 
 #[tauri::command]

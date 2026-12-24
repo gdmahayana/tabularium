@@ -8,7 +8,7 @@
 	import DaftarRiwayat from '#lib/riwayat/DaftarRiwayat.svelte';
 	import { batasWaktu, JENIS_PERUBAHAN, zonaWaktu } from '#lib/format-riwayat';
 
-	let datasets = $state<Dataset[]>([]);
+	let datasets = $state<Pick<Dataset, 'id' | 'name'>[]>([]);
 	let datasetId = $state(0);
 	let jenis = $state<SaringanRiwayat['jenis']>('');
 	let dari = $state('');
@@ -29,7 +29,11 @@
 
 	onMount(async () => {
 		try {
-			datasets = await api.dataset.daftar();
+			const [aktif, arsip] = await Promise.all([api.dataset.daftar(), api.arsip.daftar()]);
+			datasets = [
+				...aktif,
+				...arsip.dataset.map((d) => ({ id: d.id, name: `${d.name} (diarsipkan)` }))
+			];
 		} catch (e) {
 			galat = String(e);
 		}

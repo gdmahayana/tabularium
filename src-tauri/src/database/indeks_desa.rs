@@ -162,14 +162,20 @@ pub fn pastikan_dataset(conn: &mut Connection, oleh: &str) -> Result<i64, String
     pastikan_dataset_di(conn, ref_list_service::WILAYAH, oleh)
 }
 
-/// Apakah dataset bawaan ini sudah dipasang di database.
-pub fn terpasang(conn: &Connection) -> Result<bool, String> {
+/// Dataset bawaan ini, bila sudah dipasang. Namanya bisa sudah diganti operator.
+pub fn id_dataset(conn: &Connection) -> Result<Option<i64>, String> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM app_config c JOIN dataset d ON d.id = CAST(c.value AS INTEGER) WHERE c.key = ?1)",
+        "SELECT d.id FROM app_config c JOIN dataset d ON d.id = CAST(c.value AS INTEGER) WHERE c.key = ?1",
         [KUNCI_DATASET],
         |r| r.get(0),
     )
+    .optional()
     .map_err(err)
+}
+
+/// Apakah dataset bawaan ini sudah dipasang di database, termasuk yang diarsipkan.
+pub fn terpasang(conn: &Connection) -> Result<bool, String> {
+    Ok(id_dataset(conn)?.is_some())
 }
 
 /// Lengkapi dataset bawaan yang sudah dipasang; tidak melakukan apa pun bila belum.

@@ -14,6 +14,10 @@
   import TabMetadata from '#lib/metadata/TabMetadata.svelte';
   import DialogVariabel from '#lib/metadata/DialogVariabel.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+  import Button from '#lib/ui/Button.svelte';
+  import DialogDataset from '#lib/DialogDataset.svelte';
+  import { jagaIsian, tanyaDulu } from '#lib/belum-simpan.svelte';
+  import { pesanArsip, pindahkan } from '#lib/format-arsip';
   import { label, adalahStatusNilaiKosong } from '#lib/labels';
   import { formatAngka } from '#lib/format';
 
@@ -113,6 +117,44 @@
     arsip_target = null;
   }
 
+  let dlg_ubah_ds = $state(false);
+  let dlg_arsip_ds = $state(false);
+  let pesan_arsip_ds = $state('');
+  let galat_ds = $state('');
+
+  async function buka_arsip_ds() {
+    galat_ds = '';
+    try {
+      pesan_arsip_ds = pesanArsip('dataset', dataset?.name ?? '', await api.dataset.dampakArsip(id));
+      dlg_arsip_ds = true;
+    } catch (e) { galat_ds = String(e); }
+  }
+
+  async function pulihkan_ds() {
+    galat_ds = '';
+    try { await api.dataset.pulihkan(id); await muat(); }
+    catch (e) { galat_ds = String(e); }
+  }
+
+  /** Urutan yang sedang diatur; null bila tidak sedang mengatur. */
+  let urutan = $state<Variable[] | null>(null);
+  let urutan_proses = $state(false);
+  let urutan_galat = $state('');
+  const urutan_berubah = $derived(urutan !== null && urutan.some((v, i) => v.id !== variabel[i]?.id));
+  jagaIsian(() => urutan_berubah);
+
+  async function simpan_urutan() {
+    if (!urutan) return;
+    urutan_proses = true; urutan_galat = '';
+    try {
+      await api.variable.aturUrutan(id, urutan.map((v) => v.id));
+      variabel = await api.variable.daftar(id);
+      urutan = null;
+      obs = null;
+    } catch (e) { urutan_galat = String(e); }
+    finally { urutan_proses = false; }
+  }
+
   async function ganti_tab(val: string) {
     if (val === 'data' && !obs && !bebas) {
       obs_loading = true;
@@ -144,7 +186,14 @@
             <p class="text-sm mt-1" style="color:var(--muted)">{dataset.description}</p>
           {/if}
         </div>
+        {#if !dataset.archived_at}
+          <div class="flex gap-2 shrink-0">
+            <Button onclick={() => (dlg_ubah_ds = true)}>Ubah nama</Button>
+            <Button onclick={() => tanyaDulu(buka_arsip_ds)}>Arsipkan</Button>
+          </div>
+        {/if}
       </div>
+      {#if galat_ds}<p class="mt-2 text-sm" style="color:var(--danger)" role="alert">{galat_ds}</p>{/if}
       <!-- Metadata ringkas -->
       <div class="mt-3 flex flex-wrap gap-4 text-sm" style="color:var(--muted)">
         {#if dataset.domain}<span>Domain: <strong>{dataset.domain}</strong></span>{/if}
@@ -154,6 +203,14 @@
       </div>
     </div>
 
+    {#if dataset.archived_at}
+      <div class="rounded-lg border p-4 mb-6 flex flex-wrap items-center justify-between gap-3 text-sm"
+           style="background:#fffbeb;border-color:#fde68a">
+        <p>Dataset ini diarsipkan. Pulihkan untuk melihat dan mengubah isinya.</p>
+        <Button varian="utama" onclick={pulihkan_ds}>Pulihkan</Button>
+      </div>
+      <DaftarRiwayat saringan={{ dataset_id: id, jenis: '', dari: null, sampai: null }} />
+    {:else}
     <!-- Tab -->
     <Tabs
       tabs={[
@@ -197,13 +254,24 @@
 
     <!-- Tab: Variabel -->
     {#if tab === 'variabel'}
-      <div class="flex justify-end gap-2 mb-3">
+      <div class="flex justify-end items-center gap-2 mb-3">
+        {#if urutan}
+          {#if urutan_galat}<span class="text-sm" style="color:var(--danger)" role="alert">{urutan_galat}</span>{/if}
+          <Button onclick={() => { urutan = null; urutan_galat = ''; }} disabled={urutan_proses}>Batal</Button>
+          <Button varian="utama" onclick={simpan_urutan} disabled={urutan_proses || !urutan_berubah}>
+            {urutan_proses ? 'Menyimpan…' : 'Simpan urutan'}
+          </Button>
+        {:else}
+        {#if variabel.length > 1}
+          <Button onclick={() => { urutan = [...variabel]; tampil_form_var = false; }}>Atur urutan</Button>
+        {/if}
         <ImporIsian lembar={['Variabel']} datasetId={id} onselesai={muat} />
         <button onclick={() => tampil_form_var = !tampil_form_var}
                 class="px-3 py-1.5 rounded text-sm text-white"
                 style="background:var(--primary)">
           + Variabel Baru
         </button>
+        {/if}
       </div>
 
       {#if tampil_form_var}
@@ -281,15 +349,21 @@
               </tr>
             </thead>
             <tbody>
-              {#each variabel as v}
+              {#each urutan ?? variabel as v, i (v.id)}
                 <tr class="border-t" style="border-color:var(--border)">
-                  <td class="px-4 py-2.5" style="color:var(--muted)">{v.sort_order}</td>
+                  <td class="px-4 py-2.5" style="color:var(--muted)">{i + 1}</td>
                   <td class="px-4 py-2.5 font-medium">{v.name}</td>
                   <td class="px-4 py-2.5 font-mono text-xs" style="color:var(--muted)">{v.code}</td>
                   <td class="px-4 py-2.5" style="color:var(--muted)">{label('tipe_data', v.data_type)}</td>
                   <td class="px-4 py-2.5" style="color:var(--muted)">{v.unit ?? '—'}</td>
                   <td class="px-4 py-2.5">{v.is_required ? '✓' : ''}</td>
-                  <td class="px-4 py-2.5 text-right">
+                  <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                    {#if urutan}
+                      <Button onclick={() => (urutan = pindahkan(urutan!, i, i - 1))} disabled={i === 0}
+                              aria-label="Naikkan {v.name}" title="Naikkan">↑</Button>
+                      <Button onclick={() => (urutan = pindahkan(urutan!, i, i + 1))} disabled={i === urutan.length - 1}
+                              aria-label="Turunkan {v.name}" title="Turunkan">↓</Button>
+                    {:else}
                     <button onclick={() => buka_ubah(v.id)}
                             class="text-xs hover:underline mr-3" style="color:var(--primary)">
                       Ubah
@@ -298,6 +372,7 @@
                             class="text-xs hover:underline" style="color:var(--muted)">
                       Arsipkan
                     </button>
+                    {/if}
                   </td>
                 </tr>
               {/each}
@@ -389,8 +464,18 @@
     {:else if tab === 'riwayat'}
       <DaftarRiwayat saringan={{ dataset_id: id, jenis: '', dari: null, sampai: null }} />
     {/if}
+    {/if}
   </div>
+  <DialogDataset bind:terbuka={dlg_ubah_ds} {dataset} ondisimpan={(d) => (dataset = d)} />
 {/if}
+
+<ConfirmDialog
+  bind:terbuka={dlg_arsip_ds}
+  judul="Arsipkan dataset?"
+  pesan={pesan_arsip_ds}
+  labelKonfirmasi="Arsipkan"
+  onkonfirmasi={async () => { await api.dataset.arsipkan(id); await goto('/katalog'); }}
+/>
 
 <ConfirmDialog
   bind:terbuka={dlg_arsip}

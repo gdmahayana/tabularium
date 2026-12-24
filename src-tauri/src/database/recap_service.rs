@@ -268,11 +268,13 @@ pub fn arsipkan(conn: &mut Connection, variable_id: i64, oleh: &str) -> Result<(
         .map_err(err)?
         .collect::<Result<_, _>>()
         .map_err(err)?;
-    for i in indikator {
-        indicator_service::arsipkan(&tx, i)?;
-    }
     let batch = buat_batch(&tx, "manual", Some("Arsipkan rekap"), oleh)?;
-    tx.execute("UPDATE variable SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?1", [variable_id])
+    let saat: String =
+        tx.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| r.get(0)).map_err(err)?;
+    for i in indikator {
+        indicator_service::arsipkan_tx(&tx, i, &saat, batch, oleh)?;
+    }
+    tx.execute("UPDATE variable SET archived_at = ?1 WHERE id = ?2", params![saat, variable_id])
         .map_err(err)?;
     catat_audit(
         &tx,

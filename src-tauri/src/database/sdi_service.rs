@@ -175,7 +175,8 @@ pub(crate) fn nilai_variabel(
     // diambil total daftarnya.
     let variabel: Vec<(i64, i64)> = conn
         .prepare(
-            "SELECT v.id, d.list_id FROM variable v JOIN dataset d ON d.id = v.dataset_id WHERE v.code = ?1",
+            "SELECT v.id, d.list_id FROM variable v JOIN dataset d ON d.id = v.dataset_id
+             WHERE v.code = ?1 AND d.archived_at IS NULL",
         )
         .map_err(err)?
         .query_map([source_ref], |r| Ok((r.get(0)?, r.get(1)?)))

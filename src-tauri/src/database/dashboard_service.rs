@@ -547,9 +547,25 @@ fn data_widget(
 
 /// Semua data Beranda untuk satu periode. `period` kosong = periode terbaru yang punya data.
 pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, String> {
-    let widgets = daftar(conn)?;
+    // Indikator yang diarsipkan tidak ditampilkan, tetapi susunan widgetnya tetap tersimpan
+    // sehingga muncul lagi setelah dipulihkan.
+    let aktif: BTreeSet<i64> = conn
+        .prepare("SELECT id FROM indicator WHERE archived_at IS NULL")
+        .map_err(err)?
+        .query_map([], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    let mut widgets = daftar(conn)?;
+    for w in &mut widgets {
+        w.indicator_ids.retain(|i| aktif.contains(i));
+    }
+    widgets.retain(|w| !w.indicator_ids.is_empty());
     let mut st = conn
-        .prepare("SELECT DISTINCT period_value FROM dataset_period WHERE period_value <> '' ORDER BY 1")
+        .prepare(
+            "SELECT DISTINCT period_value FROM dataset_period WHERE period_value <> ''
+               AND dataset_id IN (SELECT id FROM dataset WHERE archived_at IS NULL) ORDER BY 1",
+        )
         .map_err(err)?;
     let periode: Vec<String> = st
         .query_map([], |r| r.get(0))
@@ -566,19 +582,20 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
     }
     let mut kesiapan = Vec::new();
     let mut st = conn
-        .prepare("SELECT id, name, source FROM dataset ORDER BY name")
+        .prepare("SELECT id, name, source FROM dataset WHERE archived_at IS NULL ORDER BY name")
         .map_err(err)?;
     let ds: Vec<(i64, String, Option<String>)> = st
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .map_err(err)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(err)?;
+    let id_indeks = indeks_desa::id_dataset(conn)?;
     for (id, name, source) in ds {
         let (mut status, mut diimpor_pada, mut temuan) = (None, None, Vec::new());
         if let Some(p) = &pilih {
             status = status_periode(conn, &[id], p)?;
             diimpor_pada = terakhir_diimpor(conn, &[id], p)?;
-            let kab = match name == indeks_desa::NAMA_DATASET {
+            let kab = match id_indeks == Some(id) {
                 true => ref_list_service::total(conn, ref_list_service::acuan(conn, id)?.0)?,
                 false => None,
             };
