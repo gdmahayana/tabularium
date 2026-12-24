@@ -40,6 +40,8 @@ rilisnya, bukan halaman "segera hadir" kosong. Rute pengalih lama (`/impor`, `/i
 - **Isian belum disimpan:** komponen berisian mendaftar lewat `jagaIsian` (`src/lib/belum-simpan.svelte.ts`). Pindah menu, tab, atau pilihan menanyakan dulu sebelum isiannya dibuang.
 - **Tempel dari Excel:** tabel isian menyebar beberapa sel ke kanan dan ke bawah (`src/lib/tempel.ts`). Angka yang mengandung spasi atau tab ditolak, tidak digabung.
 - **Nomor baris dan kolom** dalam pesan impor mengikuti berkas yang dilihat operator: nomor baris Excel dan judul kolomnya.
+- **Perlu dikerjakan** di Beranda memuat langkah yang belum selesai untuk dataset dan tahun yang dibuka, satu tombol per langkah, lalu dataset lain yang periode terbarunya belum selesai. Daftar hilang bila tidak ada yang tersisa dan tidak ikut diekspor. Isinya dari `src/lib/langkah-kerja.ts`.
+- **Beranda tanpa dataset** menampilkan tiga langkah awal: daftar wilayah (boleh dilewati), dataset, data.
 - **Tahun** di Beranda dan pembanding publikasi hanya dari periode dataset yang sedang dibuka.
 - Mode gelap belum; token disiapkan agar bisa ditambahkan.
 

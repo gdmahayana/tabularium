@@ -72,6 +72,7 @@ pub fn run() {
             commands::cmd_jumlah_usang,
             commands::cmd_hitung_ulang_usang,
             commands::cmd_daftar_periode_dataset,
+            commands::cmd_syarat_periode,
             commands::cmd_riwayat_status_periode,
             commands::cmd_pindah_status_periode,
             commands::cmd_data_beranda,

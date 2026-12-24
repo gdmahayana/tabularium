@@ -625,14 +625,14 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::database::dataset_period_service::{self as dps, PindahStatusInput};
     use crate::database::indicator_service::{IndicatorInput, IndicatorVariabel};
     use crate::database::migrations;
 
     /// Data sintetis: 1 kabupaten, 2 kecamatan, 3 desa. Bukan data nyata (AGENTS.md aturan 7).
-    fn db() -> (Connection, i64) {
+    pub(crate) fn db() -> (Connection, i64) {
         let mut conn = Connection::open_in_memory().unwrap();
         migrations::run_migrations(&mut conn).unwrap();
         conn.execute_batch(

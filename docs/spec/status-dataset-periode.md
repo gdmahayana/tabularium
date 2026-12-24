@@ -77,6 +77,10 @@ CREATE TABLE dataset_period_transition (
 - Tombol aksi sesuai status: "Tandai diperiksa", "Catat persetujuan", "Tandai diserahkan", "Catat diterima", "Buka revisi".
 - Setiap aksi membuka dialog yang meminta alasan dan isian wajib.
 
+Persetujuan memuat semua dataset dalam satu tabel. Tiap baris menyebut syarat langkah berikutnya
+(`readiness_service`: galat, peringatan tanpa catatan, metadata, paket), dan tombolnya aktif setelah
+semuanya terpenuhi. Daftar syarat ini hanya laporan; penolakan tetap di `pindah_tx`.
+
 ## Tes
 
 - Property test: dari status mana pun, hanya perpindahan pada tabel di atas yang berhasil.

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod, type DaftarAcuan, type ItemArsip } from '#lib/api';
   import { label } from '#lib/labels';
@@ -16,7 +17,7 @@
   let arsip    = $state<ItemArsip[]>([]);
   let loading  = $state(true);
   let error    = $state('');
-  let tampil_form = $state(false);
+  let tampil_form = $state(page.url.searchParams.has('baru'));
   let dlg_acuan = $state(false);
 
   // Form buat dataset

@@ -829,6 +829,20 @@ export interface KelengkapanMetadata {
   saran: string[];
 }
 
+// ---- Syarat langkah berikutnya (readiness_service.rs) ----
+
+export interface SyaratPeriode {
+  periode: DatasetPeriod;
+  dataset_name: string;
+  /** Galat, catatan, dan metadata hanya diperiksa selama draf. */
+  ada_data: boolean;
+  galat: number;
+  tanpa_catatan: number;
+  metadata: KekuranganMetadata[];
+  /** Paket serah data untuk persetujuan terakhir sudah dibuat. */
+  paket_ada: boolean;
+}
+
 // ---- Paket serah data (package_service.rs) ----
 
 export interface PeriodePaket {
@@ -1017,6 +1031,8 @@ export const api = {
   },
   periode: {
     daftar:  (datasetId: number)          => invoke<DatasetPeriod[]>('cmd_daftar_periode_dataset', { datasetId }),
+    /** Syarat langkah berikutnya semua dataset, atau satu dataset. */
+    syarat:  (datasetId?: number | null)  => invoke<SyaratPeriode[]>('cmd_syarat_periode', { datasetId: datasetId ?? null }),
     riwayat: (datasetPeriodId: number)    => invoke<Transisi[]>('cmd_riwayat_status_periode', { datasetPeriodId }),
     pindah:  (input: PindahStatusInput)   => invoke<DatasetPeriod>('cmd_pindah_status_periode', { input }),
   },

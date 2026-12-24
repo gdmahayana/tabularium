@@ -12,6 +12,7 @@
 		lembar = [],
 		datasetId = null,
 		label = 'Impor',
+		varian = 'kedua',
 		onselesai
 	}: {
 		/** Lembar di templatnya; kosong berarti semua. Berkasnya sendiri boleh memuat lembar lain. */
@@ -19,6 +20,7 @@
 		/** Dataset yang sedang dibuka, dipakai bila kolom Dataset di berkas kosong. */
 		datasetId?: number | null;
 		label?: string;
+		varian?: 'utama' | 'kedua';
 		/** Dipanggil saat dialog ditutup sesudah ada yang tersimpan. */
 		onselesai: () => void | Promise<void>;
 	} = $props();
@@ -119,7 +121,7 @@
 	</ul>
 {/snippet}
 
-<Button onclick={buka}>{label}</Button>
+<Button {varian} onclick={buka}>{label}</Button>
 
 <dialog
 	bind:this={dialog}

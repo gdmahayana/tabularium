@@ -1,14 +1,21 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Daftar baru: diketik atau ditempel sendiri, atau diambil dari rujukan wilayah nasional. -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { api, type PilihanRujukan } from '#lib/api';
 	import { ringkasIsi } from '#lib/format-acuan';
 	import Button from '#lib/ui/Button.svelte';
 
 	let {
 		terbuka = $bindable(false),
+		wilayah = false,
 		onselesai
-	}: { terbuka?: boolean; onselesai: (id: number) => void | Promise<void> } = $props();
+	}: {
+		terbuka?: boolean;
+		/** Langsung buka pilihan rujukan wilayah nasional. */
+		wilayah?: boolean;
+		onselesai: (id: number) => void | Promise<void>;
+	} = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let cara = $state<'sendiri' | 'rujukan'>('sendiri');
@@ -29,6 +36,10 @@
 			nama = isi = kodeProv = kodeKab = galat = '';
 			kabupaten = [];
 			dialog.showModal();
+			if (wilayah) {
+				cara = 'rujukan';
+				untrack(pilihRujukan);
+			}
 		} else if (!terbuka && dialog.open) dialog.close();
 	});
 
