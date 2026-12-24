@@ -298,6 +298,8 @@ fn kenali(l: &LembarBaca) -> Option<&'static Lembar> {
 pub fn susun(isi: Vec<LembarBaca>) -> Result<Berkas, String> {
     let mut b = Berkas::default();
     let mut dilewati = Vec::new();
+    let belum_diisi: Vec<&str> =
+        isi.iter().filter(|l| l.baris.is_empty()).filter_map(|l| kenali(l).map(|k| k.nama)).collect();
     for l in isi {
         if l.baris.is_empty() || padat(&l.nama) == padat(PETUNJUK) {
             continue;
@@ -331,6 +333,12 @@ pub fn susun(isi: Vec<LembarBaca>) -> Result<Berkas, String> {
                 b.baris.push(Baris { lembar: k, nomor: l.nomor.get(i).copied().unwrap_or(i as i64 + 2), sel });
             }
         }
+    }
+    if b.baris.is_empty() && !belum_diisi.is_empty() {
+        return Err(format!(
+            "Tidak ada isian yang bisa dibaca karena lembar {} belum diisi. Isi mulai baris di bawah judul kolom, simpan berkasnya, lalu impor lagi.",
+            belum_diisi.join(", ")
+        ));
     }
     if b.baris.is_empty() {
         let nama: Vec<&str> = LEMBAR.iter().map(|l| l.nama).collect();

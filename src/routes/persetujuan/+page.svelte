@@ -3,16 +3,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, type Dataset } from '#lib/api';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import StatusPeriode from '#lib/StatusPeriode.svelte';
 
 	let datasets = $state<Dataset[]>([]);
 	let galat = $state('');
+	let dimuat = $state(false);
 	onMount(async () => {
 		try {
 			datasets = await api.dataset.daftar();
 		} catch (e) {
 			galat = String(e);
 		}
+		dimuat = true;
 	});
 </script>
 
@@ -25,6 +28,11 @@
 		</p>
 	</div>
 	{#if galat}<p class="text-sm text-red-700" role="alert">{galat}</p>{/if}
+	{#if dimuat && !galat && !datasets.length}
+		<EmptyState judul="Belum ada dataset"
+			>Buat dataset dulu di <a href="/katalog" class="underline">Katalog Data</a>.</EmptyState
+		>
+	{/if}
 	{#each datasets as d (d.id)}
 		<section aria-labelledby="ds-{d.id}">
 			<h2 id="ds-{d.id}" class="font-semibold mb-2">

@@ -261,6 +261,8 @@ fn dataset_yang_sedang_dibuka_menjadi_bawaan() {
 fn berkas_tanpa_isian_dan_kolom_kurang_dijelaskan() {
     let e = susun(vec![lembar("Data", &["Desa", "Nilai"], &[&[j("Satu"), json!(1)]])]).unwrap_err();
     assert!(e.contains("Tidak ada isian"), "{e}");
+    let e = susun(vec![lembar("Variabel", &["Nama", "Tipe Data"], &[])]).unwrap_err();
+    assert!(e.contains("lembar Variabel belum diisi"), "{e}");
     let e = susun(vec![lembar("Variabel", &["Nama"], &[&[j("X")]])]).unwrap_err();
     assert_eq!(e, "Lembar Variabel belum punya isi di kolom Tipe Data.");
     let b = susun(vec![lembar("Variabel", &["Nama", "Tipe Data", "Warna"], &[&[j("X"), j("Teks"), j("merah")]])]).unwrap();

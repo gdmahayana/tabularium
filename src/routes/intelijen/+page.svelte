@@ -239,8 +239,8 @@
         if (d.metode_berubah) { menunggu = { id: edit_id, input }; dampak = d; return; }
         await api.indicator.ubah(edit_id, input, null);
       }
-      else await api.indicator.buat(input);
-      tampil_form = false; await muat(); if (pilih) await pilihIndikator(pilih);
+      const id = edit_id ?? await api.indicator.buat(input);
+      tampil_form = false; await muat(); await pilihIndikator(id);
     } catch (e) { form_error = String(e); }
     finally { form_loading = false; }
   }

@@ -12,6 +12,10 @@ const rapat = (t: string) =>
 		.replace(/\s+/g, '_')
 		.replace(/[^a-z0-9_]/g, '');
 
+/** Nama lembar menurut urutannya di berkas, supaya lembar pertama yang terpilih lebih dulu. */
+export const urutLembar = (info: Record<string, { index: number }>) =>
+	Object.keys(info).sort((a, b) => info[a].index - info[b].index);
+
 /** Kolom yang kode atau namanya persis sama dengan variabel dipetakan; sisanya dipilih operator. */
 export function petakanOtomatis(
 	kolom: string[],

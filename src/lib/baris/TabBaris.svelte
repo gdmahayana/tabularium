@@ -11,6 +11,7 @@
 		type HalamanBaris
 	} from '#lib/api';
 	import { numerik, tampilSel } from '#lib/format-baris';
+	import { namaBerkas } from '#lib/format-dasbor';
 	import { akibatPerbaikan } from '#lib/format-kualitas';
 	import { contohPeriode, periksaPeriode } from '#lib/periode';
 	import Button from '#lib/ui/Button.svelte';
@@ -104,7 +105,7 @@
 		galat = pesan = '';
 		try {
 			const path = await save({
-				defaultPath: `${dataset.name}${periode ? ` ${periode}` : ''}.xlsx`,
+				defaultPath: `${namaBerkas(`${dataset.name} ${periode}`)}.xlsx`,
 				filters: [{ name: 'Excel', extensions: ['xlsx'] }]
 			});
 			if (!path) return;

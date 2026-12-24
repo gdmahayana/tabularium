@@ -991,16 +991,23 @@ pub fn cmd_daftar_submission(
 // EKSPOR
 // ============================================================
 
+/// Menyimpan Lembar Input sebagai CSV dan mengembalikan jumlah kolom portal yang tertulis.
 #[tauri::command]
 pub fn cmd_ekspor_csv(
     state: State<DbState>,
     profile_id: String,
     period_value: String,
     region_id: i64,
-) -> Result<String, String> {
-    let conn = kunci!(state);
-    let lembar = sdi_service::susun_lembar(&conn, &profile_id, &period_value, region_id)?;
-    Ok(export_service::ke_csv(&lembar))
+    path: String,
+) -> Result<usize, String> {
+    let lembar = {
+        let conn = kunci!(state);
+        sdi_service::susun_lembar(&conn, &profile_id, &period_value, region_id)?
+    };
+    // Penanda UTF-8 di awal berkas supaya Excel membaca hurufnya dengan benar.
+    std::fs::write(&path, format!("\u{feff}{}", export_service::ke_csv(&lembar)))
+        .map_err(|e| format!("CSV tidak dapat disimpan: {e}. Tutup berkasnya bila sedang dibuka, atau pilih folder lain."))?;
+    Ok(lembar.len())
 }
 
 #[tauri::command]

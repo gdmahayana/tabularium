@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { save } from '@tauri-apps/plugin-dialog';
   import { api, type SelLembar, type RefUnit, type RingkasanLembar,
            type Mapping, type MappingInput, type Indicator, type Variable, type Dataset } from '#lib/api';
+  import { namaDariJalur } from '#lib/format';
+  import { namaBerkas } from '#lib/format-dasbor';
   import ImporIsian from '#lib/ImporIsian.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
+  import EmptyState from '#lib/ui/EmptyState.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 
   let tab = $state<'lembar' | 'pemetaan'>('lembar');
@@ -75,7 +79,7 @@
     const dipakai = datasets.filter(d => variables[d.id]?.some(v => kode.has(v.code) || id_var.has(v.id)));
     const semua = await Promise.all((dipakai.length ? dipakai : datasets).map(d => api.periode.daftar(d.id)));
     tahun = [...new Set(semua.flat().map(p => p.period_value).filter(Boolean))].sort().reverse();
-    period ||= tahun[0] ?? String(new Date().getFullYear());
+    if (!period || (tahun.length && !tahun.includes(period))) period = tahun[0] ?? String(new Date().getFullYear());
   }
 
   async function muat_lembar() {
@@ -88,6 +92,20 @@
       ]);
     } catch (e) { error = String(e); }
     finally { loading = false; }
+  }
+
+  /** Pemetaan berubah: tahun dan isi Lembar Input ikut disusun ulang. */
+  async function segarkan() {
+    try {
+      mappings = await api.mapping.daftar(PROFILE_ID);
+      await muat_tahun();
+    } catch (e) { error = String(e); return; }
+    await muat_lembar();
+  }
+
+  async function sesudah_impor() {
+    await muat_semua();
+    await segarkan();
   }
 
   async function tandai(sel: SelLembar) {
@@ -117,13 +135,15 @@
   }
 
   async function ekspor_csv() {
+    error = ''; pesan = '';
     try {
-      const csv = await api.sdi.eksporCsv(PROFILE_ID, period, region_id);
-      const blob = new Blob([csv], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `sdi-${period}.csv`; a.click();
-      URL.revokeObjectURL(url);
+      const path = await save({
+        defaultPath: `lembar-sdi-${namaBerkas(period)}.csv`,
+        filters: [{ name: 'CSV', extensions: ['csv'] }],
+      });
+      if (!path) return;
+      const n = await api.sdi.eksporCsv(PROFILE_ID, period, region_id, path);
+      pesan = `${n} kolom portal disimpan ke ${namaDariJalur(path)}.`;
     } catch (e) { error = String(e); }
   }
 
@@ -160,7 +180,7 @@
       if (edit_id) await api.mapping.ubah(edit_id, form);
       else await api.mapping.buat(form);
       tampil_form = false;
-      mappings = await api.mapping.daftar(PROFILE_ID);
+      await segarkan();
     } catch (e) { form_error = String(e); }
     finally { form_loading = false; }
   }
@@ -176,8 +196,8 @@
   async function konfirmasi_hapus() {
     if (hapus_id === null) return;
     await api.mapping.hapus(hapus_id);
-    mappings = await api.mapping.daftar(PROFILE_ID);
     hapus_id = null;
+    await segarkan();
   }
 
   async function isi_dari_profil() {
@@ -192,13 +212,19 @@
         satuan_unit: 'Persen', source_type: 'indicator',
         source_ref: 'pkk_binaan_persen', aggregation: 'ratio_of_sums', unit_factor: 1 },
     ];
-    for (const t of templates) {
-      try { await api.mapping.buat(t); } catch (_) {}
-    }
+    let galat = '';
+    try {
+      for (const t of templates) await api.mapping.buat(t);
+    } catch (e) { galat = String(e); }
     form_loading = false;
-    mappings = await api.mapping.daftar(PROFILE_ID);
-    pesan = '✓ Pemetaan PKK berhasil dibuat. Buka tab Lembar Input untuk melihat hasilnya.';
-    setTimeout(() => pesan = '', 4000);
+    await segarkan();
+    if (galat) { error = `Contoh pemetaan belum dibuat semua. ${galat}`; return; }
+    const belum_ada = templates.filter(t => t.source_type === 'variable'
+      ? !semua_variabel().some(v => v.code === t.source_ref)
+      : !indicators.some(i => i.code === t.source_ref)).map(t => t.judul_kolom);
+    pesan = belum_ada.length
+      ? `Contoh pemetaan dibuat, tetapi sumber ${belum_ada.join(' dan ')} belum ada, jadi nilainya kosong. Tekan Ubah untuk memilih sumbernya.`
+      : 'Contoh pemetaan dibuat. Buka tab Lembar Input untuk melihat hasilnya.';
   }
 
   onMount(async () => {
@@ -215,8 +241,8 @@
       <p class="text-sm mt-0.5" style="color:var(--muted)">Profil: {PROFILE_ID}</p>
     </div>
     {#if tab === 'lembar'}
-      <button onclick={ekspor_csv}
-        class="px-3 py-1.5 text-sm border rounded-md" style="border-color:var(--border)">
+      <button onclick={ekspor_csv} disabled={!lembar.length}
+        class="px-3 py-1.5 text-sm border rounded-md disabled:opacity-50" style="border-color:var(--border)">
         Ekspor CSV
       </button>
     {/if}
@@ -250,8 +276,8 @@
           {#each wilayah as w}<option value={w.id}>{w.name}</option>{/each}
         </select>
       </label>
-      <button onclick={muat_lembar}
-        class="px-3 py-1.5 text-sm rounded-md text-white mb-0.5" style="background:var(--primary)">
+      <button onclick={muat_lembar} disabled={!region_id}
+        class="px-3 py-1.5 text-sm rounded-md text-white mb-0.5 disabled:opacity-50" style="background:var(--primary)">
         Tampilkan
       </button>
     </div>
@@ -274,6 +300,10 @@
 
     {#if loading}
       <p class="text-sm" style="color:var(--muted)">Memuat lembar...</p>
+    {:else if wilayah.length === 0}
+      <EmptyState judul="Belum ada daftar wilayah">
+        Lembar ini menjumlahkan data satu kabupaten. Buat daftar wilayah dulu di <a href="/katalog" class="underline">Katalog Data</a>.
+      </EmptyState>
     {:else if lembar.length === 0}
       <div class="rounded-lg border p-10 text-center" style="border-color:var(--border)">
         <p class="font-medium mb-1">Lembar kosong</p>
@@ -366,7 +396,7 @@
         Hubungkan variabel atau indikator ke kolom portal SDI.
       </p>
       <div class="flex gap-2">
-        <ImporIsian lembar={['Pemetaan Portal']} onselesai={muat_semua} />
+        <ImporIsian lembar={['Pemetaan Portal']} onselesai={sesudah_impor} />
         {#if mappings.length === 0}
           <button onclick={isi_dari_profil} disabled={form_loading}
             class="px-3 py-1.5 text-sm border rounded-md" style="border-color:var(--border)">
@@ -476,7 +506,7 @@
         <div class="grid grid-cols-2 gap-3">
           <label class="block">
             <span class="text-xs font-medium text-gray-600">Tipe sumber</span>
-            <select bind:value={form.source_type}
+            <select bind:value={form.source_type} onchange={() => form.source_ref = ''}
               class="mt-1 w-full border rounded px-2 py-1.5 text-sm" style="border-color:var(--border)">
               <option value="indicator">indicator</option>
               <option value="variable">variable</option>
