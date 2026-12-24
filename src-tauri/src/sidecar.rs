@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 use serde_json::{json, Value};
@@ -11,8 +12,20 @@ pub struct Sidecar {
     next_id: Mutex<u64>,
 }
 
+/// Letak program sidecar. Pemasang menaruhnya di folder `sidecar` di antara resource aplikasi;
+/// saat pengembangan, program atau skrip pembungkusnya ada di sebelah aplikasi.
+pub fn cari_program(resource_dir: Option<&Path>, exe_dir: Option<&Path>) -> PathBuf {
+    let nama = format!("tabularium-sidecar{}", std::env::consts::EXE_SUFFIX);
+    [resource_dir.map(|d| d.join("sidecar")), exe_dir.map(Path::to_path_buf)]
+        .into_iter()
+        .flatten()
+        .map(|d| d.join(&nama))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from(nama))
+}
+
 impl Sidecar {
-    pub fn spawn(exe: &str) -> Result<Self, String> {
+    pub fn spawn(exe: &Path) -> Result<Self, String> {
         let mut child = Command::new(exe)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -51,5 +64,25 @@ impl Sidecar {
             return Err(err["message"].as_str().unwrap_or("Error sidecar").to_string());
         }
         Ok(resp["result"].clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn program_dari_pemasang_didahulukan() {
+        let akar = tempfile::tempdir().unwrap();
+        let (res, exe) = (akar.path().join("res"), akar.path().join("bin"));
+        std::fs::create_dir_all(res.join("sidecar")).unwrap();
+        std::fs::create_dir_all(&exe).unwrap();
+        let nama = format!("tabularium-sidecar{}", std::env::consts::EXE_SUFFIX);
+
+        assert_eq!(cari_program(Some(&res), Some(&exe)), PathBuf::from(&nama));
+        std::fs::write(exe.join(&nama), b"").unwrap();
+        assert_eq!(cari_program(Some(&res), Some(&exe)), exe.join(&nama));
+        std::fs::write(res.join("sidecar").join(&nama), b"").unwrap();
+        assert_eq!(cari_program(Some(&res), Some(&exe)), res.join("sidecar").join(&nama));
     }
 }

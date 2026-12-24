@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Membungkus hasil `tauri build`; dipanggil oleh build.sh.
+# Paket hanya berisi berkas program di /usr. Database ada di
+# ~/.local/share/io.github.gdmahayana.tabularium dan tidak pernah disentuh pacman.
+pkgname=tabularium
+pkgver=$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)".*/\1/p' "$TABULARIUM_ROOT/src-tauri/tauri.conf.json")
+pkgrel=1
+pkgdesc="Pengelolaan data dan statistik sektoral"
+arch=('x86_64')
+url="https://github.com/gdmahayana/tabularium"
+license=('AGPL-3.0-only')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'dbus' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
+# strip merusak program buatan PyInstaller.
+options=('!strip' '!debug')
+
+package() {
+	cp -r --preserve=mode "$TABULARIUM_ROOT"/src-tauri/target/release/bundle/deb/*/data/usr "$pkgdir/usr"
+	install -Dm644 "$TABULARIUM_ROOT/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

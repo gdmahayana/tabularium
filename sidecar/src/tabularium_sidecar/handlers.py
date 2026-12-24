@@ -72,7 +72,9 @@ def _read_table(params):
     df = sheets[sheet]
     out_dir = pathlib.Path(params.get("out_dir") or tempfile.gettempdir())
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / ("import_" + pathlib.Path(path).stem + "_" + sheet + ".jsonl")
+    # Nama lembar Excel boleh memuat < > | " yang dilarang di nama berkas Windows.
+    safe_sheet = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", sheet)
+    out_path = out_dir / ("import_" + pathlib.Path(path).stem + "_" + safe_sheet + ".jsonl")
     rows = json.loads(df.to_json(orient="records", force_ascii=False))
     fh = open(out_path, "w", encoding="utf-8")
     [fh.write(json.dumps(r, ensure_ascii=False) + chr(10)) for r in rows]

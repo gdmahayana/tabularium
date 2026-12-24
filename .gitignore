@@ -7,6 +7,12 @@ node_modules
 .wrangler
 /.svelte-kit
 /build
+/dist
+
+# PyInstaller
+/sidecar/build
+/sidecar/dist
+/sidecar/*.spec
 
 # OS
 .DS_Store

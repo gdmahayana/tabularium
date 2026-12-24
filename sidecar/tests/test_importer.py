@@ -138,3 +138,19 @@ def test_urutan_lembar_mengikuti_berkas(tmp_path):
     wb.save(p)
     info = dispatch("inspect_file", {"path": str(p)})
     assert [n for n, _ in sorted(info.items(), key=lambda x: x[1]["index"])] == ["PKK", "Isian"]
+
+
+def test_nama_lembar_terlarang_di_windows(tmp_path):
+    from tabularium_sidecar.handlers import dispatch
+
+    src = tmp_path / "data.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Desa <1> "A" | B'
+    ws.append(["Nama", "Jumlah"])
+    ws.append(["Desa A", 1])
+    wb.save(src)
+    hasil = dispatch("read_table", {"path": str(src), "sheet": ws.title, "out_dir": str(tmp_path / "out")})
+    nama = pathlib.Path(hasil["out_path"]).name
+    assert not set('<>:"/\\|?*') & set(nama)
+    assert hasil["row_count"] == 1

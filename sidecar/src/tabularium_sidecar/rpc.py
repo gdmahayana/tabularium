@@ -3,6 +3,9 @@ import sys, json, traceback
 from tabularium_sidecar.handlers import dispatch
 
 def main():
+    # Windows memakai cp1252 untuk pipa, sedangkan Rust selalu mengirim dan membaca UTF-8.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     for line in sys.stdin:
         line = line.strip()
         if not line: continue
