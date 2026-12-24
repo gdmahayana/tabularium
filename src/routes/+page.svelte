@@ -2,6 +2,7 @@
 <!-- Beranda: dasbor widget pilihan operator (docs/spec/dasbor-dan-publikasi.md). -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import {
 		api,
 		type DataBeranda,
@@ -49,6 +50,14 @@
 		lebar: 'col-span-4'
 	};
 
+	/** Tahun yang sedang dipilih, atau tahun terbaru dataset itu bila datanya tidak ada di tahun itu. */
+	function periodeCocok(d: DataBeranda, id: number | null): string | null {
+		const milik = d.kesiapan.find((k) => k.dataset_id === id)?.periode ?? [];
+		return milik.length === 0 || (d.period && milik.includes(d.period))
+			? d.period
+			: milik[milik.length - 1];
+	}
+
 	async function muat(p: string | null = periode) {
 		memuat = true;
 		galat = '';
@@ -56,7 +65,8 @@
 			data = await api.beranda.data(p);
 			periode = data.period;
 			if (dsAktif === null || !data.kesiapan.some((d) => d.dataset_id === dsAktif)) {
-				const simpan = Number(localStorage.getItem(KUNCI_DS));
+				const simpan =
+					Number(page.url.searchParams.get('dataset')) || Number(localStorage.getItem(KUNCI_DS));
 				const punyaWidget = data.kesiapan.find((d) =>
 					data!.widgets.some((w) => w.dataset_ids.includes(d.dataset_id))
 				);
@@ -65,6 +75,11 @@
 					punyaWidget?.dataset_id ??
 					data.kesiapan[0]?.dataset_id ??
 					null;
+			}
+			const cocok = periodeCocok(data, dsAktif);
+			if (cocok !== periode) {
+				data = await api.beranda.data(cocok);
+				periode = data.period;
 			}
 		} catch (e) {
 			galat = String(e);
@@ -101,6 +116,7 @@
 		dsAktif = id;
 		localStorage.setItem(KUNCI_DS, String(id));
 		atur = false;
+		if (data && periodeCocok(data, id) !== periode) muat();
 	}
 
 	async function buatStandar(ganti: boolean) {
@@ -184,14 +200,14 @@
 			{#if ds}<StatusBadge status={ds.status} />{/if}
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
-			{#if data && data.periode.length > 0}
+			{#if ds && ds.periode.length > 0}
 				<div
 					role="group"
 					aria-label="Pilih tahun"
 					class="flex border rounded-md overflow-hidden"
 					style="border-color:var(--border)"
 				>
-					{#each data.periode as p (p)}
+					{#each ds.periode as p (p)}
 						<button
 							type="button"
 							aria-pressed={p === periode}

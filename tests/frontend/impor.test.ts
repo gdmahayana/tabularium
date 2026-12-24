@@ -2,7 +2,7 @@
 // Data sintetis saja (AGENTS.md aturan 7).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bagiPeriode, namaBaris, nomorBerkas, petakanOtomatis } from '../../src/lib/impor-bantu.ts';
+import { bagiPeriode, namaBaris, pesanBerkas, petakanOtomatis } from '../../src/lib/impor-bantu.ts';
 
 const vars = [
 	{ id: 1, code: 'jml_pns', name: 'Jumlah PNS' },
@@ -35,7 +35,16 @@ test('satu berkas dibagi menurut kolom periode', () => {
 });
 
 test('pesan memakai nomor baris di berkas', () => {
-	assert.equal(nomorBerkas("Baris 2: kolom 'n' kosong", [1, 3]), "Baris 3: kolom 'n' kosong");
+	assert.equal(pesanBerkas("Baris 2: kolom 'n' kosong", [1, 3]), "Baris 3: kolom 'n' kosong");
+	assert.equal(
+		pesanBerkas("Baris 1: kolom 'jml_pns' kosong", [4], { jml_pns: 'Jumlah PNS' }),
+		"Baris 4: kolom 'Jumlah PNS' kosong"
+	);
+	const { bagian } = bagiPeriode([{ t: 2025 }, { t: 2024 }], 't', 'tahunan', [4, 6]);
+	assert.deepEqual(
+		bagian.map((b) => b.nomor),
+		[[6], [4]]
+	);
 });
 
 test('periode kosong atau salah tulis ditolak dengan nomor baris', () => {

@@ -37,6 +37,10 @@ rilisnya, bukan halaman "segera hadir" kosong. Rute pengalih lama (`/impor`, `/i
 - **Ikon** garis seragam menggantikan emoji; pustaka berlisensi MIT atau ISC (aturan keras nomor 9, dicatat alasannya).
 - **Format** angka gaya Indonesia (1.234,5) dan tanggal Indonesia, satu fungsi bersama.
 - **Pesan galat** bahasa Indonesia sederhana dengan langkah perbaikan; teks galat mentah hanya di detail yang bisa dibuka.
+- **Isian belum disimpan:** komponen berisian mendaftar lewat `jagaIsian` (`src/lib/belum-simpan.svelte.ts`). Pindah menu, tab, atau pilihan menanyakan dulu sebelum isiannya dibuang.
+- **Tempel dari Excel:** tabel isian menyebar beberapa sel ke kanan dan ke bawah (`src/lib/tempel.ts`). Angka yang mengandung spasi atau tab ditolak, tidak digabung.
+- **Nomor baris dan kolom** dalam pesan impor mengikuti berkas yang dilihat operator: nomor baris Excel dan judul kolomnya.
+- **Tahun** di Beranda dan pembanding publikasi hanya dari periode dataset yang sedang dibuka.
 - Mode gelap belum; token disiapkan agar bisa ditambahkan.
 
 ## Urutan irisan tahap 2

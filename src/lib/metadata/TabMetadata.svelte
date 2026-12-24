@@ -12,6 +12,7 @@
 	} from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import Isian from '#lib/ui/Isian.svelte';
+	import { jagaIsian } from '#lib/belum-simpan.svelte';
 	import { rapikan, tautanKekurangan, usulanProdusen } from '#lib/format-metadata';
 
 	let { datasetId, onberubah }: { datasetId: number; onberubah?: () => void } = $props();
@@ -23,6 +24,11 @@
 	let galat = $state('');
 	let pesan = $state('');
 	let proses = $state(false);
+
+	/** Isi terakhir yang tersimpan, untuk tahu ada yang belum disimpan. */
+	let tersimpan = '';
+	const sidik = () => (m ? JSON.stringify(rapikan(m)) : '');
+	jagaIsian(() => m !== null && sidik() !== tersimpan);
 
 	const opsi = (kind: JenisPilihan) =>
 		pilihan.filter((p) => p.kind === kind).map((p) => ({ nilai: p.code, label: p.name }));
@@ -38,6 +44,7 @@
 				api.metadata.kelengkapan(datasetId)
 			]);
 			usulkan();
+			tersimpan = sidik();
 		} catch (e) {
 			galat = String(e);
 		}
@@ -59,7 +66,9 @@
 		galat = '';
 		pesan = '';
 		try {
+			const dikirim = sidik();
 			await api.metadata.simpanDataset(rapikan(m));
+			tersimpan = dikirim;
 			lengkap = await api.metadata.kelengkapan(datasetId);
 			pesan = 'Tersimpan.';
 			onberubah?.();

@@ -13,6 +13,7 @@
   <Tabs
     tabs={[{ nilai: 'impor', label: 'Impor File' }, { nilai: 'manual', label: 'Isi Langsung' }]}
     bind:aktif={tab}
+    jaga
   />
 
   {#if tab === 'impor'}

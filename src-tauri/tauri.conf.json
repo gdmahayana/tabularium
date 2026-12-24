@@ -13,8 +13,11 @@
 		"windows": [
 			{
 				"title": "Tabularium — Statistik Sektoral DPMD",
-				"width": 800,
-				"height": 600,
+				"width": 1280,
+				"height": 800,
+				"minWidth": 1024,
+				"minHeight": 640,
+				"maximized": true,
 				"resizable": true,
 				"fullscreen": false
 			}

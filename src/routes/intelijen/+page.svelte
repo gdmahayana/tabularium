@@ -8,6 +8,7 @@
   import DialogDampak from '#lib/DialogDampak.svelte';
   import ImporIsian from '#lib/ImporIsian.svelte';
   import Button from '#lib/ui/Button.svelte';
+  import { jagaIsian, tanyaDulu } from '#lib/belum-simpan.svelte';
   import { formatNilai } from '#lib/format-dasbor';
   import { barisSumber, hitunganPertama, keSumber, periksaSumber, pilihHitungan, pilihVariabel,
            sumberDari, uraianHitungan, type BarisSumber } from '#lib/format-indikator';
@@ -46,6 +47,11 @@
   let simpan_pesan = $state('');
   let simpan_galat = $state('');
   let menyimpan = $state(false);
+
+  /** Isi rincian yang terakhir dimuat atau disimpan; null selama masih dimuat. */
+  let tersimpan: string | null = null;
+  const sidik = () => JSON.stringify([detail, ms].map(o => Object.values(o).map(v => (typeof v === 'string' ? v.trim() : v) || null)));
+  jagaIsian(() => tersimpan !== null && sidik() !== tersimpan);
 
   let ukuran = $state<PilihanMetadata[]>([]);
   const CARA: Record<string, string> = {
@@ -111,11 +117,15 @@
 
   async function pilihIndikator(id: number) {
     pilih = id;
+    tersimpan = null;
     simpan_pesan = ''; simpan_galat = ''; hasil_terakhir = null;
     const ind = indicators.find(i => i.id === id);
     if (!ind) return;
     detail = { name: ind.name, definition: ind.definition ?? '', interpretation: ind.interpretation ?? '', unit: ind.unit ?? '' };
-    ms = { ...MS_KOSONG, ...((await api.indicator.metadata(id)) ?? {}) };
+    const meta = await api.indicator.metadata(id);
+    if (pilih !== id) return;
+    ms = { ...MS_KOSONG, ...(meta ?? {}) };
+    tersimpan = sidik();
     const semua = await Promise.all(datasetDari(ind).map(d => api.periode.daftar(d.id)));
     const periode = [...new Set(semua.flat().map(p => p.period_value))].sort().reverse();
     // Dataset pembangun bisa berbeda periode terakhirnya: tampilkan periode terbaru yang bernilai.
@@ -149,6 +159,7 @@
     e.preventDefault();
     if (!sel) return;
     menyimpan = true; simpan_pesan = ''; simpan_galat = '';
+    const dikirim = sidik();
     try {
       await api.indicator.ubah(sel.id, {
         code: sel.code, name: detail.name.trim(), definition: detail.definition || undefined,
@@ -166,6 +177,7 @@
         producing_activity: kosongJadiNull(ms.producing_activity),
         estimation_level: kosongJadiNull(ms.estimation_level), legal_basis: kosongJadiNull(ms.legal_basis),
       });
+      tersimpan = dikirim;
       indicators = await api.indicator.daftar();
       simpan_pesan = 'Perubahan tersimpan.';
     } catch (err) { simpan_galat = String(err); }
@@ -255,7 +267,7 @@
     </div>
     <div class="flex gap-2">
       <ImporIsian lembar={['Indikator']} onselesai={muat} />
-      <Button varian="utama" onclick={() => buka_form()}>+ Indikator baru</Button>
+      <Button varian="utama" onclick={() => tanyaDulu(() => buka_form())}>+ Indikator baru</Button>
     </div>
   </div>
 
@@ -284,7 +296,7 @@
           <ul>
             {#each g.daftar as i (i.id)}
               <li>
-                <button type="button" onclick={() => pilihIndikator(i.id)} aria-current={i.id === pilih ? 'true' : undefined}
+                <button type="button" onclick={() => tanyaDulu(() => pilihIndikator(i.id))} aria-current={i.id === pilih ? 'true' : undefined}
                   class="w-full text-left rounded-md px-2 py-1.5 text-sm {i.id === pilih ? 'bg-blue-50 text-blue-700 font-medium' : 'hover:bg-gray-50 text-gray-700'}">
                   {i.name}
                 </button>
@@ -329,7 +341,7 @@
               {#each uraianVariabel(sel) as u (u)}<li>{u}</li>{/each}
               <li>Nilai kosong tidak dihitung sebagai nol.</li>
             </ul>
-            <button type="button" class="text-xs text-blue-700 hover:underline mt-1" onclick={() => buka_form(sel)}>Ubah cara hitung</button>
+            <button type="button" class="text-xs text-blue-700 hover:underline mt-1" onclick={() => tanyaDulu(() => buka_form(sel))}>Ubah cara hitung</button>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">

@@ -5,6 +5,8 @@
 	import { api, type BarisTabel, type TabelPerbaikan, type VariabelTabel } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import DialogPerbaikan from './DialogPerbaikan.svelte';
+	import { jagaIsian } from '#lib/belum-simpan.svelte';
+	import { pesanTempel, sebarkan, selTempelan } from '#lib/tempel';
 	import { bacaIsian, berubah, tampilNilai, teksSel, type Perubahan } from '#lib/format-kualitas';
 
 	let {
@@ -35,6 +37,7 @@
 	let hanyaTemuan = $state(false);
 	let dlg = $state(false);
 	let galat = $state('');
+	let kabarTempel = $state('');
 
 	const kunci = (b: BarisTabel, v: VariabelTabel) => `${b.unit_id}:${v.id}`;
 
@@ -91,9 +94,28 @@
 		new Set(olahan.perubahan.map((p) => `${p.item.unit_id}:${p.item.variable_id}`))
 	);
 	const jumlahSalah = $derived(Object.keys(olahan.salah).length);
+	jagaIsian(() => olahan.perubahan.length + jumlahSalah > 0);
 	$effect(() => {
 		jumlahUbah = olahan.perubahan.length + jumlahSalah;
 	});
+
+	/** Tempelan beberapa sel dari Excel disebar ke kanan dan ke bawah. */
+	function tempel(e: ClipboardEvent, b: BarisTabel, v: VariabelTabel) {
+		const sel = selTempelan(e.clipboardData?.getData('text/plain') ?? '');
+		if (!sel) return;
+		e.preventDefault();
+		const variabel = tabel?.variabel ?? [];
+		const h = sebarkan(
+			sel,
+			{ baris: tampil.indexOf(b), kolom: variabel.indexOf(v) },
+			{ baris: tampil.length, kolom: variabel.length },
+			(r, k, teks) => {
+				isian[kunci(tampil[r], variabel[k])] = teks;
+				return true;
+			}
+		);
+		kabarTempel = pesanTempel(h);
+	}
 
 	/** Pilihan isian untuk variabel kategori: nilai yang sudah dipakai di kolom itu. */
 	function pilihan(v: VariabelTabel): string[] {
@@ -107,6 +129,7 @@
 
 	async function selesai(n: number) {
 		isian = {};
+		kabarTempel = '';
 		await muat();
 		await ondisimpan(n);
 	}
@@ -174,6 +197,7 @@
 								<input
 									value={isian[kk] ?? teksSel(b.nilai[v.id])}
 									oninput={(e) => (isian[kk] = e.currentTarget.value)}
+									onpaste={(e) => tempel(e, b, v)}
 									aria-label="{v.name}, {b.unit_name}"
 									aria-invalid={olahan.salah[kk] ? 'true' : undefined}
 									title={olahan.salah[kk]}
@@ -201,6 +225,7 @@
 			</datalist>
 		{/if}
 	{/each}
+	{#if kabarTempel}<p class="text-sm mt-3" role="status">{kabarTempel}</p>{/if}
 	<div class="flex flex-wrap items-center justify-between gap-3 mt-3 text-sm">
 		<p style="color:var(--muted)">
 			Sel yang dikosongkan dicatat sebagai Kosong, bukan nol. Bila perlu, ketik “Tidak berlaku” atau
@@ -208,7 +233,12 @@
 		</p>
 		<div class="flex items-center gap-2">
 			{#if jumlahSalah}<span class="text-red-700">{jumlahSalah} isian belum benar</span>{/if}
-			{#if jumlahUbah}<Button onclick={() => (isian = {})}>Batalkan perubahan</Button>{/if}
+			{#if jumlahUbah}<Button
+					onclick={() => {
+						isian = {};
+						kabarTempel = '';
+					}}>Batalkan perubahan</Button
+				>{/if}
 			<Button
 				varian="utama"
 				disabled={olahan.perubahan.length === 0 || jumlahSalah > 0}

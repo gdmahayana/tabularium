@@ -173,6 +173,7 @@
         { nilai: 'riwayat', label: 'Riwayat Perubahan' },
       ]}
       bind:aktif={tab}
+      jaga
       onganti={ganti_tab}
     />
 

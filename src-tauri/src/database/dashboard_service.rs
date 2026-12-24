@@ -91,6 +91,8 @@ pub struct KesiapanDataset {
     pub diimpor_pada: Option<String>,
     /// Temuan pemeriksaan untuk periode terpilih (satu tempat, bukan di setiap widget).
     pub temuan: Vec<String>,
+    /// Periode yang punya data di dataset ini, dari yang terlama.
+    pub periode: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -374,6 +376,20 @@ fn periode_sebelumnya(period: &str) -> Option<String> {
     }
 }
 
+/// Periode berdata milik salah satu dataset `ds`, dari yang terlama.
+fn periode_dataset(conn: &Connection, ds: &[i64]) -> Result<Vec<String>, String> {
+    let ph = vec!["?"; ds.len()].join(",");
+    conn.prepare(&format!(
+        "SELECT DISTINCT period_value FROM dataset_period
+         WHERE period_value <> '' AND dataset_id IN ({ph}) ORDER BY 1"
+    ))
+    .map_err(err)?
+    .query_map(rusqlite::params_from_iter(ds), |r| r.get(0))
+    .map_err(err)?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(err)
+}
+
 fn data_widget(
     conn: &Connection,
     w: Widget,
@@ -390,6 +406,12 @@ fn data_widget(
         datasets.extend(dataset_indikator(conn, *id)?);
     }
     let ds: Vec<i64> = datasets.into_iter().collect();
+    // Tren dan pembanding hanya memakai periode dataset widget ini, bukan periode dataset lain.
+    // Indikator yang seluruhnya dari jumlah daftar acuan tidak punya dataset, jadi semua periode berlaku.
+    let periode_ds = match ds.is_empty() {
+        true => periode.to_vec(),
+        false => periode_dataset(conn, &ds)?,
+    };
     let list = match indikator.first() {
         Some(i) => ref_list_service::acuan_indikator(conn, i.id)?.first().copied(),
         None => None,
@@ -448,9 +470,12 @@ fn data_widget(
     let mut periode_lalu = None;
     if let (Some(p), Some((kid, _))) = (period, &total) {
         total_baris = Some(baris(*kid, &nama_total, p, true)?);
-        if let Some(pl) = periode_sebelumnya(p).filter(|pl| periode.contains(pl)) {
-            sebelumnya = Some(baris(*kid, &nama_total, &pl, false)?);
-            periode_lalu = Some(pl);
+        if let Some(pl) = periode_sebelumnya(p).filter(|pl| periode_ds.contains(pl)) {
+            let lalu = baris(*kid, &nama_total, &pl, false)?;
+            if lalu.nilai.iter().any(Option::is_some) {
+                sebelumnya = Some(lalu);
+                periode_lalu = Some(pl);
+            }
         }
         for (id, nama) in &kec {
             rincian_baris.push(baris(*id, nama, p, true)?);
@@ -461,7 +486,7 @@ fn data_widget(
         for i in &indikator {
             let mut deret = Vec::new();
             let Some(kid) = setara(i.id, *kid)? else { continue };
-            for p in periode {
+            for p in &periode_ds {
                 deret.push(TitikTren { period: p.clone(), nilai: nilai(conn, i.id, kid, p)?.0 });
             }
             tren.push(deret);
@@ -572,7 +597,7 @@ pub fn data(conn: &Connection, period: Option<&str>) -> Result<DataBeranda, Stri
             temuan.push("Data berubah setelah indikator dihitung. Tekan “Hitung ulang” agar angka terbaru tampil.".into());
         }
         let sumber = source.filter(|s| !s.trim().is_empty());
-        kesiapan.push(KesiapanDataset { dataset_id: id, name, status, sumber, diimpor_pada, temuan });
+        kesiapan.push(KesiapanDataset { dataset_id: id, name, status, sumber, diimpor_pada, temuan, periode: periode_dataset(conn, &[id])? });
     }
     Ok(DataBeranda {
         periode,
@@ -705,6 +730,25 @@ mod tests {
         let d25 = data(&c, Some("2025")).unwrap();
         assert!(!d25.widgets[0].boleh_publikasi);
         assert!(d25.widgets[0].sebelumnya.is_none());
+    }
+
+    #[test]
+    fn periode_dataset_lain_tidak_jadi_pembanding() {
+        let (mut c, ind) = db();
+        // Dataset lain punya data 2024 dan 2027, Data Uji tidak.
+        c.execute("INSERT INTO dataset (id, name, period_type) VALUES (2, 'Data Lain', 'tahunan')", []).unwrap();
+        let tx = c.transaction().unwrap();
+        dps::pastikan(&tx, 2, "2024", "uji").unwrap();
+        dps::pastikan(&tx, 2, "2027", "uji").unwrap();
+        tx.commit().unwrap();
+        indicator_service::hitung_semua(&c).unwrap();
+        tambah(&c, &WidgetInput { kind: "tren".into(), title: None, indicator_ids: vec![ind], size: "sedang".into() }).unwrap();
+        let d = data(&c, Some("2025")).unwrap();
+        assert!(d.widgets[0].periode_sebelumnya.is_none());
+        assert_eq!(d.widgets[0].tren[0].iter().map(|t| t.period.as_str()).collect::<Vec<_>>(), vec!["2025", "2026"]);
+        let milik = |id| d.kesiapan.iter().find(|k| k.dataset_id == id).unwrap().periode.clone();
+        assert_eq!(milik(1), vec!["2025", "2026"]);
+        assert_eq!(milik(2), vec!["2024", "2027"]);
     }
 
     #[test]

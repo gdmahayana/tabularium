@@ -53,7 +53,7 @@
 	bind:this={dialog}
 	onclose={() => (terbuka = false)}
 	aria-labelledby="judul-dlg-ekspor"
-	class="rounded-lg p-0 w-[680px] max-w-[95vw]"
+	class="rounded-lg p-0 w-[680px] max-w-[95vw] m-auto"
 >
 	<div class="flex flex-col max-h-[85vh]">
 		<div class="px-5 pt-4 pb-3 border-b" style="border-color:var(--border)">

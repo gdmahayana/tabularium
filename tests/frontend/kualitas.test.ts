@@ -22,7 +22,10 @@ test('angka gaya Indonesia dan salinan Excel dibaca benar', () => {
 		['-3', -3],
 		['0', 0],
 		['1,2,3', null],
-		['12 desa', null]
+		['12 desa', null],
+		[' 7 ', 7],
+		['32\t8\t9', null],
+		['1 234', null]
 	];
 	for (const [teks, n] of kasus) assert.equal(bacaAngka(teks), n, teks);
 });
