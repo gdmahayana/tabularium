@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-import csv, datetime, io, pathlib, re
+import csv, datetime, io, pathlib, re, zipfile
 import pandas as pd
 from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
 
 SKIP = re.compile(r"(sub\s*total|total|jumlah|rekapitulasi|grand\s*total)\b", re.IGNORECASE)
 NOTE = re.compile(r"(sumber|keterangan|catatan)\b", re.IGNORECASE)
@@ -126,9 +127,17 @@ def read_csv_file(path, keep_skipped=False):
     return {pathlib.Path(path).stem: _read_messy_rows(rows, keep_skipped)}
 
 def read_excel_file(path, min_text=3, keep_skipped=False):
-    if str(path).lower().endswith(".csv"):
-        return read_csv_file(path, keep_skipped)
-    wb = load_workbook(path, data_only=True)
+    try:
+        if str(path).lower().endswith(".csv"):
+            return read_csv_file(path, keep_skipped)
+        wb = load_workbook(path, data_only=True)
+    except FileNotFoundError:
+        raise ValueError("Berkas tidak ditemukan. Mungkin sudah dipindahkan atau diganti nama. Pilih berkasnya lagi.") from None
+    except PermissionError:
+        raise ValueError("Berkas tidak bisa dibuka. Tutup dulu bila sedang dibuka di Excel, lalu pilih lagi.") from None
+    except (zipfile.BadZipFile, InvalidFileException, KeyError):
+        raise ValueError("Berkas ini bukan Excel yang bisa dibaca, atau rusak, atau terkunci kata sandi. "
+                         "Buka di Excel, simpan ulang sebagai .xlsx tanpa kata sandi, lalu pilih lagi.") from None
     res = {}
     for name in wb.sheetnames:
         ws = wb[name]

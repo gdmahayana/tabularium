@@ -26,7 +26,7 @@ impl std::fmt::Display for EvalError {
             EvalError::UnknownFn(n) => write!(f, "Fungsi tidak dikenal: {n}"),
             EvalError::WrongArgCount { func, expected, got } =>
                 write!(f, "Fungsi {func} butuh {expected} argumen, dapat {got}"),
-            EvalError::ParseError(s) => write!(f, "Kesalahan parse: {s}"),
+            EvalError::ParseError(s) => write!(f, "Rumus belum bisa dibaca: {s}"),
         }
     }
 }
@@ -146,10 +146,20 @@ impl Parser {
     fn parse_atom(&mut self) -> Result<Expr, EvalError> {
         self.skip_ws();
         match self.peek() {
-            Some('(') => { self.next(); let e = self.parse_expr()?; self.skip_ws(); self.next(); Ok(e) }
+            Some('(') => {
+                self.next();
+                let e = self.parse_expr()?;
+                self.skip_ws();
+                match self.next() {
+                    // Kurung tutup yang tertinggal di ujung rumus tidak mengubah artinya.
+                    Some(')') | None => Ok(e),
+                    Some(c) => Err(EvalError::ParseError(format!("ada \"{c}\" yang seharusnya tanda hitung atau kurung tutup."))),
+                }
+            }
             Some(c) if c.is_ascii_digit() || c == '.' => self.parse_num(),
             Some(c) if c.is_alphabetic() || c == '_' => self.parse_name(),
-            other => Err(EvalError::ParseError(format!("Token tidak terduga: {other:?}"))),
+            Some(c) => Err(EvalError::ParseError(format!("\"{c}\" tidak pada tempatnya. Periksa bagian sebelum dan sesudahnya."))),
+            None => Err(EvalError::ParseError("rumusnya terputus. Lengkapi bagian setelah tanda hitung atau kurung terakhir.".into())),
         }
     }
 
@@ -159,7 +169,7 @@ impl Parser {
             s.push(self.next().unwrap());
         }
         s.parse::<f64>().map(Expr::Num)
-            .map_err(|_| EvalError::ParseError(format!("Angka tidak valid: {s}")))
+            .map_err(|_| EvalError::ParseError(format!("\"{s}\" bukan angka. Tulis desimal dengan satu titik, misalnya 0.5.")))
     }
 
     fn parse_name(&mut self) -> Result<Expr, EvalError> {
@@ -190,7 +200,10 @@ pub fn parse(input: &str) -> Result<Expr, EvalError> {
     let e = p.parse_expr()?;
     p.skip_ws();
     if p.pos < p.chars.len() {
-        Err(EvalError::ParseError(format!("Karakter tersisa: {}", &input[p.pos..])))
+        Err(EvalError::ParseError(format!(
+            "bagian \"{}\" tidak tersambung. Periksa tanda hitung sebelum bagian itu.",
+            p.chars[p.pos..].iter().collect::<String>()
+        )))
     } else {
         Ok(e)
     }
@@ -215,6 +228,19 @@ mod tests {
     #[test] fn test_avg()       { assert_eq!(evaluate("avg(a, b)", &ctx(&[("a",10.0),("b",20.0)])), Ok(Some(15.0))); }
     #[test] fn test_if_true()   { assert_eq!(evaluate("if(a, b, c)", &ctx(&[("a",1.0),("b",99.0),("c",0.0)])), Ok(Some(99.0))); }
     #[test] fn test_unknown_var() { assert!(matches!(evaluate("x", &ctx(&[])), Err(EvalError::UnknownVar(_)))); }
+    #[test] fn kurung_hanya_ditutup_kurung() {
+        let c = ctx(&[("a", 2.0), ("b", 3.0)]);
+        assert_eq!(evaluate("(a + b) * 2", &c), Ok(Some(10.0)));
+        assert_eq!(evaluate("2 * (a + b", &c), Ok(Some(10.0)));
+        assert!(evaluate("(a 5", &c).is_err());
+    }
+    #[test] fn rumus_salah_dijelaskan() {
+        let galat = |r: &str| parse(r).unwrap_err().to_string();
+        assert!(galat("a +").contains("terputus"));
+        assert!(galat("a × b").contains("\"× b\""), "{}", galat("a × b"));
+        assert!(galat("é é é").contains("\"é é\""));
+        assert!(galat("1.2.3").contains("bukan angka"));
+    }
     #[test] fn test_pkk_formula() {
         let c = ctx(&[("jumlah_kelompok_binaan", 15.0),("jumlah_kelompok_pkk", 20.0)]);
         let result = evaluate("ratio(jumlah_kelompok_binaan, jumlah_kelompok_pkk) * 100", &c);

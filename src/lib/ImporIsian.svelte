@@ -4,6 +4,7 @@
 <script lang="ts">
 	import { open, save } from '@tauri-apps/plugin-dialog';
 	import { api, type HasilIsian, type ItemIsian } from '#lib/api';
+	import { namaDariJalur } from '#lib/format';
 	import { akanDisimpan, kelompokIsian, ringkasIsian, STATUS_ISIAN } from '#lib/format-isian';
 	import Button from '#lib/ui/Button.svelte';
 
@@ -31,7 +32,7 @@
 	let pesan = $state('');
 
 	const uid = $props.id();
-	const namaBerkas = $derived(berkas.split(/[\\/]/).pop() ?? '');
+	const namaBerkas = $derived(namaDariJalur(berkas));
 	const kelompok = $derived(kelompokIsian(hasil?.items ?? []));
 	const salah = $derived((hasil?.items ?? []).filter((i) => i.status === 'galat'));
 	const disimpan = $derived(akanDisimpan(hasil?.items ?? []));

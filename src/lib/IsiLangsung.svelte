@@ -83,6 +83,7 @@
 		e.currentTarget.value = String(datasetId);
 		tanyaDulu(() => {
 			datasetId = id;
+			pesan = '';
 			tabel = null;
 			isian = {};
 			kabarTempel = '';

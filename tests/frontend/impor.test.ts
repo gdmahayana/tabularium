@@ -2,7 +2,13 @@
 // Data sintetis saja (AGENTS.md aturan 7).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bagiPeriode, namaBaris, pesanBerkas, petakanOtomatis } from '../../src/lib/impor-bantu.ts';
+import {
+	bagiPeriode,
+	namaBaris,
+	pesanBerkas,
+	petakanOtomatis,
+	urutLembar
+} from '../../src/lib/impor-bantu.ts';
 
 const vars = [
 	{ id: 1, code: 'jml_pns', name: 'Jumlah PNS' },
@@ -59,4 +65,8 @@ test('nama baris angka dibaca sebagai teks', () => {
 	assert.equal(namaBaris({ kode: 9901 }, 'kode'), '9901');
 	assert.equal(namaBaris({ kode: null }, 'kode'), '');
 	assert.equal(namaBaris({ kode: 1 }, ''), '');
+});
+
+test('lembar diurutkan seperti di berkas, bukan menurut abjad', () => {
+	assert.deepEqual(urutLembar({ Isian: { index: 1 }, PKK: { index: 0 } }), ['PKK', 'Isian']);
 });

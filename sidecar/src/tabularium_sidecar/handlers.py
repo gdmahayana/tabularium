@@ -58,8 +58,9 @@ def _inspect_file(params):
     n_prev = int(params.get("preview_rows", 5))
     sheets = read_excel_file(path)
     result = {}
-    for name, df in sheets.items():
-        result[name] = {"columns": list(df.columns), "row_count": len(df), "preview": json.loads(df.head(n_prev).to_json(orient="records", force_ascii=False)), "labels": df.attrs.get("labels", {}), "skipped": df.attrs.get("skipped", [])}
+    for index, (name, df) in enumerate(sheets.items()):
+        # Urutan di berkas dikirim terpisah: JSON yang lewat Rust diurutkan menurut nama.
+        result[name] = {"index": index, "columns": list(df.columns), "row_count": len(df), "preview": json.loads(df.head(n_prev).to_json(orient="records", force_ascii=False)), "labels": df.attrs.get("labels", {}), "skipped": df.attrs.get("skipped", [])}
     return result
 
 def _read_table(params):

@@ -203,6 +203,8 @@ export interface BuatDatasetInput {
 
 /** Satu lembar berkas sebelum diimpor. */
 export interface InfoSheet {
+  /** Urutan lembar di berkas. */
+  index: number;
   columns: string[];
   row_count: number;
   preview: Record<string, unknown>[];
@@ -1086,8 +1088,9 @@ export const api = {
     catatSubmission:   (input: SubmissionInput)      => invoke<number>('cmd_catat_submission', { input }),
     daftarSubmission:  (profileId: string, periodValue: string) =>
       invoke<Submission[]>('cmd_daftar_submission', { profileId, periodValue }),
-    eksporCsv:         (profileId: string, periodValue: string, regionId: number) =>
-      invoke<string>('cmd_ekspor_csv', { profileId, periodValue, regionId }),
+    /** Menyimpan ke `path` dan mengembalikan jumlah kolom portal yang tertulis. */
+    eksporCsv:         (profileId: string, periodValue: string, regionId: number, path: string) =>
+      invoke<number>('cmd_ekspor_csv', { profileId, periodValue, regionId, path }),
     eksporJson:        (profileId: string, periodValue: string, regionId: number) =>
       invoke<unknown>('cmd_ekspor_json', { profileId, periodValue, regionId }),
   },

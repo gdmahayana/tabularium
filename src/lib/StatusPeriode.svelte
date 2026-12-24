@@ -7,7 +7,7 @@
 	import StatusBadge from '#lib/ui/StatusBadge.svelte';
 	import { langkahDari, type Langkah } from '#lib/status';
 	import { label } from '#lib/labels';
-	import { formatWaktu } from '#lib/format';
+	import { formatWaktu, hariIni } from '#lib/format';
 	import { tautanKualitas } from '#lib/format-kualitas';
 
 	let { datasetId, onberubah }: { datasetId: number; onberubah?: () => void } = $props();
@@ -28,8 +28,6 @@
 	});
 	let fGalat = $state('');
 	let proses = $state(false);
-
-	const hariIni = () => new Date().toISOString().slice(0, 10);
 
 	async function muat() {
 		try {

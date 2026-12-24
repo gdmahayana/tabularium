@@ -46,7 +46,11 @@ pub(crate) fn buat_tx(tx: &Transaction, input: BuatVariableInput, batch_id: i64,
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![input.dataset_id, input.name, input.code, input.concept,
                 input.definition, input.data_type, input.unit, is_required, sort_order],
-    ).map_err(|e| format!("Gagal menyimpan variable: {e}"))?;
+    ).map_err(|e| if e.to_string().contains("UNIQUE") {
+        format!("Kode \"{}\" sudah dipakai variabel lain di dataset ini, mungkin yang sudah diarsipkan. Pakai kode lain.", input.code)
+    } else {
+        format!("Gagal menyimpan variable: {e}")
+    })?;
     let id = tx.last_insert_rowid();
     catat_audit(tx, &EntriAudit {
         entity_type: "variable", entity_id: id, dataset_id: Some(input.dataset_id),
@@ -200,6 +204,15 @@ mod tests {
             name: "PKK".into(), period_type: "tahunan".into(),
             ..Default::default()
         }, "uji").unwrap().id
+    }
+
+    #[test]
+    fn kode_ganda_dijelaskan() {
+        let mut c = baru();
+        let ds = dataset(&mut c);
+        buat_variable(&mut c, var_input(ds, "jumlah"), "uji").unwrap();
+        let e = buat_variable(&mut c, var_input(ds, "jumlah"), "uji").unwrap_err();
+        assert!(e.contains("\"jumlah\" sudah dipakai") && !e.contains("UNIQUE"), "{e}");
     }
 
     fn var_input(ds: i64, kode: &str) -> BuatVariableInput {

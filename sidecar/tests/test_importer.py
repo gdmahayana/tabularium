@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import sys, pathlib
+import openpyxl
+import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from tabularium_sidecar.importer_excel import read_excel_file
 
@@ -114,3 +116,25 @@ def test_baris_yang_dilewati_disebutkan_dan_bisa_diikutkan(tmp_path):
     assert hasil["row_numbers"] == [3, 6]
     hasil = dispatch("read_table", {"path": str(f), "sheet": "aset", "out_dir": str(tmp_path), "keep_skipped": True})
     assert hasil["row_numbers"] == [3, 5, 6, 7] and hasil["skipped"] == []
+
+def test_berkas_yang_tidak_terbaca_dijelaskan(tmp_path):
+    rusak = tmp_path / "rusak.xlsx"
+    rusak.write_bytes(b"bukan excel")
+    with pytest.raises(ValueError, match="bukan Excel yang bisa dibaca"):
+        read_excel_file(str(rusak))
+    for nama in ("hilang.xlsx", "hilang.csv"):
+        with pytest.raises(ValueError, match="tidak ditemukan"):
+            read_excel_file(str(tmp_path / nama))
+
+def test_urutan_lembar_mengikuti_berkas(tmp_path):
+    from tabularium_sidecar.handlers import dispatch
+    p = tmp_path / "dua.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.title = "PKK"
+    wb.create_sheet("Isian")
+    for ws in wb:
+        ws.append(["desa", "jumlah"])
+        ws.append(["Desa A", 1])
+    wb.save(p)
+    info = dispatch("inspect_file", {"path": str(p)})
+    assert [n for n, _ in sorted(info.items(), key=lambda x: x[1]["index"])] == ["PKK", "Isian"]

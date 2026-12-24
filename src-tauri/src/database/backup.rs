@@ -79,8 +79,14 @@ pub fn buat_backup(conn: &Connection, backup_dir: &Path) -> Result<PathBuf, Stri
     let nama = nama_file_backup();
     let tujuan = backup_dir.join(&nama);
 
-    // SQLite Online Backup API — aman saat WAL aktif dan ada koneksi baca.
-    let mut dst = Connection::open(&tujuan)
+    salin_ke(conn, &tujuan)?;
+    Ok(tujuan)
+}
+
+/// Salin isi database ke `tujuan` memakai SQLite Online Backup API, termasuk transaksi yang masih
+/// berada di WAL, lalu pastikan salinannya utuh.
+fn salin_ke(conn: &Connection, tujuan: &Path) -> Result<(), String> {
+    let mut dst = Connection::open(tujuan)
         .map_err(|e| format!("Gagal membuat file backup '{}': {e}", tujuan.display()))?;
 
     let backup = rusqlite::backup::Backup::new(conn, &mut dst)
@@ -89,10 +95,7 @@ pub fn buat_backup(conn: &Connection, backup_dir: &Path) -> Result<PathBuf, Stri
     backup.run_to_completion(100, std::time::Duration::from_millis(5), None)
         .map_err(|e| format!("Backup gagal di tengah jalan: {e}"))?;
 
-    // Pastikan file backup bisa dibuka dan integritasnya baik.
-    periksa_integritas(&tujuan)?;
-
-    Ok(tujuan)
+    periksa_integritas(tujuan)
 }
 
 /// Periksa integritas file database di path tertentu.
@@ -120,9 +123,15 @@ pub fn daftar_backup(backup_dir: &Path) -> Result<Vec<PathBuf>, String> {
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("sqlite"))
         .collect();
-    // Nama file sudah mengandung timestamp, sort descending = terbaru duluan.
-    files.sort_by(|a, b| b.cmp(a));
+    files.sort_by_key(|p| std::cmp::Reverse(waktu_di_nama(p)));
     Ok(files)
+}
+
+/// Kunci urut dari nama berkas: `YYYYMMDD_HHMMSS` di ujung nama, apa pun awalannya.
+fn waktu_di_nama(path: &Path) -> (String, String) {
+    let nama = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let waktu = nama.rsplitn(3, '_').take(2).collect::<Vec<_>>();
+    (waktu.into_iter().rev().collect(), nama)
 }
 
 /// Restore database dari file backup ke path database aktif.
@@ -147,8 +156,13 @@ pub fn restore_dari_backup(
         let cadangan = backup_dir.join(format!(
             "sebelum_restore_{}", nama_file_backup()
         ));
-        std::fs::copy(db_path, &cadangan)
-            .map_err(|e| format!("Gagal membuat cadangan pengaman: {e}"))?;
+        // Bukan std::fs::copy: perubahan terbaru bisa masih di berkas WAL.
+        std::fs::create_dir_all(backup_dir)
+            .map_err(|e| format!("Gagal membuat folder backup: {e}"))?;
+        let aktif = Connection::open(db_path)
+            .map_err(|e| format!("Gagal membuka database aktif: {e}"))?;
+        salin_ke(&aktif, &cadangan)
+            .map_err(|e| format!("Data belum dipulihkan karena cadangan pengaman gagal dibuat. {e}"))?;
     }
 
     // 3. Salin isi backup ke database aktif menggunakan Backup API.
@@ -237,6 +251,38 @@ mod tests {
         let c3 = Connection::open(&db_path).unwrap();
         let n: i64 = c3.query_row("SELECT count(*) FROM dataset", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 1);
+    }
+
+    /// Aplikasi memulihkan selagi koneksinya terbuka, jadi perubahan terakhir masih di WAL.
+    #[test]
+    fn cadangan_pengaman_memuat_perubahan_yang_masih_di_wal() {
+        let (conn, dir) = db_sementara();
+        let db_path = dir.path().join("test.sqlite");
+        let backup_dir = dir.path().join("backups");
+        let backup_path = buat_backup(&conn, &backup_dir).unwrap();
+        conn.execute("INSERT INTO dataset (name,period_type) VALUES ('Terbaru','tahunan')", []).unwrap();
+
+        restore_dari_backup(&backup_path, &db_path, &backup_dir).unwrap();
+
+        let pengaman = daftar_backup(&backup_dir).unwrap().into_iter()
+            .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("sebelum_restore_")).unwrap();
+        let ada = |p: &Path| -> i64 {
+            Connection::open(p).unwrap()
+                .query_row("SELECT count(*) FROM dataset WHERE name='Terbaru'", [], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(ada(&pengaman), 1);
+        assert_eq!(ada(&db_path), 0);
+    }
+
+    #[test]
+    fn daftar_backup_mengurutkan_cadangan_pengaman_menurut_waktu() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in ["tabularium_20260102_080000", "sebelum_restore_tabularium_20260101_080000", "tabularium_20251231_080000"] {
+            std::fs::write(dir.path().join(format!("{n}.sqlite")), b"").unwrap();
+        }
+        let nama: Vec<String> = daftar_backup(dir.path()).unwrap().iter()
+            .map(|p| p.file_stem().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(nama, ["tabularium_20260102_080000", "sebelum_restore_tabularium_20260101_080000", "tabularium_20251231_080000"]);
     }
 
     #[test]

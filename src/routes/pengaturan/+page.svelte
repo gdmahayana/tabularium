@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '#lib/api';
+  import { judulCadangan, namaDariJalur } from '#lib/format';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 
   let backups = $state<string[]>([]);
@@ -17,7 +18,7 @@
     loading = true; pesan = ''; error = '';
     try {
       const path = await api.backup.buat();
-      pesan = `Cadangan berhasil dibuat: ${path.split('/').pop()}`;
+      pesan = `Cadangan berhasil dibuat: ${judulCadangan(path)}.`;
       await muat();
     } catch (e) { error = String(e); }
     finally { loading = false; }
@@ -35,6 +36,7 @@
     error = '';
     await api.backup.restore(restore_path);
     pesan = 'Pemulihan berhasil. Tutup lalu buka kembali aplikasi agar semua halaman memuat data hasil pemulihan.';
+    await muat();
   }
 
   onMount(muat);
@@ -69,7 +71,7 @@
         {#each backups as b, i}
           <div class="flex items-center justify-between px-4 py-2.5 text-sm
                       {i > 0 ? 'border-t' : ''}" style="border-color:var(--border)">
-            <span class="font-mono text-xs">{b.split('/').pop()}</span>
+            <span title={namaDariJalur(b)}>{judulCadangan(b)}</span>
             <button onclick={() => restore(b)}
               class="text-xs text-amber-600 hover:underline">Pulihkan</button>
           </div>
@@ -82,7 +84,7 @@
 <ConfirmDialog
   bind:terbuka={dlg_restore}
   judul="Pulihkan dari cadangan ini?"
-  pesan={`Cadangan: ${restore_path.split('/').pop()}\n\nSeluruh data saat ini akan diganti dengan isi cadangan. Buat cadangan baru dulu bila data sekarang masih diperlukan.`}
+  pesan={`Cadangan: ${judulCadangan(restore_path)}\n\nSeluruh data saat ini akan diganti dengan isi cadangan. Buat cadangan baru dulu bila data sekarang masih diperlukan.`}
   labelKonfirmasi="Pulihkan"
   bahaya
   onkonfirmasi={konfirmasi_restore}

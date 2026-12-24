@@ -4,9 +4,10 @@
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { api } from "#lib/api";
   import type { Dataset, HasilKomit, InfoSheet, Variable } from "#lib/api";
-  import { bagiPeriode, namaBaris, pesanBerkas, petakanOtomatis, type BarisBerkas } from "#lib/impor-bantu";
+  import { bagiPeriode, namaBaris, pesanBerkas, petakanOtomatis, urutLembar, type BarisBerkas } from "#lib/impor-bantu";
   import { periksaPeriode, contohPeriode } from "#lib/periode";
   import { tampilNilai, tautanKualitas, type Perubahan } from "#lib/format-kualitas";
+  import { namaDariJalur } from "#lib/format";
   import { namaBerkas } from "#lib/format-dasbor";
   import { page } from "$app/state";
   import ImporBaris from "#lib/baris/ImporBaris.svelte";
@@ -68,11 +69,14 @@
   async function pilihFile() {
     const path = await open({ filters: [{ name: "Excel atau CSV", extensions: ["xlsx","csv"] }] });
     if (!path || typeof path !== "string") return;
-    filePath = path;
+    // Isi berkas sebelumnya dibuang dulu supaya tidak dikira milik berkas yang gagal dibaca.
+    filePath = ""; infoFile = {}; sheetList = [];
+    gantiSheet("");
     loading = true; error = "";
     try {
-      infoFile = await api.impor.inspeksiFile(filePath);
-      sheetList = Object.keys(infoFile);
+      infoFile = await api.impor.inspeksiFile(path);
+      sheetList = urutLembar(infoFile);
+      filePath = path;
       gantiSheet(sheetList[0] ?? "");
     } catch(e) { error = String(e); }
     loading = false;
@@ -320,7 +324,7 @@
         Pilih Berkas
       </button>
       {#if filePath}
-        <p class="text-sm text-gray-600">File: <span class="font-mono">{filePath.split("/").pop()}</span></p>
+        <p class="text-sm text-gray-600">File: <span class="font-mono">{namaDariJalur(filePath)}</span></p>
         <div class="flex gap-3 items-end">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Sheet</label>
