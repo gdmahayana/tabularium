@@ -2,6 +2,7 @@
 <!-- Tabel wilayah x variabel yang bisa diubah. Perubahan ditampung dulu, lalu disimpan sekali
      dengan alasan lewat DialogPerbaikan. -->
 <script lang="ts">
+	import { enterPindah } from '#lib/pindah-sel';
 	import { api, type BarisTabel, type TabelPerbaikan, type VariabelTabel } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import DialogPerbaikan from './DialogPerbaikan.svelte';
@@ -198,6 +199,7 @@
 									value={isian[kk] ?? teksSel(b.nilai[v.id])}
 									oninput={(e) => (isian[kk] = e.currentTarget.value)}
 									onpaste={(e) => tempel(e, b, v)}
+									onkeydown={enterPindah}
 									aria-label="{v.name}, {b.unit_name}"
 									aria-invalid={olahan.salah[kk] ? 'true' : undefined}
 									title={olahan.salah[kk]}

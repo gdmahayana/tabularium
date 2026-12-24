@@ -67,7 +67,8 @@
 
 	const unduhTemplat = () =>
 		kerjakan(async () => {
-			const nama = lembar.length === 1 ? lembar[0].toLowerCase().replaceAll(' ', '-') : 'isian';
+			const nama =
+				lembar.length === 1 ? lembar[0].toLowerCase().replaceAll(' ', '-') : 'susunan-dataset';
 			const path = await save({
 				defaultPath: `templat-${nama}.xlsx`,
 				filters: [{ name: 'Excel', extensions: ['xlsx'] }]
@@ -131,7 +132,7 @@
 >
 	<div class="flex flex-col max-h-[85vh] text-sm">
 		<h2 id="{uid}-judul" class="text-base font-semibold px-5 pt-4 pb-3">
-			Impor {lembar.length === 1 ? lembar[0].toLowerCase() : 'isian'} dari berkas
+			Impor {lembar.length === 1 ? lembar[0].toLowerCase() : 'susunan dataset'} dari berkas
 		</h2>
 		<div class="px-5 pb-4 overflow-y-auto flex flex-col gap-4">
 			{#if tersimpan && hasil}

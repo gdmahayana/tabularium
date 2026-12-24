@@ -227,3 +227,17 @@ fn migrasi_tidak_mengarsipkan_apa_pun() {
     let d = dataset_service::daftar_dataset(&c).unwrap();
     assert_eq!((d.len(), d[0].archived_at.as_deref()), (1, None));
 }
+
+#[test]
+fn dataset_diarsipkan_tidak_menunggu_dikerjakan() {
+    let mut c = db();
+    let (a, _) = dataset(&mut c, "A", "a");
+    dataset(&mut c, "B", "b");
+    arsip::arsipkan_dataset(&mut c, a, "uji").unwrap();
+    let nama = |c: &mut Connection, id| -> Vec<String> {
+        super::readiness_service::daftar(c, id, "uji").unwrap().into_iter().map(|s| s.dataset_name).collect()
+    };
+    assert_eq!(nama(&mut c, None), ["B"]);
+    // Halaman dataset yang diarsipkan masih menampilkan statusnya.
+    assert_eq!(nama(&mut c, Some(a)), ["A"]);
+}

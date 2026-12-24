@@ -23,7 +23,7 @@ nasional (`src-tauri/data/wilayah.csv`, 514 daerah) bila membutuhkannya, dan bol
 kabupaten dan kota di satu provinsi juga bisa diambil sebagai daftar biasa. Rujukan baru di versi aplikasi berikutnya
 tidak mengubah daftar diam-diam; pengguna membandingkan lalu memilih yang diterapkan.
 
-Dataset Indeks Desa dipasang atas permintaan dari Katalog Data. Database lama yang sudah memilikinya tidak berubah.
+Dataset Indeks Desa dipasang atas permintaan dari Katalog. Database lama yang sudah memilikinya tidak berubah.
 Perbaikan data bawaan lama berkode 5108 hanya berjalan bila 5108 tercatat bernama Karangasem, karena kode itu
 sebenarnya Buleleng.
 

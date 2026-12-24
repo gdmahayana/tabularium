@@ -363,7 +363,7 @@ pub fn cmd_restore_backup(
     // lalu buka koneksi baru dan ganti isi Mutex.
     let backup_path = PathBuf::from(backup_path);
     if !backup_path.exists() {
-        return Err(format!("File backup tidak ditemukan: {}", backup_path.display()));
+        return Err(format!("Berkas cadangan tidak ditemukan: {}", backup_path.display()));
     }
     let mut conn = kunci!(state);
     // Jalankan restore ke db_path; conn masih terbuka tapi backup API
@@ -1343,7 +1343,7 @@ pub fn cmd_daftar_observasi(
 fn templat_baris(state: &DbState, conn: &Connection, dataset_id: i64, path: &str) -> Result<(), String> {
     let kolom = record_column_service::daftar(conn, dataset_id)?;
     if kolom.is_empty() {
-        return Err("Dataset ini belum punya kolom. Impor berkas yang sudah ada, atau tambahkan kolom di Katalog Data.".into());
+        return Err("Dataset ini belum punya kolom. Impor berkas yang sudah ada, atau tambahkan kolom di Katalog.".into());
     }
     let nama = dataset_service::ambil_dataset(conn, dataset_id)?.name;
     tulis_xlsx(state, path, &nama, kolom.iter().map(|k| k.name.clone()).collect(), Vec::new())
@@ -1605,7 +1605,7 @@ pub fn cmd_generate_template(
         .map(|b| b.label)
         .collect();
     let sidecar = state.sidecar.as_ref()
-        .ok_or_else(|| "Sidecar tidak tersedia. Template Excel membutuhkan sidecar.".to_string())?;
+        .ok_or_else(|| "Sidecar tidak tersedia. Templat Excel membutuhkan sidecar.".to_string())?;
 
     sidecar.call("generate_template", serde_json::json!({
         "dataset_name": dataset.0,
@@ -1614,7 +1614,7 @@ pub fn cmd_generate_template(
         "units": baris,
         "with_unit": acuan != ref_list_service::TUNGGAL,
         "out_path": path,
-    })).map_err(|e| format!("Gagal membuat template: {e}"))?;
+    })).map_err(|e| format!("Gagal membuat templat: {e}"))?;
 
     Ok(())
 }

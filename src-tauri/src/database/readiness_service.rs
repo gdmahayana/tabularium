@@ -27,7 +27,7 @@ pub fn daftar(conn: &mut Connection, dataset_id: Option<i64>, oleh: &str) -> Res
     let tx = conn.transaction().map_err(e)?;
     let datasets: Vec<(i64, String)> = {
         let mut st = tx
-            .prepare("SELECT id, name FROM dataset WHERE ?1 IS NULL OR id = ?1 ORDER BY name")
+            .prepare("SELECT id, name FROM dataset WHERE id = ?1 OR (?1 IS NULL AND archived_at IS NULL) ORDER BY name")
             .map_err(e)?;
         let rows = st.query_map([dataset_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
         rows.collect::<Result<_, _>>().map_err(e)?

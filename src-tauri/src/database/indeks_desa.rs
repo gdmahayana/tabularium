@@ -561,7 +561,7 @@ pub fn pastikan_metadata(conn: &mut Connection, dataset_id: i64, oleh: &str) -> 
                 frequency: s("Tahunan"),
                 coverage_area: s(&format!("{daerah}, seluruh desa")),
                 collection_method: s("Pengumpulan data sekunder"),
-                collection_tool: s("Lampiran Keputusan Menteri, disalin ke template Excel"),
+                collection_tool: s("Lampiran Keputusan Menteri, disalin ke templat Excel"),
                 observation_unit: s("Desa"),
                 presentation_level: s("Kabupaten, kecamatan, desa"),
                 ..Default::default()

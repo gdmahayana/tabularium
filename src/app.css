@@ -15,6 +15,11 @@
   --radius-lg: 0.5rem;
 }
 
+/* Garis tanpa warna sendiri memakai warna garis aplikasi, bukan warna teks. */
+@layer base {
+  *, ::before, ::after { border-color: var(--border); }
+}
+
 body {
   background: var(--bg);
   color: var(--text);

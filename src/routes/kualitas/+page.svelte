@@ -27,7 +27,7 @@
 	let cari = $state('');
 	let sorot = $state<number[]>([]);
 	let jumlahUbah = $state(0);
-	/** Baris bebas diperbaiki per baris di Katalog Data, bukan di tabel nilai. */
+	/** Baris bebas diperbaiki per baris di Katalog, bukan di tabel nilai. */
 	const bebas = $derived(datasets.find((d) => d.id === datasetId)?.row_kind === 'bebas');
 	const bermasalah = $derived(
 		new Set((hasil?.temuan ?? []).flatMap((t) => (t.unit_id === null ? [] : [t.unit_id])))
@@ -201,7 +201,7 @@
 								<a
 									class="underline"
 									href="/katalog/{datasetId}?tab=data&periode={encodeURIComponent(periode)}"
-									>Perbaiki barisnya di Katalog Data</a
+									>Perbaiki barisnya di Katalog</a
 								>, atau impor ulang berkas yang sudah dibetulkan.
 							</p>
 						{/if}
