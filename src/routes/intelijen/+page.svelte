@@ -3,11 +3,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, type DampakIndikator, type Indicator, type IndicatorInput, type IndicatorMetadata, type Variable,
-           type Dataset, type PilihanMetadata, type PilihanHitung } from '#lib/api';
+           type Dataset, type PilihanMetadata, type PilihanHitung, type ItemArsip } from '#lib/api';
   import { page } from '$app/state';
   import DialogDampak from '#lib/DialogDampak.svelte';
   import ImporIsian from '#lib/ImporIsian.svelte';
   import Button from '#lib/ui/Button.svelte';
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+  import DaftarArsip from '#lib/arsip/DaftarArsip.svelte';
+  import { pesanArsip } from '#lib/format-arsip';
   import { jagaIsian, tanyaDulu } from '#lib/belum-simpan.svelte';
   import { formatNilai } from '#lib/format-dasbor';
   import { barisSumber, hitunganPertama, keSumber, periksaSumber, pilihHitungan, pilihVariabel,
@@ -15,6 +18,7 @@
 
   let indicators = $state<Indicator[]>([]);
   let datasets   = $state<Dataset[]>([]);
+  let arsip      = $state<ItemArsip[]>([]);
   let variables  = $state<Record<number, Variable[]>>({});
   let loading    = $state(true);
   let error      = $state('');
@@ -61,15 +65,17 @@
   async function muat() {
     loading = true; error = '';
     try {
-      [indicators, datasets, hitungan, ukuran] = await Promise.all([
+      [indicators, datasets, hitungan, ukuran, arsip] = await Promise.all([
         api.indicator.daftar(), api.dataset.daftar(), api.acuan.pilihanHitung(),
         api.metadata.pilihan().then(p => p.filter(x => x.kind === 'ukuran')),
+        api.arsip.daftar().then(a => a.indikator),
       ]);
       for (const d of datasets) variables[d.id] = await api.variable.daftar(d.id);
       if (pilih === null || !indicators.some(i => i.id === pilih)) {
         const minta = Number(page.url.searchParams.get('indikator'));
         const awal = indicators.find(i => i.id === minta) ?? indicators.find(i => i.code === 'indeks_desa_persen_mandiri') ?? indicators[0];
         if (awal) await pilihIndikator(awal.id);
+        else { pilih = null; tersimpan = null; }
       }
     } catch (e) { error = String(e); }
     finally { loading = false; }
@@ -254,6 +260,26 @@
     tampil_form = false; await muat(); if (pilih) await pilihIndikator(pilih);
   }
 
+  let dlg_arsip = $state(false);
+  let pesan_arsip = $state('');
+  async function buka_arsip() {
+    if (!sel) return;
+    simpan_galat = '';
+    try {
+      pesan_arsip = pesanArsip('indikator', sel.name, await api.indicator.dampakArsip(sel.id));
+      dlg_arsip = true;
+    } catch (e) { simpan_galat = String(e); }
+  }
+  async function arsipkan() {
+    if (!sel) return;
+    await api.indicator.arsipkan(sel.id);
+    await muat();
+  }
+  async function pulihkan(i: ItemArsip) {
+    await api.indicator.pulihkan(i.id);
+    await muat();
+  }
+
   onMount(muat);
 </script>
 
@@ -280,6 +306,7 @@
       <p class="font-medium mb-1">Belum ada indikator</p>
       <p class="text-sm" style="color:var(--muted)">Buat indikator untuk menghitung nilai dari variabel dataset.</p>
     </div>
+    <DaftarArsip judul="Indikator yang diarsipkan" daftar={arsip} onpulihkan={pulihkan} />
   {:else}
     <div class="flex flex-wrap gap-5 items-start">
       <section aria-label="Daftar indikator" class="w-full md:w-[340px] shrink-0 rounded-lg border bg-white p-3" style="border-color:var(--border)">
@@ -304,6 +331,7 @@
             {/each}
           </ul>
         {/each}
+        <DaftarArsip judul="Diarsipkan" daftar={arsip} onpulihkan={pulihkan} />
       </section>
 
       {#if sel}
@@ -380,6 +408,7 @@
           </div>
 
           <div class="flex items-center justify-end gap-3 border-t pt-4" style="border-color:var(--border)">
+            <div class="mr-auto"><Button onclick={() => tanyaDulu(buka_arsip)}>Arsipkan indikator</Button></div>
             {#if simpan_pesan}<span class="text-sm" style="color:var(--success)" role="status">{simpan_pesan}</span>{/if}
             {#if simpan_galat}<span class="text-sm text-red-700" role="alert">{simpan_galat}</span>{/if}
             <Button onclick={() => pilih && pilihIndikator(pilih)}>Batalkan</Button>
@@ -390,6 +419,14 @@
     </div>
   {/if}
 </div>
+
+<ConfirmDialog
+  bind:terbuka={dlg_arsip}
+  judul="Arsipkan indikator?"
+  pesan={pesan_arsip}
+  labelKonfirmasi="Arsipkan"
+  onkonfirmasi={arsipkan}
+/>
 
 <!-- Modal Form Indikator -->
 {#if tampil_form}

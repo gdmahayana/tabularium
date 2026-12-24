@@ -116,6 +116,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0018_indicator_unit_count",
         sql: include_str!("../../migrations/0018_indicator_unit_count.sql"),
     },
+    Migration {
+        version: 19,
+        name: "0019_dataset_archive",
+        sql: include_str!("../../migrations/0019_dataset_archive.sql"),
+    },
 ];
 
 /// Migrasi yang membangun ulang tabel yang dirujuk tabel lain. SQLite hanya bisa melakukannya
@@ -546,7 +551,7 @@ mod tests {
         assert_eq!(jumlah(), 1);
         let isi = crate::database::backup::daftar_backup(&cadangan).unwrap().remove(0);
         let c = Connection::open(isi).unwrap();
-        assert_eq!(migrasi_tertunda(&c).unwrap(), ["0014_reference_list", "0015_list_link", "0016_free_rows", "0017_personal_data", "0018_indicator_unit_count"]);
+        assert_eq!(migrasi_tertunda(&c).unwrap(), ["0014_reference_list", "0015_list_link", "0016_free_rows", "0017_personal_data", "0018_indicator_unit_count", "0019_dataset_archive"]);
         // Sudah terbaru, atau baru dibuat: tidak ada cadangan tambahan.
         drop(buka_dengan_cadangan(&db, &cadangan).unwrap());
         drop(buka_dengan_cadangan(&dir.path().join("baru.sqlite"), &cadangan).unwrap());

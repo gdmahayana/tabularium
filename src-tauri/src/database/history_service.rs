@@ -5,7 +5,7 @@
 //! catatan satu batch digabung, dan catatan tanpa batch digabung per entitas per detik.
 //! Spesifikasi: `docs/spec/riwayat-perubahan.md`.
 use crate::database::record_column_service::{self as kolom_service, Isi, Kolom, Penampil};
-use crate::database::{form_import_service, personal_service, quality_service};
+use crate::database::{archive_service, form_import_service, personal_service, quality_service};
 use crate::pdf::Pdf;
 use rusqlite::{named_params, params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -333,19 +333,30 @@ fn peristiwa(conn: &Connection, g: Grup) -> Result<Peristiwa, String> {
         .collect();
         rinci = (!baru.is_empty()).then(|| format!("{} baru", baru.join(", ")));
         "Isian diimpor dari berkas".into()
-    } else if let Some(b) = bagian.iter().find(|b| b.entitas == "indicator") {
+    } else if let Some(b) = bagian.iter().find(|b| b.entitas == "indicator" && !ada("dataset") && !ada("variable")) {
         let nama = nama_di("indicator", "name", b.entity_id)?;
         let periode: std::collections::BTreeSet<&str> =
             bagian.iter().filter(|b| b.entitas == "indicator_result").filter_map(|b| b.kolom.as_deref()).collect();
         rinci = (!periode.is_empty()).then(|| format!("hasil {} berubah", periode.into_iter().collect::<Vec<_>>().join(", ")));
+        let kunci_arsip = b.kolom.as_deref() == Some(archive_service::KOLOM_ARSIP);
         let cara = bagian.iter().any(|b| matches!(b.kolom.as_deref(), Some("formula" | "sumber" | "aggregation_rule")));
-        sebut(if cara { "cara hitung indikator" } else { "keterangan indikator" }, "diubah", 1, nama)
+        if b.aksi == "archive" || kunci_arsip {
+            sebut("indikator", if kunci_arsip { "dipulihkan" } else { "diarsipkan" }, b.n, nama)
+        } else {
+            sebut(if cara { "cara hitung indikator" } else { "keterangan indikator" }, "diubah", 1, nama)
+        }
     } else if ada("dataset") {
         if let Some(b) = pertama("dataset", "create") {
             objek = objek.or_else(|| b.baru.clone());
             "Dataset dibuat".into()
         } else if ada("dataset") && jumlah("dataset", "delete") > 0 {
             "Dataset dihapus".into()
+        } else if jumlah("dataset", "archive") > 0
+            || bagian.iter().any(|b| b.entitas == "dataset" && b.kolom.as_deref() == Some(archive_service::KOLOM_ARSIP))
+        {
+            let n = jumlah("indicator", "");
+            rinci = (n > 0).then(|| format!("bersama {n} indikator"));
+            if jumlah("dataset", "archive") > 0 { "Dataset diarsipkan" } else { "Dataset dipulihkan" }.into()
         } else if bagian.iter().any(|b| b.kolom.as_deref() == Some("variable_order")) {
             "Urutan variabel diubah".into()
         } else {
@@ -701,6 +712,9 @@ fn rincian_umum(
         "ref_unit" => satu("SELECT name FROM ref_unit WHERE id = ?1", c.entity_id)?
             .or_else(|| c.lama.clone())
             .unwrap_or_else(|| "Baris daftar acuan".into()),
+        "indicator" if c.aksi == "archive" || c.kolom.as_deref() == Some(archive_service::KOLOM_ARSIP) => {
+            satu("SELECT name FROM indicator WHERE id = ?1", c.entity_id)?.unwrap_or_else(|| "Indikator".into())
+        }
         "indicator" => String::new(),
         "indicator_result" => {
             // Kolomnya berisi periode.

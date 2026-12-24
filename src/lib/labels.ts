@@ -96,6 +96,7 @@ export const LABEL = {
 		question_text: 'Kalimat pertanyaan',
 		is_public: 'Dapat diakses umum',
 		variable_order: 'Urutan variabel',
+		archived_at: 'Keadaan',
 		valid_to: 'Berlaku sampai',
 		valid_from: 'Berlaku mulai',
 		link_unit_id: 'Terhubung ke',

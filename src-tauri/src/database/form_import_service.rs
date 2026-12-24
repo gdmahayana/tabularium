@@ -1210,7 +1210,11 @@ impl Pengimpor<'_, '_> {
         };
         let semua: Vec<(String, String)> = self
             .tx
-            .prepare(&format!("SELECT DISTINCT code, name FROM {source_type} WHERE archived_at IS NULL"))
+            .prepare(match source_type {
+                "indicator" => "SELECT DISTINCT code, name FROM indicator WHERE archived_at IS NULL",
+                _ => "SELECT DISTINCT v.code, v.name FROM variable v JOIN dataset d ON d.id = v.dataset_id
+                      WHERE v.archived_at IS NULL AND d.archived_at IS NULL",
+            })
             .map_err(err)?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(err)?

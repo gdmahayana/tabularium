@@ -1,17 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod, type DaftarAcuan } from '#lib/api';
+  import { api, type Dataset, type BuatDatasetInput, type DatasetPeriod, type DaftarAcuan, type ItemArsip } from '#lib/api';
   import { label } from '#lib/labels';
   import { acuanBerisi, ringkasAcuan } from '#lib/format-acuan';
   import DialogBaru from '#lib/acuan/DialogBaru.svelte';
   import LencanaAcuan from '#lib/acuan/LencanaAcuan.svelte';
+  import DaftarArsip from '#lib/arsip/DaftarArsip.svelte';
   import ImporIsian from '#lib/ImporIsian.svelte';
   import StatusBadge from '#lib/ui/StatusBadge.svelte';
 
   let datasets = $state<Dataset[]>([]);
   /** Periode terbaru per dataset (status pemeriksaan per periode, KF-01). */
   let terbaru  = $state<Record<number, DatasetPeriod | undefined>>({});
+  let arsip    = $state<ItemArsip[]>([]);
   let loading  = $state(true);
   let error    = $state('');
   let tampil_form = $state(false);
@@ -60,7 +62,9 @@
   async function muat() {
     loading = true; error = '';
     try {
-      [datasets, daftar_acuan] = await Promise.all([api.dataset.daftar(), api.acuan.daftar()]);
+      [datasets, daftar_acuan, arsip] = await Promise.all([
+        api.dataset.daftar(), api.acuan.daftar(), api.arsip.daftar().then((a) => a.dataset),
+      ]);
       ada_indeks = await api.indeksDesa.terpasang();
       const ps = await Promise.all(datasets.map((d) => api.periode.daftar(d.id)));
       terbaru = Object.fromEntries(datasets.map((d, i) => [d.id, ps[i]?.[0]]));
@@ -319,6 +323,11 @@
         </tbody>
       </table>
     </div>
+  {/if}
+
+  {#if !loading}
+    <DaftarArsip judul="Dataset yang diarsipkan" daftar={arsip}
+      onpulihkan={async (d) => { await api.dataset.pulihkan(d.id); await muat(); }} />
   {/if}
 </div>
 

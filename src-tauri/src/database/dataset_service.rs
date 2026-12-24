@@ -13,7 +13,7 @@ use crate::database::{
 macro_rules! kolom_dataset {
     () => {
         "SELECT d.id,d.name,d.description,d.domain,d.grain_desc,d.period_type,d.owner,d.source,d.status,
-                d.created_at,d.updated_at,d.list_id,l.name,l.kind,d.row_level,d.row_kind
+                d.created_at,d.updated_at,d.list_id,l.name,l.kind,d.row_level,d.row_kind,d.archived_at
          FROM dataset d JOIN ref_list l ON l.id = d.list_id"
     };
 }
@@ -37,7 +37,17 @@ fn baris_ke_dataset(r: &rusqlite::Row) -> rusqlite::Result<Dataset> {
         list_kind:   r.get(13)?,
         row_level:   r.get(14)?,
         row_kind:    r.get(15)?,
+        archived_at: r.get(16)?,
     })
+}
+
+/// Pesan bila nama dataset sudah dipakai; nama dataset terarsip tetap terpakai.
+fn galat_nama(e: rusqlite::Error, nama: &str) -> String {
+    if e.to_string().contains("UNIQUE") {
+        format!("Nama \"{nama}\" sudah dipakai dataset lain, mungkin yang sudah diarsipkan. Pakai nama lain, atau pulihkan datasetnya di Katalog Data.")
+    } else {
+        format!("Gagal menyimpan dataset: {e}")
+    }
 }
 
 pub fn buat_dataset(conn: &mut Connection, input: BuatDatasetInput, oleh: &str) -> Result<Dataset, String> {
@@ -58,7 +68,7 @@ pub(crate) fn buat_tx(tx: &Transaction, input: BuatDatasetInput, batch_id: i64, 
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         params![input.name, input.description, input.domain, input.grain_desc,
                 input.period_type, input.owner, input.source, list_id, row_level, row_kind],
-    ).map_err(|e| format!("Gagal menyimpan dataset: {e}"))?;
+    ).map_err(|e| galat_nama(e, &input.name))?;
     let id = tx.last_insert_rowid();
     catat_audit(tx, &EntriAudit {
         entity_type: "dataset", entity_id: id, dataset_id: Some(id),
@@ -135,9 +145,10 @@ pub fn ambil_dataset(conn: &Connection, id: i64) -> Result<Dataset, String> {
     ).map_err(|e| format!("Dataset dengan id {id} tidak ditemukan: {e}"))
 }
 
+/// Dataset yang aktif. Yang diarsipkan ada di [`crate::database::archive_service::daftar`].
 pub fn daftar_dataset(conn: &Connection) -> Result<Vec<Dataset>, String> {
     let mut stmt = conn.prepare(
-        concat!(kolom_dataset!(), " ORDER BY d.name"),
+        concat!(kolom_dataset!(), " WHERE d.archived_at IS NULL ORDER BY d.name"),
     ).map_err(|e| format!("Gagal menyiapkan kueri dataset: {e}"))?;
     let rows = stmt.query_map([], baris_ke_dataset)
         .map_err(|e| format!("Gagal membaca daftar dataset: {e}"))?;
@@ -145,8 +156,12 @@ pub fn daftar_dataset(conn: &Connection) -> Result<Vec<Dataset>, String> {
         .map_err(|e| format!("Gagal membaca dataset: {e}"))
 }
 
-pub fn ubah_dataset(conn: &mut Connection, id: i64, input: UbahDatasetInput, oleh: &str) -> Result<Dataset, String> {
+pub fn ubah_dataset(conn: &mut Connection, id: i64, mut input: UbahDatasetInput, oleh: &str) -> Result<Dataset, String> {
     let lama = ambil_dataset(conn, id)?;
+    input.name = input.name.map(|n| n.trim().to_string());
+    if input.name.as_deref() == Some("") {
+        return Err("Nama dataset wajib diisi.".into());
+    }
     let tx = conn.transaction().map_err(|e| format!("Gagal memulai transaksi: {e}"))?;
     let batch_id = buat_batch(&tx, "manual", input.reason.as_deref(), oleh)?;
 
@@ -158,14 +173,14 @@ pub fn ubah_dataset(conn: &mut Connection, id: i64, input: UbahDatasetInput, ole
                 let lama_val = _lama_owned.as_deref().unwrap_or("");
                 if baru_str != lama_val {
                     tx.execute(
-                        concat!("UPDATE dataset SET ", $col, "=?1, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2"),
+                        concat!("UPDATE dataset SET ", $col, "=NULLIF(?1,''), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2"),
                         params![baru_str, id],
-                    ).map_err(|e| format!("Gagal mengubah {}: {e}", $col))?;
+                    ).map_err(|e| galat_nama(e, baru_str))?;
                     catat_audit(&tx, &EntriAudit {
                         entity_type: "dataset", entity_id: id, dataset_id: Some(id),
                         action: "update", field: Some($col),
                         old_value: if lama_val.is_empty() { None } else { Some(lama_val) },
-                        new_value: Some(baru_str),
+                        new_value: Some(baru_str).filter(|b| !b.is_empty()),
                         reason: input.reason.as_deref(),
                         batch_id: Some(batch_id), changed_by: oleh,
                     })?;
