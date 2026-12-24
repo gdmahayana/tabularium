@@ -22,6 +22,7 @@ pub mod quality_service;
 pub mod correction_service;
 pub mod metadata_service;
 pub mod package_service;
+pub mod readiness_service;
 pub mod ref_list_service;
 pub mod ref_list_edit_service;
 pub mod region_reference;

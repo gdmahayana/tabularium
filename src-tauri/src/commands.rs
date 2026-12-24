@@ -36,6 +36,7 @@ use crate::database::{
     quality_service::{self, Aturan, AturanInput, HasilPeriksa},
     metadata_service::{self, Kegiatan, Kelengkapan, MetadataDataset, MetadataVariabel, Pilihan},
     package_service::{self, HasilPaket, PeriodePaket},
+    readiness_service::{self, SyaratPeriode},
     entry_service::{self, IsiInput},
     ref_list_service,
     ref_list_edit_service::{self, BarisInput, BarisKelola, Beda},
@@ -1604,6 +1605,13 @@ pub fn cmd_daftar_periode_dataset(
 ) -> Result<Vec<DatasetPeriod>, String> {
     let conn = kunci!(state);
     dataset_period_service::daftar(&conn, dataset_id)
+}
+
+/// Syarat langkah berikutnya: semua dataset-periode, atau milik satu dataset.
+#[tauri::command]
+pub fn cmd_syarat_periode(state: State<DbState>, dataset_id: Option<i64>) -> Result<Vec<SyaratPeriode>, String> {
+    let mut conn = kunci!(state);
+    readiness_service::daftar(&mut conn, dataset_id, PENGGUNA)
 }
 
 #[tauri::command]

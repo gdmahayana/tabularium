@@ -19,8 +19,9 @@
 </script>
 
 <span
-	class="px-2 py-0.5 rounded-full text-xs font-medium {WARNA[status ?? ''] ??
-		'bg-gray-100 text-gray-700'}"
+	class="inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium {WARNA[
+		status ?? ''
+	] ?? 'bg-gray-100 text-gray-700'}"
 >
 	{status ? label('status_dataset', status) : 'Belum ada data'}
 </span>

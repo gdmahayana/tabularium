@@ -25,6 +25,7 @@
 		font-size: 0.875rem;
 		border: 1px solid transparent;
 		cursor: pointer;
+		white-space: nowrap;
 		transition: background-color 0.15s;
 	}
 	.tombol:disabled {
