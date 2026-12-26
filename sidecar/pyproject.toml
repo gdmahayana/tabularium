@@ -1,7 +1,7 @@
 [project]
 name = "tabularium-sidecar"
 version = "0.1.0"
-description = "Add your description here"
+description = "Pembaca dan penulis berkas Excel untuk Tabularium"
 authors = [
     { name = "gdmahayana", email = "mahayana.kerja@gmail.com" }
 ]

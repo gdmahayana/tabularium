@@ -13,7 +13,7 @@ sesuai aturan AGENTS.md: hanya Rust yang menulis ke database.
 
 - Literal angka
 - Variabel bernama (nilai diambil dari konteks Map)
-- Operator: +, -, *, / (pembagian aman: 0 bila pembagi nol)
+- Operator: +, -, *, / (pembagian aman: hasil kosong bila pembagi nol)
 - Fungsi: sum([a,b,...]), avg([a,b,...]), count([a,b,...]), ratio(p,q), if(cond,yes,no)
 - Tidak ada eval/exec; parser dan evaluator ditulis sendiri
 

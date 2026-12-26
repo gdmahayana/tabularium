@@ -1,11 +1,3 @@
-## Project Configuration
-
-- **Language**: TypeScript
-- **Package Manager**: npm
-- **Add-ons**: eslint, prettier
-
----
-
 # AGENTS.md — Panduan untuk asisten AI pengembang TABULARIUM
 
 Baca berkas ini sebelum mengubah apa pun. Jika instruksi pengguna bertentangan dengan berkas ini, tanyakan dulu.
@@ -41,12 +33,13 @@ Indonesia**; identifier, kode, nama berkas, dan komentar kode **berbahasa Inggri
 - Pesan error untuk pengguna: bahasa Indonesia sederhana + langkah perbaikan.
 - Hasil turunan (indikator) ditandai _usang_ saat sumber berubah; jangan menimpa diam-diam.
 
-## Perintah (diisi seiring implementasi)
+## Perintah
 
 ```text
 # Rust      : cargo test --manifest-path src-tauri/Cargo.toml
 # Python    : cd sidecar && uv run pytest
 # Frontend  : npm run check && npm run test
+# Aplikasi  : npx tauri dev  (siapkan sidecar dulu, lihat README.md)
 # Paket Arch: npm run bundle  (lihat docs/spec/pemasang.md)
 ```
 
@@ -62,7 +55,8 @@ Indonesia**; identifier, kode, nama berkas, dan komentar kode **berbahasa Inggri
 `src/` frontend Svelte · `src-tauri/` Rust core · `sidecar/` Python · `profiles/` profil portal ·
 `docs/adr|spec|normative/` · `examples/` data sintetis · `tests/` integrasi + golden files
 
-## Tahap saat ini
+## Keadaan saat ini
 
-Tahap 0: Discovery & Spike (A: model observasi, B: kemas sidecar, C: Excel berantakan, D: mesin ekspresi).
-Jangan memulai fitur Tahap 1+ sebelum keempat spike punya ADR.
+Versi 0.1.0. Tahap 0 (empat spike) selesai, dan alur dari perencanaan sampai paket serah data sudah diterapkan.
+Status tiap kebutuhan ada di `docs/PRD.md` bagian 9; batas dan sisa tiap modul ada di `docs/spec/`.
+Bila perubahan menggeser status itu, perbarui juga PRD, spesifikasinya, dan `README.md`.

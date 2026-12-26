@@ -7,20 +7,21 @@
 
 Menu mengikuti empat tahap siklus Satu Data Daerah.
 
-| Kelompok       | Item                                 | Asal                              |
-| -------------- | ------------------------------------ | --------------------------------- |
-| (atas)         | Beranda                              | Ringkasan                         |
-| Perencanaan    | Katalog                              | Katalog Data                      |
-| Perencanaan    | Kegiatan statistik (MS-Keg)          | sudah ada                         |
-| Perencanaan    | Indikator                            | Intelijen Statistik               |
-| Pengumpulan    | Templat dan impor                    | Pengumpulan Data                  |
-| Pemeriksaan    | Kualitas Data                        | Kualitas Data (segera hadir)      |
-| Pemeriksaan    | Persetujuan, Revisi                  | baru, tahap 3                     |
-| Penyebarluasan | Paket serah data                     | sudah ada                         |
-| Penyebarluasan | Lembar Input SDI, Registri pengajuan | Lembar Input SDI                  |
-| (bawah)        | Riwayat perubahan                    | Verifikasi & Audit (segera hadir) |
-| (bawah)        | Wilayah dan referensi                | baru (baca saja)                  |
-| (bawah)        | Cadangan dan pengaturan              | Pengaturan                        |
+| Kelompok       | Item                    |
+| -------------- | ----------------------- |
+| (atas)         | Beranda                 |
+| Perencanaan    | Katalog                 |
+| Perencanaan    | Kegiatan statistik      |
+| Perencanaan    | Indikator               |
+| Pengumpulan    | Templat dan impor       |
+| Pemeriksaan    | Kualitas Data           |
+| Pemeriksaan    | Persetujuan             |
+| Penyebarluasan | Paket serah data        |
+| Penyebarluasan | Lembar Input SDI        |
+| (bawah)        | Riwayat perubahan       |
+| (bawah)        | Cadangan dan pengaturan |
+
+Revisi dibuka dari Persetujuan atau halaman dataset. Publikasi dibuka dari tombol Ekspor di Beranda.
 
 Katalog memuat semua data. Daftar acuan, termasuk wilayah, tampil di sana dengan penanda "Acuan" dan dikelola dari
 halamannya sendiri (permintaan pengguna 22 Des 2026).

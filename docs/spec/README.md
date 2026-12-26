@@ -9,6 +9,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 - `impor-isian.md`: mengimpor dataset, variabel, indikator, aturan, widget, dan isian formulir lain dari satu berkas
 - `baris-bebas.md`: data per barang atau kegiatan, impor ulang, rekap otomatis, dan pemeriksaannya
 - `data-pribadi.md`: kolom pribadi, daftar pegawai, menghapus data seseorang, dan kelompok kecil
+- `indikator-lintas-dataset.md`: variabel dari beberapa dataset, jumlah baris daftar acuan, dan mengganti cara hitung
 - `perbaikan-data.md`: mengubah nilai tersimpan dengan alasan, jejak nilai lama, dan pembukaan revisi
 - `metadata.md`: MS-Keg, MS-Var, MS-Ind, kaidah nama, rujukan Daftar Data (KF-11 sampai KF-14)
 - `paket-serah-data.md`: isi paket, reprodusibilitas, profil isian portal DPMD (KF-05, KF-15, KF-16)
@@ -21,7 +22,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 
 Rencana awal yang belum ditulis:
 
-- `data-model-v0.md` (hasil Tahap 0)
+- `data-model-v0.md` (keputusannya ada di ADR-0001, ADR-0004, dan ADR-0005)
 - `sidecar-protocol.md` (JSON-RPC via stdio, berversi)
-- `expression-language.md` (bahasa formula indikator)
+- `expression-language.md` (bahasa formula indikator; ringkasannya di ADR-0002)
 - `portal-profile.md` (skema Profil Portal)

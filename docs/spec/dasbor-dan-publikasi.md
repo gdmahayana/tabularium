@@ -52,5 +52,4 @@ diubah. Tidak ada tab Hasil; hasil terbaru tingkat kabupaten ditampilkan sebagai
 
 ## Belum
 
-- Syarat "validasi terakhir tanpa galat" sebelum Diperiksa belum ditegakkan.
 - Cuplikan versi (KF-04 penuh) belum ada.
