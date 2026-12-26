@@ -4,7 +4,7 @@
 - **ADR:** `docs/adr/0003-status-per-dataset-periode.md`
 - **Status:** Diterapkan sebagian (migrasi 0010; gerbang validasi migrasi 0012; gerbang metadata dan paket migrasi 0013). Peninjau = Sekretaris DPMD (Walidata Pendukung); serah data = input ke portal (keputusan pengguna 17 Des 2026)
 
-## Masalah sekarang
+## Masalah sebelum migrasi 0010
 
 - `dataset.status` ada (draft, diperiksa, terverifikasi, dipublikasikan), tetapi tidak ada perintah yang
   mengubahnya; `ubah_dataset` tidak menyentuh kolom itu. Status selalu `draft`.
@@ -26,7 +26,7 @@
 
 Perpindahan lain ditolak dengan pesan berbahasa Indonesia yang menyebut langkah yang terlewat.
 
-## Model data (usulan, migrasi baru)
+## Model data (migrasi 0010)
 
 ```sql
 CREATE TABLE dataset_period (

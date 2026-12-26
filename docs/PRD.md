@@ -164,7 +164,28 @@ sebelum skema ditetapkan. Rincian: `docs/spec/metadata.md` dan `docs/spec/paket-
 | KF-16        | Profil isian DPMD mencakup seluruh indikator Daftar Data 2027 dan lolos pemeriksaan kaidah nama BPS.                                                                                                                                     |
 | KF-17        | Nilai input manual tercatat di audit dengan sumber "manual" dan bisa dibatalkan per batch.                                                                                                                                               |
 
-## 9. Fase rilis
+## 9. Fase rilis dan status penerapan
+
+Keadaan 26 Desember 2026, versi 0.1.0.
+
+| Kebutuhan     | Status   | Catatan                                                                                              |
+| ------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| KF-01 - KF-03 | Selesai  | `status-dataset-periode.md`                                                                          |
+| KF-04         | Sebagian | Kunci, revisi, dan nomor versi ada. Salinan penuh nilai per versi yang diserahkan belum.             |
+| KF-05         | Sebagian | Paket dan publikasi ditahan sampai disetujui. Lembar Input SDI belum ditahan atau diberi tanda draf. |
+| KF-06         | Selesai  | Registri terpisah tidak ada lagi di layar; serah data dicatat lewat status periode.                  |
+| KF-07 - KF-10 | Selesai  | `validasi-silang.md`                                                                                 |
+| KF-11 - KF-14 | Selesai  | `metadata.md`. Format nasional dari PP pelaksana UU 28/2026 belum terbit.                            |
+| KF-15         | Selesai  | `paket-serah-data.md`                                                                                |
+| KF-16         | Belum    | Menunggu Daftar Data 2027 final.                                                                     |
+| KF-17         | Sebagian | Isi langsung tersimpan dengan audit (`dataset-umum.md`); pembatalan per batch belum.                 |
+| KF-18         | Selesai  | `riwayat-perubahan.md`                                                                               |
+| KF-19         | Sebagian | Beranda memuat daftar Perlu dikerjakan; hitungan dataset per status belum.                           |
+
+Di luar rencana awal, aplikasi juga sudah punya dataset untuk segala jenis data, daftar rincian, perlindungan data
+pribadi, indikator lintas dataset, impor isian formulir, arsip, dan pemasang CachyOS/Arch. Lihat `docs/spec/README.md`.
+
+Urutan fase semula:
 
 1. **Fase 0, spesifikasi.** PRD ini, `docs/spec/`, ADR status dan versi, `docs/normative/`.
 2. **Fase 1, pemeriksaan sah (P1).** KF-01 sampai KF-10.

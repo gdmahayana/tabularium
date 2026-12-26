@@ -50,4 +50,3 @@ Tombol "Perbaiki" pada temuan membuka tabel isian yang sudah disaring ke wilayah
 ## Belum
 
 - Nomor baris Excel pada temuan data tersimpan (baris asal tidak disimpan di observasi).
-- Laporan pemeriksaan cetak (bagian dari paket serah data, KF-15).

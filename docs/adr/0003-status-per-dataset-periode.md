@@ -33,4 +33,6 @@ Status dan transisi mengikuti `docs/spec/status-dataset-periode.md`.
 
 ## Bukti / hasil uji
 
-Belum ada. Kriteria: property test transisi, tes kunci periode, tes migrasi dari basis data contoh lama.
+- Tabel status, transisi, dan kunci diterapkan di migrasi 0010. Tes di `dataset_period_service.rs` mencakup transisi yang
+  diizinkan, kunci periode, dan migrasi dari observasi lama.
+- Snapshot saat `diserahkan` belum dibuat. Nilai versi lama dibaca dari riwayat perbaikan.

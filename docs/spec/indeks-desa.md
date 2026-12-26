@@ -78,4 +78,3 @@ tahun t−1 menandai hasil selisih tahun t usang.
 
 - Halaman antarmuka (ringkasan per kecamatan, daftar pemeriksaan).
 - Validasi silang isian lain terhadap Kepmen (lihat `validasi-silang.md`).
-- Mengubah MS-Ind lewat antarmuka (saat ini hanya ditampilkan).
