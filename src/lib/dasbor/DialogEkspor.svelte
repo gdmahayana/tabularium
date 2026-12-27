@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Pilih widget yang dipublikasikan. Hanya data berstatus disetujui atau lebih yang bisa dipilih. -->
 <script lang="ts">
+	import { judulStatistik } from '#lib/format-profil';
+	import { profil } from '#lib/profil.svelte';
 	import { goto } from '$app/navigation';
 	import type { DataBeranda } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
@@ -27,7 +29,7 @@
 			const nama =
 				data.widgets.find((w) => w.boleh_publikasi)?.indikator[0]?.name ?? 'Statistik Sektoral';
 			judul =
-				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? 'Statistik Sektoral DPMD')}${daerah ? ` ${daerah}` : ''} Tahun ${data.period ?? ''}`.replace(
+				`${nama.startsWith('Persentase Desa') || nama.includes('Indeks Desa') ? 'Status Kemajuan dan Kemandirian Desa' : (namaDataset ?? judulStatistik(profil))}${daerah ? ` ${daerah}` : ''} Tahun ${data.period ?? ''}`.replace(
 					/\s+/g,
 					' '
 				);

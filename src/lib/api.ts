@@ -28,6 +28,24 @@ export interface Dataset {
   archived_at: string | null;
 }
 
+/** Identitas instansi pemakai aplikasi; isian yang kosong berupa teks kosong. */
+export interface ProfilInstansi {
+  name: string;
+  short_name: string;
+  region: string;
+  approver_position: string;
+  address: string;
+  /** Gambar sebagai data URL. */
+  logo: string;
+  /** Tulisan kop khusus; kosong = disusun dari nama dan daerah. */
+  letterhead_1: string;
+  letterhead_2: string;
+  publisher: string;
+}
+
+/** `is_saved` false: belum pernah diisi, `region` hanya usulan dari daftar wilayah. */
+export interface ProfilTersimpan extends ProfilInstansi { is_saved: boolean }
+
 export interface ItemArsip { id: number; name: string; archived_at: string }
 
 /** Akibat mengarsipkan, ditunjukkan sebelum operator menyetujui. */
@@ -1001,6 +1019,10 @@ export const api = {
   unit: {
     daftar: (level: string)    => invoke<RefUnit[]>('cmd_daftar_unit', { level }),
     anak:   (parentId: number)  => invoke<RefUnit[]>('cmd_daftar_anak_unit', { parentId }),
+  },
+  profil: {
+    ambil:  ()                      => invoke<ProfilTersimpan>('cmd_profil_instansi'),
+    simpan: (input: ProfilInstansi) => invoke<void>('cmd_simpan_profil_instansi', { input }),
   },
   backup: {
     buat:   ()                   => invoke<string>('cmd_buat_backup'),

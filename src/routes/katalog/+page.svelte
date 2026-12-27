@@ -234,7 +234,7 @@
         <div>
           <label class="block text-sm mb-1">Penanggung Jawab</label>
           <input bind:value={form.owner} class="w-full border rounded px-2 py-1.5 text-sm"
-                 style="border-color:var(--border)" placeholder="mis. DPMD" />
+                 style="border-color:var(--border)" placeholder="mis. nama bidang atau instansi" />
         </div>
         <div>
           <label class="block text-sm mb-1">Sumber</label>

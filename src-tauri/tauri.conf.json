@@ -12,7 +12,7 @@
 	"app": {
 		"windows": [
 			{
-				"title": "Tabularium — Statistik Sektoral DPMD",
+				"title": "Tabularium",
 				"width": 1280,
 				"height": 800,
 				"minWidth": 1024,

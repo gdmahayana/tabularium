@@ -45,6 +45,7 @@ export const MENU_UTAMA: KelompokMenu[] = [
 
 export const MENU_BAWAH: ItemMenu[] = [
 	{ label: 'Riwayat perubahan', href: '/riwayat' },
+	{ label: 'Profil instansi', href: '/profil-instansi' },
 	{ label: 'Cadangan dan pengaturan', href: '/pengaturan' }
 ];
 

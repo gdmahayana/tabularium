@@ -14,6 +14,7 @@
 	import Isian from '#lib/ui/Isian.svelte';
 	import { jagaIsian } from '#lib/belum-simpan.svelte';
 	import { rapikan, tautanKekurangan, usulanProdusen } from '#lib/format-metadata';
+	import { muatProfil, profil } from '#lib/profil.svelte';
 
 	let { datasetId, onberubah }: { datasetId: number; onberubah?: () => void } = $props();
 
@@ -43,6 +44,7 @@
 				api.metadata.pilihan(),
 				api.metadata.kelengkapan(datasetId)
 			]);
+			await muatProfil();
 			usulkan();
 			tersimpan = sidik();
 		} catch (e) {
@@ -53,7 +55,7 @@
 	/** Isi produsen dan pengompilasi hanya bila masih kosong; pengguna tetap yang menyimpan. */
 	function usulkan() {
 		if (!m) return;
-		const u = usulanProdusen(m.source);
+		const u = usulanProdusen(m.source, profil);
 		if (!u) return;
 		m.primary_producer ||= u.primary_producer;
 		m.compiler ||= u.compiler;

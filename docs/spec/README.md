@@ -18,6 +18,7 @@ Satu berkas singkat per modul/keputusan teknis. Kebutuhan produk ada di `docs/PR
 - `navigasi-dan-tampilan.md`: susunan menu per siklus SDD dan fondasi komponen
 - `indeks-desa.md`: dataset bawaan Indeks Desa, ambang status desa, Persentase Desa Mandiri
 - `dasbor-dan-publikasi.md`: Beranda berwidget, halaman Indikator, publikasi PDF/PNG/CSV/HTML/XLSX untuk website
+- `profil-instansi.md`: nama, daerah, jabatan penyetuju, dan kop instansi pemakai
 - `pemasang.md`: membuat, memasang, dan memperbarui paket CachyOS/Arch, dan letak data pengguna
 
 Rencana awal yang belum ditulis:

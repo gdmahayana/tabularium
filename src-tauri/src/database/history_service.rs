@@ -5,7 +5,7 @@
 //! catatan satu batch digabung, dan catatan tanpa batch digabung per entitas per detik.
 //! Spesifikasi: `docs/spec/riwayat-perubahan.md`.
 use crate::database::record_column_service::{self as kolom_service, Isi, Kolom, Penampil};
-use crate::database::{archive_service, form_import_service, personal_service, quality_service};
+use crate::database::{archive_service, form_import_service, institution_service, personal_service, quality_service};
 use crate::pdf::Pdf;
 use rusqlite::{named_params, params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -429,6 +429,8 @@ fn peristiwa(conn: &Connection, g: Grup) -> Result<Peristiwa, String> {
             .map_err(err)?;
         rinci = berapa("ref_unit", "baris");
         "Isi daftar acuan diubah".into()
+    } else if let Some(b) = bagian.iter().find(|b| b.entitas == institution_service::ENTITAS) {
+        format!("Profil instansi {}", if b.aksi == "create" { "diisi" } else { "diubah" })
     } else {
         "Perubahan lain".into()
     };
@@ -727,6 +729,7 @@ fn rincian_umum(
                 baru,
             }));
         }
+        institution_service::ENTITAS => String::new(),
         "variable" => "Variabel".into(),
         "dataset" if c.aksi == "update" => String::new(),
         _ => "Dataset".into(),
