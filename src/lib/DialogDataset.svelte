@@ -64,7 +64,7 @@
 		<div class="col-span-full"><Isian label="Nama dataset" bind:nilai={isi.name} /></div>
 		<Isian label="Deskripsi" panjang bind:nilai={isi.description} />
 		<Isian label="Domain" bind:nilai={isi.domain} contoh="mis. pemberdayaan" />
-		<Isian label="Penanggung jawab" bind:nilai={isi.owner} contoh="mis. DPMD" />
+		<Isian label="Penanggung jawab" bind:nilai={isi.owner} contoh="mis. nama bidang atau instansi" />
 		{#if galat}<p class="col-span-full" style="color:var(--danger)" role="alert">{galat}</p>{/if}
 		<div class="col-span-full flex justify-end gap-2 mt-2">
 			<Button onclick={() => (terbuka = false)} disabled={proses}>Batal</Button>

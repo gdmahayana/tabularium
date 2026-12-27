@@ -40,7 +40,7 @@ diubah. Tidak ada tab Hasil; hasil terbaru tingkat kabupaten ditampilkan sebagai
 - Susunan publikasi sama dengan Beranda: kisi 4 kolom, ukuran widget = lebar sel (kecil 1, sedang
   2, lebar 4). Kartu sejajar, grafik sedang berdampingan. Sumber cukup sekali di kaki halaman.
 - Beranda memenuhi lebar jendela; grafik tetap ukuran aslinya dan berada di tengah sel.
-- Pratinjau A4 berkop DPMD (kop dan logo diatur di halaman Publikasi, disimpan di perangkat).
+- Pratinjau A4 berkop instansi (kop dan logo dari `profil-instansi.md`).
 - PDF dibuat lewat dialog cetak (Simpan sebagai PDF). Tidak butuh jaringan.
 - "Simpan berkas website" menulis satu folder `publikasi-{tahun}-{judul}` berisi:
   - `NN-nama.png` untuk grafik,

@@ -164,6 +164,8 @@ pub fn run() {
             commands::cmd_kelengkapan_metadata,
             commands::cmd_daftar_paket,
             commands::cmd_buat_paket,
+            commands::cmd_profil_instansi,
+            commands::cmd_simpan_profil_instansi,
         ])
         .setup(|app| {
             let data_dir = app.path().app_data_dir()

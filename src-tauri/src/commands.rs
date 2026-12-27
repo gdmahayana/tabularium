@@ -31,6 +31,7 @@ use crate::database::{
     mapping_service::{self, Mapping, MappingInput},
     sdi_service::{self, SelLembar, TandaiSelInput, SubmissionInput, Submission, RingkasanLembar},
     export_service,
+    institution_service::{self, ProfilInstansi, ProfilTersimpan},
     indeks_desa::{self, RingkasanStatus, StatusDesa, StatusTidakSesuai},
     dataset_period_service::{self, DatasetPeriod, PindahStatusInput, Transisi},
     dashboard_service::{self, DataBeranda, Widget, WidgetInput},
@@ -1917,4 +1918,20 @@ pub fn cmd_buat_paket(
             }))
             .map(|_| ())
     })
+}
+
+// ============================================================
+// PROFIL INSTANSI
+// ============================================================
+
+#[tauri::command]
+pub fn cmd_profil_instansi(state: State<DbState>) -> Result<ProfilTersimpan, String> {
+    let conn = kunci!(state);
+    institution_service::ambil(&conn)
+}
+
+#[tauri::command]
+pub fn cmd_simpan_profil_instansi(state: State<DbState>, input: ProfilInstansi) -> Result<(), String> {
+    let mut conn = kunci!(state);
+    institution_service::simpan(&mut conn, input, PENGGUNA)
 }

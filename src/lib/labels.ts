@@ -123,7 +123,15 @@ export const LABEL = {
 		observation_unit: 'Unit observasi',
 		quality_control: 'Pengendalian mutu',
 		presentation_level: 'Tingkat penyajian',
-		release_plan: 'Rencana rilis'
+		release_plan: 'Rencana rilis',
+		short_name: 'Nama singkat',
+		region: 'Daerah',
+		approver_position: 'Jabatan penyetuju data',
+		address: 'Alamat',
+		logo: 'Logo',
+		letterhead_1: 'Baris kop 1',
+		letterhead_2: 'Baris kop 2',
+		publisher: 'Penerbit'
 	}
 } as const satisfies Record<string, Record<string, string>>;
 

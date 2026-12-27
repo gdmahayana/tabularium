@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!--
-  Pratinjau publikasi website DPMD: tata letak cetak A4 dengan kop, untuk disimpan sebagai PDF
+  Pratinjau publikasi website: tata letak cetak A4 dengan kop, untuk disimpan sebagai PDF
   lewat jendela cetak, plus berkas pendamping (Excel, CSV, PNG, tabel HTML).
   Hanya widget yang datanya disetujui Walidata Pendukung atau lebih yang ditampilkan (KF-05).
 -->
@@ -33,7 +33,8 @@
 	} from '#lib/format-dasbor';
 	import { label } from '#lib/labels';
 	import { svgKePng } from '#lib/png';
-	import { bacaKop, simpanKop, KOP_BAWAAN, type Kop } from '#lib/kop';
+	import { judulStatistik, kopDari } from '#lib/format-profil';
+	import { muatProfil, profil } from '#lib/profil.svelte';
 
 	const q = page.url.searchParams;
 	const periode = q.get('periode') ?? '';
@@ -41,14 +42,14 @@
 		.split(',')
 		.map(Number)
 		.filter((n) => n > 0);
-	let judul = $state(q.get('judul') ?? 'Statistik Sektoral DPMD');
+	let judul = $state(q.get('judul') ?? judulStatistik(profil));
 	const lampiran = q.get('lampiran') !== '0';
 
 	let data = $state<DataBeranda | null>(null);
 	let galat = $state('');
 	let pesan = $state('');
 	let proses = $state(false);
-	let kop = $state<Kop>({ ...KOP_BAWAAN });
+	const kop = $derived(kopDari(profil));
 	let meta = $state<{ ind: Indicator; ms: IndicatorMetadata | null }[]>([]);
 	let opsi = $state({ xlsx: true, csv: true, png: true, html: true });
 
@@ -83,8 +84,8 @@
 	});
 
 	onMount(async () => {
-		kop = bacaKop();
 		try {
+			await muatProfil();
 			data = await api.beranda.data(periode);
 			if (lampiran) {
 				const unik = [...new Set(widgets.flatMap((w) => w.indikator.map((i) => i.id)))];
@@ -99,17 +100,6 @@
 			galat = String(e);
 		}
 	});
-
-	function gantiLogo(e: Event) {
-		const f = (e.currentTarget as HTMLInputElement).files?.[0];
-		if (!f) return;
-		const r = new FileReader();
-		r.onload = () => {
-			kop.logo = String(r.result);
-			simpanKop(kop);
-		};
-		r.readAsDataURL(f);
-	}
 
 	function kartuTeks(w: DataWidget) {
 		const ind = w.indikator[0] ?? { measure: null, unit: null };
@@ -158,7 +148,7 @@
 			if (opsi.html) {
 				berkas.push({
 					nama: 'publikasi.html',
-					teks: `<!doctype html>\n<html lang="id"><head><meta charset="utf-8"><title>${judul.replaceAll('<', '&lt;')}</title></head>\n<body style="font-family:sans-serif;max-width:960px;margin:24px auto">\n<h1>${judul.replaceAll('<', '&lt;')}</h1>\n<p>${kop.penerbit.replaceAll('<', '&lt;')} · Status data: ${status.join(', ')} · Diterbitkan ${tanggal}</p>\n${bagian.join('\n')}\n</body></html>\n`
+					teks: `<!doctype html>\n<html lang="id"><head><meta charset="utf-8"><title>${judul.replaceAll('<', '&lt;')}</title></head>\n<body style="font-family:sans-serif;max-width:960px;margin:24px auto">\n<h1>${judul.replaceAll('<', '&lt;')}</h1>\n<p>${kop.penerbit ? `${kop.penerbit.replaceAll('<', '&lt;')} · ` : ''}Status data: ${status.join(', ')} · Diterbitkan ${tanggal}</p>\n${bagian.join('\n')}\n</body></html>\n`
 				});
 			}
 			const xlsx = opsi.xlsx
@@ -213,59 +203,22 @@
 				><input type="checkbox" bind:checked={opsi.html} /> Tabel HTML siap tempel</label
 			>
 		</fieldset>
-		<details class="text-sm rounded border bg-white px-3 py-2" style="border-color:var(--border)">
-			<summary class="cursor-pointer font-medium">Kop dan judul</summary>
-			<div class="grid grid-cols-2 gap-3 mt-3">
-				<label class="col-span-2 flex flex-col gap-1"
-					><span class="text-xs font-medium">Judul publikasi</span>
-					<input
-						bind:value={judul}
-						class="border rounded px-2 py-1.5"
-						style="border-color:var(--border)"
-					/></label
-				>
-				<label class="flex flex-col gap-1"
-					><span class="text-xs font-medium">Baris kop 1</span>
-					<input
-						bind:value={kop.baris1}
-						onchange={() => simpanKop(kop)}
-						class="border rounded px-2 py-1.5"
-						style="border-color:var(--border)"
-					/></label
-				>
-				<label class="flex flex-col gap-1"
-					><span class="text-xs font-medium">Baris kop 2</span>
-					<input
-						bind:value={kop.baris2}
-						onchange={() => simpanKop(kop)}
-						class="border rounded px-2 py-1.5"
-						style="border-color:var(--border)"
-					/></label
-				>
-				<label class="col-span-2 flex flex-col gap-1"
-					><span class="text-xs font-medium">Alamat, telepon, website</span>
-					<input
-						bind:value={kop.alamat}
-						onchange={() => simpanKop(kop)}
-						class="border rounded px-2 py-1.5"
-						style="border-color:var(--border)"
-					/></label
-				>
-				<label class="flex flex-col gap-1"
-					><span class="text-xs font-medium">Penerbit (catatan kaki)</span>
-					<input
-						bind:value={kop.penerbit}
-						onchange={() => simpanKop(kop)}
-						class="border rounded px-2 py-1.5"
-						style="border-color:var(--border)"
-					/></label
-				>
-				<label class="flex flex-col gap-1"
-					><span class="text-xs font-medium">Logo (PNG/JPG)</span>
-					<input type="file" accept="image/png,image/jpeg" onchange={gantiLogo} /></label
-				>
-			</div>
-		</details>
+		<label class="text-sm flex flex-col gap-1"
+			><span class="font-medium">Judul publikasi</span>
+			<input
+				bind:value={judul}
+				class="border rounded px-2 py-1.5 bg-white"
+				style="border-color:var(--border)"
+			/></label
+		>
+		<p class="text-sm" style="color:var(--muted)">
+			{profil.is_saved || !profil.termuat
+				? 'Kop dan penerbit diambil dari Profil instansi.'
+				: 'Profil instansi belum diisi, jadi kopnya belum lengkap.'}
+			<a class="underline" href="/profil-instansi"
+				>{profil.is_saved ? 'Ubah kop' : 'Isi Profil instansi'}</a
+			>
+		</p>
 		{#if pesan}<p class="text-sm" style="color:var(--success)" role="status">{pesan}</p>{/if}
 		{#if galat}<p class="text-sm text-red-700" role="alert">{galat}</p>{/if}
 		{#if ditolak.length > 0}
@@ -357,7 +310,7 @@
 			</div>
 
 			<footer class="kaki">
-				<div>Sumber: {sumber.join('; ')}, diolah {kop.penerbit}.</div>
+				<div>Sumber: {sumber.join('; ')}{kop.penerbit ? `, diolah ${kop.penerbit}` : ''}.</div>
 				<div>Status data: {status.join(', ')} · Diterbitkan {tanggal}</div>
 			</footer>
 

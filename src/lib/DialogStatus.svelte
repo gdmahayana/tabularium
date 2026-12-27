@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Dialog memindahkan status satu dataset-periode; dibuka dari Persetujuan, Katalog, dan Beranda. -->
 <script lang="ts">
+	import { profil } from '#lib/profil.svelte';
 	import { api, type DatasetPeriod } from '#lib/api';
 	import Button from '#lib/ui/Button.svelte';
 	import type { Langkah } from '#lib/status';
@@ -23,7 +24,7 @@
 	const kosong = () => ({
 		reason: '',
 		actor_name: '',
-		actor_position: 'Sekretaris DPMD',
+		actor_position: profil.approver_position,
 		decided_at: hariIni(),
 		evidence_ref: ''
 	});

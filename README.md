@@ -43,7 +43,7 @@ Riwayat perubahan bisa disaring dan disimpan sebagai PDF. Database bisa dicadang
 - Satu pengguna per komputer; belum ada login atau hak akses.
 - Database dan cadangan belum dienkripsi. Bila memuat data pribadi, aktifkan enkripsi disk.
 - Pemasang baru tersedia untuk CachyOS dan Arch Linux. Windows belum diuji.
-- Kop publikasi, isian metadata, dan Lembar Input SDI masih memakai bawaan DPMD Karangasem.
+- Lembar Input SDI menjumlahkan data satu kabupaten/kota, dan contoh pemetaannya masih data PKK.
 - Pengiriman ke portal Satu Data dilakukan sendiri oleh operator.
 
 ## Memasang di CachyOS atau Arch Linux

@@ -18,7 +18,7 @@ use crate::database::audit::{buat_batch, catat_audit, EntriAudit};
 use crate::database::indicator_service::{
     self, IndicatorInput, IndicatorMetadata, IndicatorVariabel,
 };
-use crate::database::{dashboard_service, ref_list_service};
+use crate::database::{dashboard_service, institution_service, ref_list_service};
 use crate::database::metadata_service::{self, simpan_kegiatan_tx, Kegiatan};
 use std::collections::HashMap;
 
@@ -538,7 +538,7 @@ pub fn pastikan_metadata(conn: &mut Connection, dataset_id: i64, oleh: &str) -> 
     }
     let s = |t: &str| Some(t.to_string());
     let daerah = nama_daerah(conn, dataset_id)?;
-    let instansi = format!("{DPMD} {daerah}");
+    let instansi = institution_service::nama_lengkap(conn)?.unwrap_or_else(|| format!("{DPMD} {daerah}"));
     let tx = conn.transaction().map_err(err)?;
     let judul = "Kompilasi Status Kemajuan dan Kemandirian Desa";
     let ada: Option<i64> = tx

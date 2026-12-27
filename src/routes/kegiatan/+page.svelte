@@ -10,6 +10,7 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import Isian from '#lib/ui/Isian.svelte';
 	import { kegiatanBaru, rapikan } from '#lib/format-metadata';
+	import { profil } from '#lib/profil.svelte';
 
 	let daftar = $state<Kegiatan[]>([]);
 	let cara = $state<{ nilai: string; label: string }[]>([]);
@@ -71,7 +72,7 @@
 		<h1 class="text-xl font-semibold">Kegiatan statistik</h1>
 		<div class="flex gap-2">
 			<ImporIsian lembar={['Kegiatan']} onselesai={muat} />
-			<Button varian="utama" onclick={() => buka(kegiatanBaru())}>Kegiatan baru</Button>
+			<Button varian="utama" onclick={() => buka(kegiatanBaru(profil))}>Kegiatan baru</Button>
 		</div>
 	</div>
 	{#if galat}<p class="text-sm text-red-700" role="alert">{galat}</p>{/if}

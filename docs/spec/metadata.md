@@ -27,7 +27,7 @@ Catatan isian:
 - Tahun kegiatan, alias, referensi pemilihan, dan referensi waktu boleh kosong. Saat diekspor nilainya
   mengikuti periode data, kode variabel, sumber dataset, dan periode data.
 - Produsen dan pengompilasi diusulkan otomatis bila sumbernya Prodeskel, Siskeudes, atau SID: produsen
-  pemerintah desa, pengompilasi DPMD (keputusan pengguna 21 Des 2026). Pengguna tetap yang menyimpan.
+  pemerintah desa, pengompilasi instansi di `profil-instansi.md` (keputusan pengguna 21 Des 2026). Pengguna tetap yang menyimpan.
 
 ## Klasifikasi terbatas dan tertutup
 

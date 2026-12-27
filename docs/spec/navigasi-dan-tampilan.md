@@ -19,6 +19,7 @@ Menu mengikuti empat tahap siklus Satu Data Daerah.
 | Penyebarluasan | Paket serah data        |
 | Penyebarluasan | Lembar Input SDI        |
 | (bawah)        | Riwayat perubahan       |
+| (bawah)        | Profil instansi         |
 | (bawah)        | Cadangan dan pengaturan |
 
 Revisi dibuka dari Persetujuan atau halaman dataset. Publikasi dibuka dari tombol Ekspor di Beranda.

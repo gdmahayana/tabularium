@@ -5,7 +5,13 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { adaBelumSimpan, tunda } from '#lib/belum-simpan.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import { onMount } from 'svelte';
+	import { judulStatistik } from '#lib/format-profil';
+	import { muatProfil, profil } from '#lib/profil.svelte';
 	let { children } = $props();
+
+	// Bila gagal, halaman Profil instansi yang menampilkan galatnya.
+	onMount(() => void muatProfil().catch(() => {}));
 
 	// Isian yang belum disimpan hilang bila halamannya ditinggalkan, jadi tanya dulu.
 	let diizinkan = false;
@@ -52,7 +58,14 @@
 	<aside class="w-56 shrink-0 border-r flex flex-col bg-white" style="border-color:var(--border)">
 		<div class="px-4 py-4 border-b" style="border-color:var(--border)">
 			<div class="font-bold text-sm tracking-tight">TABULARIUM</div>
-			<div class="text-xs mt-0.5" style="color:var(--muted)">Statistik Sektoral DPMD</div>
+			<div class="text-xs mt-0.5" style="color:var(--muted)">{judulStatistik(profil)}</div>
+			{#if profil.termuat && !profil.is_saved}
+				<a
+					href="/profil-instansi"
+					class="text-xs underline mt-1 inline-block"
+					style="color:var(--primary)">Isi Profil instansi</a
+				>
+			{/if}
 		</div>
 		<nav class="flex-1 py-2 overflow-y-auto" aria-label="Menu utama">
 			{#each MENU_UTAMA as kelompok}

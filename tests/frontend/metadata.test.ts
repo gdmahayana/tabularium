@@ -2,11 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rapikan, tautanKekurangan, usulanProdusen } from '../../src/lib/format-metadata.ts';
+import { PROFIL_KOSONG } from '../../src/lib/format-profil.ts';
 
 test('sumber dari aplikasi desa mengusulkan pemerintah desa sebagai produsen', () => {
+	const p = { ...PROFIL_KOSONG, name: 'Dinas Contoh', region: 'Kota Uji' };
 	for (const s of ['Prodeskel', 'Siskeudes 2026', 'SID', 'Sistem Informasi Desa'])
-		assert.equal(usulanProdusen(s)?.primary_producer, 'Pemerintah desa', s);
-	for (const s of [null, '', 'Laporan bidang', 'Residu']) assert.equal(usulanProdusen(s), null);
+		assert.equal(usulanProdusen(s, p)?.primary_producer, 'Pemerintah desa', s);
+	for (const s of [null, '', 'Laporan bidang', 'Residu']) assert.equal(usulanProdusen(s, p), null);
+	assert.equal(usulanProdusen('SID', p)?.compiler, 'Dinas Contoh Kota Uji');
 });
 
 test('isian yang dikosongkan menjadi null, nilai lain tetap', () => {
