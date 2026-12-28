@@ -4,7 +4,8 @@
 # ~/.local/share/io.github.gdmahayana.tabularium dan tidak pernah disentuh pacman.
 pkgname=tabularium
 pkgver=$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)".*/\1/p' "$TABULARIUM_ROOT/src-tauri/tauri.conf.json")
-pkgrel=1
+# Naikkan bila paket dibuat ulang tanpa mengganti versi; kembalikan ke 1 saat versi naik.
+pkgrel=2
 pkgdesc="Pengelolaan data dan statistik sektoral"
 arch=('x86_64')
 url="https://github.com/gdmahayana/tabularium"

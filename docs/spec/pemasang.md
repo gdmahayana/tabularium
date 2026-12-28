@@ -1,8 +1,8 @@
 # Spesifikasi: pemasang aplikasi
 
-- **Status:** Diterapkan untuk CachyOS/Arch (`packaging/arch/`). Windows belum dibuat.
+- **Status:** Diterapkan untuk CachyOS/Arch (`packaging/arch/`) dan Windows (`packaging/windows/`).
 
-## Membuat dan memasang
+## CachyOS/Arch
 
 ```sh
 sudo pacman -S --needed base-devel webkit2gtk-4.1 nodejs npm rust uv
@@ -14,17 +14,44 @@ sudo pacman -U src-tauri/target/release/bundle/pacman/tabularium-*.pkg.tar.zst
 Pembaruan memakai perintah `pacman -U` yang sama dengan paket baru. Mencopot: `sudo pacman -R tabularium`.
 Nomor versi diambil dari `src-tauri/tauri.conf.json`; naikkan di sana (dan di `Cargo.toml`) sebelum membuat paket baru.
 
+Bila paket dibuat ulang tanpa mengganti versi, naikkan `pkgrel` di `packaging/arch/PKGBUILD`.
+
+## Windows
+
+```sh
+npm ci
+npm run bundle:windows
+```
+
+Harus dijalankan di Windows, karena PyInstaller tidak bisa membuat program Windows dari Linux. Hasilnya pemasang NSIS
+di `src-tauri/target/release/bundle/nsis/`, dipasang per pengguna di `%LOCALAPPDATA%\Tabularium` tanpa hak
+administrator. Pemasang belum ditandatangani, jadi SmartScreen menampilkan peringatan.
+
+`packaging/windows/uji-pemasang.mjs` memasang, membuka, memperbarui, dan mencopot aplikasi. Jalankan hanya di mesin
+uji, karena skrip itu menulis ke folder data aplikasi.
+
+## Menerbitkan versi
+
+Alur `.github/workflows/rilis.yml` membuat dan menguji keduanya di GitHub Actions.
+
+1. Naikkan versi di `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `Cargo.lock`, dan `src/routes/+layout.svelte`.
+2. Buat tag `v<versi>`. Alur itu membuat draf rilis berisi kedua pemasang dan `SHA256SUMS.txt`.
+3. Tulis catatan rilis, periksa berkasnya, lalu terbitkan draf itu.
+
 ## Data pengguna
 
-Paket hanya berisi berkas di `/usr`. Database dan cadangan ada di
+Paket Arch hanya berisi berkas di `/usr`. Database dan cadangan ada di
 `~/.local/share/io.github.gdmahayana.tabularium` dan tidak disentuh saat memasang, memperbarui, atau mencopot.
 Aplikasi terpasang dan `npx tauri dev` memakai folder yang sama, jadi datanya juga sama. Jangan membuka keduanya
 bersamaan.
 
+Di Windows, datanya di `%APPDATA%\io.github.gdmahayana.tabularium` dan hanya dihapus bila pengguna mencentang
+pilihan itu saat mencopot.
+
 Saat versi baru membawa migrasi, database dicadangkan otomatis sebelum diubah. Bila database tidak bisa dibuka
 (misalnya dibuat versi yang lebih baru), aplikasi menampilkan alasannya lalu menutup tanpa mengubah data.
 
-## Isi paket
+## Isi paket Arch
 
 - `/usr/bin/tabularium`: aplikasi, dengan halaman statis dari `adapter-static` (satu `index.html` untuk semua rute).
 - `/usr/lib/Tabularium/sidecar/`: pembaca Excel hasil PyInstaller, sudah memuat Python, jadi tidak bergantung pada

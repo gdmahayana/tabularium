@@ -42,26 +42,31 @@ Riwayat perubahan bisa disaring dan disimpan sebagai PDF. Database bisa dicadang
 
 - Satu pengguna per komputer; belum ada login atau hak akses.
 - Database dan cadangan belum dienkripsi. Bila memuat data pribadi, aktifkan enkripsi disk.
-- Pemasang baru tersedia untuk CachyOS dan Arch Linux. Windows belum diuji.
+- Pemasang tersedia untuk Windows 10/11 dan CachyOS/Arch Linux (64-bit). Pemasang Windows belum ditandatangani.
 - Lembar Input SDI menjumlahkan data satu kabupaten/kota, dan contoh pemetaannya masih data PKK.
 - Pengiriman ke portal Satu Data dilakukan sendiri oleh operator.
 
-## Memasang di CachyOS atau Arch Linux
+## Memasang
 
-Paket jadi belum diterbitkan di GitHub, jadi paketnya dibuat dari kode sumber:
+Unduh berkasnya dari [Rilis](https://github.com/gdmahayana/tabularium/releases/latest).
+
+**Windows 10 atau 11.** Buka `Tabularium_<versi>_x64-setup.exe`. Hak administrator tidak diperlukan. Karena pemasang belum
+ditandatangani, SmartScreen bisa menahannya: pilih **More info**, lalu **Run anyway**. Bila WebView2 belum ada di
+komputer, pemasang mengunduhnya, jadi perlu internet.
+
+**CachyOS atau Arch Linux.** Unduh `tabularium-<versi>-x86_64.pkg.tar.zst`, lalu:
 
 ```sh
-sudo pacman -S --needed base-devel git webkit2gtk-4.1 nodejs npm rust uv
-git clone https://github.com/gdmahayana/tabularium.git
-cd tabularium
-npm ci
-npm run bundle
-sudo pacman -U src-tauri/target/release/bundle/pacman/tabularium-*.pkg.tar.zst
+sudo pacman -U ~/Downloads/tabularium-*-x86_64.pkg.tar.zst
 ```
 
-Setelah terpasang, buka Tabularium dari menu aplikasi. Untuk memperbarui, jalankan `git pull` lalu ulangi mulai
-`npm ci`. Data ada di `~/.local/share/io.github.gdmahayana.tabularium` dan tidak dihapus saat aplikasi diperbarui
-atau dicopot. Rinciannya di [docs/spec/pemasang.md](docs/spec/pemasang.md).
+Untuk memperbarui, pasang versi baru dengan cara yang sama. Data ada di folder berikut dan tetap ada saat aplikasi
+diperbarui atau dicopot, kecuali Anda mencentang pilihan hapus data di pencopot Windows:
+
+- Windows: `%APPDATA%\io.github.gdmahayana.tabularium`
+- Linux: `~/.local/share/io.github.gdmahayana.tabularium`
+
+Cara membuat pemasang dari kode sumber ada di [docs/spec/pemasang.md](docs/spec/pemasang.md).
 
 ## Mulai memakai
 

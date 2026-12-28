@@ -26,7 +26,11 @@ pub fn cari_program(resource_dir: Option<&Path>, exe_dir: Option<&Path>) -> Path
 
 impl Sidecar {
     pub fn spawn(exe: &Path) -> Result<Self, String> {
-        let mut child = Command::new(exe)
+        let mut perintah = Command::new(exe);
+        // Tanpa ini Windows membuka jendela konsol hitam di samping aplikasi (CREATE_NO_WINDOW).
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut perintah, 0x0800_0000);
+        let mut child = perintah
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())

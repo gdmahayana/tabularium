@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Membuat dan menguji pemasang Windows dan paket Arch. Tag v* juga membuat draf rilis;
+# penerbitannya tetap dilakukan manusia (lihat docs/spec/pemasang.md).
+name: Rilis
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/rilis.yml'
+      - 'packaging/**'
+      - 'src-tauri/tauri*.json'
+      - 'src-tauri/Cargo.*'
+      - 'sidecar/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rilis-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: npm ci
+      - run: npm run bundle:windows
+      - name: Uji pemasang
+        run: node packaging/windows/uji-pemasang.mjs (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gambar-uji-windows
+          path: uji-windows.png
+          if-no-files-found: ignore
+
+  windows-tes:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: uv run pytest
+        working-directory: sidecar
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  arch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm --needed git webkit2gtk-4.1 nodejs npm rust uv
+      - uses: actions/checkout@v7
+      # makepkg menolak dijalankan sebagai root.
+      - name: Buat paket
+        run: |
+          useradd -m pembuat
+          chown -R pembuat .
+          su pembuat -c 'npm ci && npm run bundle'
+      - name: Pasang paket
+        run: |
+          pacman -U --noconfirm src-tauri/target/release/bundle/pacman/tabularium-*.pkg.tar.zst
+          ! ldd /usr/bin/tabularium | grep 'not found'
+          echo '{"id":1,"method":"inspect_file","params":{"path":"examples/pkk_2024_dummy.xlsx"}}' \
+            | /usr/lib/Tabularium/sidecar/tabularium-sidecar | grep -q row_count
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arch
+          path: src-tauri/target/release/bundle/pacman/*.pkg.tar.zst
+          if-no-files-found: error
+
+  draf:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, windows-tes, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cocokkan tag dengan versi aplikasi
+        run: test "v$(jq -r .version src-tauri/tauri.conf.json)" = "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v8
+        with:
+          path: berkas
+          pattern: '{windows,arch}'
+          merge-multiple: true
+      - name: Buat draf rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd berkas
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Tabularium ${GITHUB_REF_NAME#v}" --notes 'Catatan rilis belum ditulis.'
