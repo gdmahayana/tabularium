@@ -43,8 +43,9 @@ Nomor versi berbentuk `0.FITUR.PERBAIKAN`:
 Alur `.github/workflows/rilis.yml` membuat dan menguji keduanya di GitHub Actions.
 
 1. Naikkan versi di `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `Cargo.lock`, dan `src/routes/+layout.svelte`.
-2. Buat tag `v<versi>`. Alur itu membuat draf rilis berisi kedua pemasang dan `SHA256SUMS.txt`.
-3. Tulis catatan rilis, periksa berkasnya, lalu terbitkan draf itu.
+2. Tulis catatan rilis di `docs/rilis/<versi>.md`, lalu gabungkan ke `main`.
+3. Terbitkan rilis dengan tag baru `v<versi>` dari `main` di halaman Releases GitHub. Setelah semua uji lulus
+   (sekitar 10 menit), alur itu melampirkan kedua pemasang, `SHA256SUMS.txt`, dan catatan rilisnya.
 
 ## Data pengguna
 
