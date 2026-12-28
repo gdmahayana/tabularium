@@ -183,7 +183,7 @@ Keadaan 26 Desember 2026, versi 0.1.0.
 | KF-19         | Sebagian | Beranda memuat daftar Perlu dikerjakan; hitungan dataset per status belum.                           |
 
 Di luar rencana awal, aplikasi juga sudah punya dataset untuk segala jenis data, daftar rincian, perlindungan data
-pribadi, indikator lintas dataset, impor isian formulir, arsip, dan pemasang CachyOS/Arch. Lihat `docs/spec/README.md`.
+pribadi, indikator lintas dataset, impor isian formulir, arsip, dan pemasang CachyOS/Arch serta Windows. Lihat `docs/spec/README.md`.
 
 Urutan fase semula:
 

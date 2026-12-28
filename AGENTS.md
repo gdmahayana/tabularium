@@ -41,6 +41,7 @@ Indonesia**; identifier, kode, nama berkas, dan komentar kode **berbahasa Inggri
 # Frontend  : npm run check && npm run test
 # Aplikasi  : npx tauri dev  (siapkan sidecar dulu, lihat README.md)
 # Paket Arch: npm run bundle  (lihat docs/spec/pemasang.md)
+# Windows   : npm run bundle:windows  (dijalankan di Windows)
 ```
 
 ## Konvensi
