@@ -33,16 +33,18 @@ async function buka() {
 		env: {
 			...process.env,
 			WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`
-		}
+		},
+		stdio: ['ignore', 'inherit', 'inherit']
 	});
-	const target = await sampai(
-		() =>
-			fetch(`http://127.0.0.1:${PORT}/json`)
-				.then((r) => r.json())
-				.then((t) => t.find((x) => x.type === 'page' && x.url.includes('tauri.localhost')))
-				.catch(() => null),
-		'Jendela aplikasi tidak terbuka.'
-	);
+	let keluar = null;
+	app.on('exit', (kode, sinyal) => (keluar = `kode ${kode}, sinyal ${sinyal}`));
+	const target = await sampai(() => {
+		if (keluar) throw new Error(`Aplikasi menutup sendiri saat dibuka: ${keluar}.`);
+		return fetch(`http://127.0.0.1:${PORT}/json`)
+			.then((r) => r.json())
+			.then((t) => t.find((x) => x.type === 'page' && x.url.includes('tauri.localhost')))
+			.catch(() => null);
+	}, 'Jendela aplikasi tidak terbuka.');
 	const ws = new WebSocket(target.webSocketDebuggerUrl);
 	await new Promise((ok, gagal) => ((ws.onopen = ok), (ws.onerror = gagal)));
 	const menunggu = new Map();
@@ -95,7 +97,34 @@ async function buka() {
 
 console.log('Memasang');
 execFileSync(pemasang, ['/S']);
-let app = await buka();
+let app = await buka().catch((e) => {
+	// Keadaan mesin saat gagal, karena mesin uji tidak bisa dibuka sesudahnya.
+	const catat = (...perintah) => {
+		try {
+			console.log(execFileSync(perintah[0], perintah.slice(1), { encoding: 'utf8' }));
+		} catch (x) {
+			console.log(String(x));
+		}
+	};
+	catat('cmd', '/c', 'dir', folder, join(folder, 'sidecar'));
+	catat(
+		'powershell',
+		'-Command',
+		'Get-Process | Where-Object { $_.Name -match "tabularium|webview" } | Format-Table Name, Id, MainWindowTitle'
+	);
+	catat(
+		'powershell',
+		'-Command',
+		'Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 9333 | Format-Table'
+	);
+	catat(
+		'powershell',
+		'-Command',
+		'Get-WinEvent -MaxEvents 8 -FilterHashtable @{ LogName = "Application"; Level = 2 } | Format-List TimeCreated, Message'
+	);
+	console.log('Database dibuat:', existsSync(db));
+	throw e;
+});
 
 console.log('Data, Excel, dan cadangan');
 const wilayah = await app.panggil('cmd_impor_wilayah_csv', {
