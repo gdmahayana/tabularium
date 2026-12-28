@@ -55,19 +55,21 @@ async function buka() {
 			ws.send(JSON.stringify({ id, method, params }));
 		});
 	const jalankan = async (expression) => {
-		const { result } = await kirim('Runtime.evaluate', {
+		const { result, error } = await kirim('Runtime.evaluate', {
 			expression,
 			awaitPromise: true,
 			returnByValue: true
 		});
+		if (error) throw new Error(error.message);
 		if (result.exceptionDetails) {
 			const x = result.exceptionDetails.exception;
 			throw new Error(x?.value ?? x?.description);
 		}
 		return result.result.value;
 	};
+	// Halaman masih dimuat saat pertama ditanya: body bisa belum ada, atau konteksnya berganti.
 	await sampai(
-		() => jalankan(`document.body.innerText.includes('Katalog')`),
+		() => jalankan(`document.body?.innerText.includes('Katalog') ?? false`).catch(() => false),
 		'Halaman awal kosong.'
 	);
 	return {
