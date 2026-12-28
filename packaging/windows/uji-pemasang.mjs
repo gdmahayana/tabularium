@@ -30,10 +30,6 @@ const berjalan = (nama) =>
 
 async function buka() {
 	const app = spawn(join(folder, 'tabularium.exe'), {
-		env: {
-			...process.env,
-			WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`
-		},
 		stdio: ['ignore', 'inherit', 'inherit']
 	});
 	let keluar = null;
@@ -95,6 +91,14 @@ async function buka() {
 	};
 }
 
+// Lewat kebijakan HKLM: WebView2 mengabaikan variabel lingkungan bila aplikasi berjalan sebagai administrator,
+// dan mesin GitHub Actions selalu begitu.
+execFileSync('reg', [
+	'add',
+	'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments',
+	...['/v', 'tabularium.exe', '/t', 'REG_SZ', '/d', `--remote-debugging-port=${PORT}`, '/f']
+]);
+
 console.log('Memasang');
 execFileSync(pemasang, ['/S']);
 let app = await buka().catch((e) => {
@@ -106,21 +110,10 @@ let app = await buka().catch((e) => {
 			console.log(String(x));
 		}
 	};
-	catat('cmd', '/c', 'dir', folder, join(folder, 'sidecar'));
 	catat(
 		'powershell',
 		'-Command',
-		'Get-Process | Where-Object { $_.Name -match "tabularium|webview" } | Format-Table Name, Id, MainWindowTitle'
-	);
-	catat(
-		'powershell',
-		'-Command',
-		'Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 9333 | Format-Table'
-	);
-	catat(
-		'powershell',
-		'-Command',
-		'Get-WinEvent -MaxEvents 8 -FilterHashtable @{ LogName = "Application"; Level = 2 } | Format-List TimeCreated, Message'
+		`Get-CimInstance Win32_Process | Where-Object Name -match 'tabularium|webview' | Format-List Name, CommandLine`
 	);
 	console.log('Database dibuat:', existsSync(db));
 	throw e;
