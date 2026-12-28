@@ -32,6 +32,14 @@ uji, karena skrip itu menulis ke folder data aplikasi.
 
 ## Menerbitkan versi
 
+Nomor versi berbentuk `0.FITUR.PERBAIKAN`:
+
+- `PERBAIKAN` naik bila isinya hanya perbaikan, tanpa fitur baru dan tanpa migrasi database.
+- `FITUR` naik, dan `PERBAIKAN` kembali ke 0, bila ada fitur baru atau migrasi. Versi lama menolak database yang sudah
+  dimigrasi, jadi pengguna perlu tahu bahwa ia tidak bisa kembali ke versi sebelumnya tanpa memulihkan cadangan.
+- `1.0.0` dipakai setelah satu siklus data asli selesai sampai diserahkan dan kebutuhan di `docs/PRD.md` bagian 9
+  terpenuhi.
+
 Alur `.github/workflows/rilis.yml` membuat dan menguji keduanya di GitHub Actions.
 
 1. Naikkan versi di `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `Cargo.lock`, dan `src/routes/+layout.svelte`.
