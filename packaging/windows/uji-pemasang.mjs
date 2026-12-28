@@ -4,7 +4,7 @@
 // Pakai: node packaging/windows/uji-pemasang.mjs <Tabularium_x64-setup.exe>
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as tunggu } from 'node:timers/promises';
@@ -121,9 +121,9 @@ let app = await buka().catch((e) => {
 
 console.log('Data, Excel, dan cadangan');
 const wilayah = await app.panggil('cmd_impor_wilayah_csv', {
-	isiCsv: readFileSync('examples/wilayah_dummy.csv', 'utf8')
+	isiCsv: 'code,name,level,parent_id\r\n99,Kabupaten Contoh,kabupaten,\r\n'
 });
-assert.ok(wilayah > 0);
+assert.equal(wilayah, 1);
 const ds = await app.panggil('cmd_buat_dataset', {
 	input: { name: 'Uji Pemasang é', period_type: 'tahunan' }
 });
