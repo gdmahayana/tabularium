@@ -1,4 +1,9 @@
-# Tabularium
+<h1>
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg" />
+		<img src="docs/logo/logo.svg" alt="Tabularium" height="72" />
+	</picture>
+</h1>
 
 Aplikasi desktop untuk mengelola, memeriksa, dan menyerahkan data statistik sektoral. Tabularium membantu
 instansi pemerintah mengikuti siklus Satu Data: data direncanakan, dikumpulkan, diperiksa, disetujui, lalu
