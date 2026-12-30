@@ -49,6 +49,7 @@ rilisnya, bukan halaman "segera hadir" kosong. Rute pengalih lama (`/impor`, `/i
 - **Perlu dikerjakan** di Beranda memuat langkah yang belum selesai untuk dataset dan tahun yang dibuka, satu tombol per langkah, lalu dataset lain yang periode terbarunya belum selesai. Daftar hilang bila tidak ada yang tersisa dan tidak ikut diekspor. Isinya dari `src/lib/langkah-kerja.ts`.
 - **Beranda tanpa dataset** menampilkan tiga langkah awal: daftar wilayah (boleh dilewati), dataset, data.
 - **Tahun** di Beranda dan pembanding publikasi hanya dari periode dataset yang sedang dibuka.
+- **Logo:** huruf T di antara dua lengkung (dipilih pengguna 30 Des 2026). Sumbernya `src/lib/assets/logo.svg`, dipakai di menu samping dan ikon aplikasi. `logo-small.svg` digambar pada kisi 16 piksel untuk ikon 16, 24, dan 32 piksel. Berkas di `src-tauri/icons/` dibuat dari keduanya dengan `npx tauri icon`; di `icon.ico`, lapisan 32 piksel harus pertama karena Tauri memakainya sebagai ikon jendela.
 - Mode gelap belum; token disiapkan agar bisa ditambahkan.
 
 ## Urutan irisan tahap 2

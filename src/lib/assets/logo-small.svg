@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<rect width="16" height="16" rx="3" fill="#1d4ed8"/>
+<path fill="#fff" d="M3 3H13V5H9V13H7V5H3Z"/>
+<path fill="#ffc83d" d="M3 13V8.5a1.5 1.5 0 0 1 3 0V13ZM10 13V8.5a1.5 1.5 0 0 1 3 0V13Z"/>
+</svg>

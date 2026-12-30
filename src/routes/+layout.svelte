@@ -6,6 +6,7 @@
 	import { adaBelumSimpan, tunda } from '#lib/belum-simpan.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import { onMount } from 'svelte';
+	import logo from '#lib/assets/logo.svg';
 	import { judulStatistik } from '#lib/format-profil';
 	import { muatProfil, profil } from '#lib/profil.svelte';
 	let { children } = $props();
@@ -57,8 +58,13 @@
 <div class="flex h-screen overflow-hidden">
 	<aside class="w-56 shrink-0 border-r flex flex-col bg-white" style="border-color:var(--border)">
 		<div class="px-4 py-4 border-b" style="border-color:var(--border)">
-			<div class="font-bold text-sm tracking-tight">TABULARIUM</div>
-			<div class="text-xs mt-0.5" style="color:var(--muted)">{judulStatistik(profil)}</div>
+			<div class="flex items-center gap-2.5">
+				<img src={logo} alt="" width="36" height="36" class="shrink-0" />
+				<div class="min-w-0">
+					<div class="font-bold text-sm tracking-tight">Tabularium</div>
+					<div class="text-xs mt-0.5" style="color:var(--muted)">{judulStatistik(profil)}</div>
+				</div>
+			</div>
 			{#if profil.termuat && !profil.is_saved}
 				<a
 					href="/profil-instansi"

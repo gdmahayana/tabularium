@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Tabularium">
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<rect width="100" height="100" rx="22" fill="#1d4ed8"/>
+<g transform="translate(16 16) scale(0.68)">
+<path fill="#fff" d="M8 8H92V26H59V92H41V26H8Z"/>
+<path fill="#ffc83d" d="M8 92V48A12 12 0 0 1 32 48V92Z"/>
+<path fill="#ffc83d" d="M68 92V48A12 12 0 0 1 92 48V92Z"/>
+</g>
+</svg>
